@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shift Happens · 两面派甩锅</title>
+<style>
+@font-face{font-family:'Zpix';src:url('https://cdn.jsdelivr.net/gh/SolidZORO/zpix-pixel-font@latest/dist/zpix.ttf') format('truetype');font-display:swap}
+:root{
+  --bg:#181a26;--panel:#232738;--card-f:#f4f5f7;--card-b:#1d1626;
+  --ink:#1a1c2c;--wht:#f4f4f4;--muted:#8b9bb4;--dim:#495670;
+  --yel:#ffcd75;--grn:#38b764;--lime:#a7f070;--red:#e64858;--org:#ef7d57;--sky:#41a6f6;--pur:#9b5de5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:'Zpix','Courier New',monospace;font-size:13px;line-height:1.5;color:var(--wht);
+  -webkit-font-smoothing:none;image-rendering:pixelated;
+  display:flex;align-items:center;justify-content:center;background:#10121c;user-select:none;
+}
+img{image-rendering:pixelated;display:block}
+
+#game{
+  width:820px;height:550px;position:relative;background:var(--bg);
+  border:4px solid #000;box-shadow:10px 10px 0 #000;
+  display:flex;flex-direction:column;justify-content:space-between;
+  transform-origin:center center;overflow:hidden;
+}
+.shake{animation:shake .28s steps(5)}
+@keyframes shake{0%{translate:0 0}25%{translate:-5px 2px}50%{translate:5px -2px}75%{translate:-3px 0}100%{translate:0 0}}
+@keyframes pulse{50%{transform:scale(1.35)}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes floatUp{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-18px)}}
+@keyframes wobble{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+
+/* ===== 顶部状态栏 (左属性 + 中时间 + 右同事) ===== */
+#topbar{
+  height:68px;background:var(--panel);border-bottom:4px solid #000;
+  display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:14px;
+}
+.stats-group{display:flex;gap:18px;align-items:center}
+.stat-pill{position:relative;display:flex;flex-direction:column;gap:4px;min-width:92px}
+.stat-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+.stat-head b{color:var(--wht);font-weight:normal}
+/* 王权式影响圆点 */
+.dot-ind{
+  width:9px;height:9px;border:2px solid #000;background:var(--yel);
+  display: inline-block;opacity:0;transition:opacity .1s;
+}
+.dot-ind.on{opacity:1;animation:pulse .6s steps(2) infinite}
+.dot-ind.big{width:12px;height:12px;background:var(--org)}
+.bar{
+  height:14px;background:#11131d;border:3px solid #000;padding:1px;display:flex;gap:2px;
+}
+.bar i{flex:1;height:100%;background:transparent;transition:background .15s}
+.bar.san i.on{background:var(--sky)}
+.bar.san.low i.on{background:var(--red);animation:blink .5s steps(2) infinite}
+.bar.blame i.on{background:var(--org)}
+.bar.blame.high i.on{background:var(--red);animation:blink .5s steps(2) infinite}
+.bar.kpi i.on{background:var(--lime)}
+.float- delta{position:absolute;right:0;top:-4px;font-size:12px;animation:floatUp .8s steps(6) forwards;pointer-events:none}
+
+/* 中间班次 */
+.shift-clock{
+  text-align:center;padding:4px 12px;background:#141622;border:3px solid #000;min-width:146px;
+}
+.shift-clock .day{color:var(--yel);font-size:13px}
+.shift-clock .ph{color:var(--muted);font-size:12px}
+.phase-dots{display:flex;justify-content:center;gap:5px;margin-top:3px}
+.phase-dots i{width:8px;height:6px;background:var(--dim);border:1px solid #000}
+.phase-dots i.done{background:var(--grn)}
+.phase-dots i.now{background:var(--yel)}
+
+/* 右侧 3 位替罪羊同事徽章 */
+.cos-group{display:flex;gap:10px;align-items:center}
+.co-badge{
+  position:relative;display:flex;align-items:center;gap:6px;
+  background:#141622;border:3px solid #000;padding:4px 8px;
+  transition:transform .1s,border-color .1s;
+}
+.co-badge.targeted{
+  border-color:var(--red);background:#2d1522;animation:wobble .4s steps(2) infinite;
+}
+.co-badge.targeted::after{
+  content:'🎯背锅';position:absolute;top:-12px;left:50%;transform:translateX(-50%);
+  background:var(--red);color:var(--wht);font-size:12px;padding:0 4px;border:2px solid #000;white-space:nowrap;
+}
+.co-badge.boom-warn{border-color:var(--yel)}
+.co-badge.boom-warn::after{
+  content:'💣满锅危!';background:var(--org);
+}
+.co-badge.gone{opacity:.35;filter:grayscale(1)}
+.co-info{display:flex;flex-direction:column;gap:3px}
+.co-name{font-size:12px;color:var(--wht)}
+.co-pots{display:flex;gap:3px}
+.co-pots i{width:10px;height:8px;border:2px solid #000;background:#0f1018}
+.co-pots i.on{background:var(--pur)}
+.co-pots i.warn{background:var(--red);animation:blink .4s steps(2) infinite}
+
+/* ===== 中央舞台：王权式事件区 ===== */
+#stage{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:10px 40px;position:relative;
+}
+#event-box{
+  width:620px;background:var(--panel);border:4px solid #000;
+  box-shadow:6px 6px 0 #000;padding:16px 20px;position:relative;
+}
+.ev-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;border-bottom:2px dashed var(--dim);padding-bottom:6px}
+.ev-who{display:flex;align-items:center;gap:10px}
+.ev-who .who-name{color:var(--yel);font-size:14px}
+.ev-who .who-role{color:var(--muted);font-size:12px}
+.ev-tag{font-size:12px;padding:1px 8px;border:2px solid #000;color:#000;background:var(--yel)}
+.ev-tag.B{background:var(--org);color:#fff}
+.ev-tag.C{background:var(--muted);color:#000}
+
+.ev-body{display:flex;gap:16px;align-items:center;min-height:74px}
+.ev-avatar{
+  width:78px;height:80px;background:#141622;border:3px solid #000;
+  display:flex;align-items:center;justify-content:center;flex:none;
+}
+.ev-speech{
+  flex:1;font-size:15px;line-height:1.6;color:var(--wht);
+}
+.ev-speech .react{
+  display:block;margin-top:6px;padding-top:6px;border-top:2px dotted var(--dim);
+  color:var(--lime);font-size:13px;
+}
+.ev-speech .react.bad{color:var(--org)}
+.ev-foot{
+  margin-top:10px;display:flex;justify-content:space-between;align-items:center;
+  font-size:12px;color:var(--muted);
+}
+.ev-status{color:var(--yel)}
+.ev-status.done{color:var(--lime)}
+
+/* ===== 底部：飞书/微信回复气泡式手牌区 ===== */
+#hand-area{
+  height:212px;padding:22px 14px 18px;display:flex;gap:12px;align-items:flex-end;justify-content:center;
+  background:linear-gradient(to bottom, transparent, rgba(0,0,0,.35));
+}
+.msg-card{
+  width:136px;height:176px;border:3px solid #000;padding:8px;
+  display:flex;flex-direction:column;gap:6px;
+  position:relative;transition:transform .08s steps(2);flex:none;
+  box-shadow:4px 4px 0 #000;
+}
+.msg-card.front{background:#d9e0ea}
+.msg-card.back{background:#241a2e}
+.msg-title{flex:none;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden}
+.msg-card.front .msg-title{color:#29366f}
+.msg-card.back .msg-title{color:#ff8fa3}
+.bubble2{
+  position:relative;flex:1;padding:6px 7px;border:3px solid #000;
+  font-size:12px;line-height:1.45;display:flex;align-items:center;min-height:0;
+}
+.msg-card.front .bubble2{background:#fff;color:#1e293b}
+.msg-card.back .bubble2{background:#3b1c32;color:#ffd6e0}
+.bubble2::after{
+  content:'';position:absolute;bottom:-9px;right:14px;width:9px;height:9px;
+  border:3px solid #000;border-top:none;border-left:none;background:inherit;
+  clip-path:polygon(0 0,100% 0,100% 100%);
+}
+.msg-meta{flex:none;display:flex;align-items:center;justify-content:space-between;height:32px}
+.side-chip{font-size:12px;padding:0 5px;border:2px solid #000}
+.msg-card.front .side-chip{background:#41a6f6;color:#fff}
+.msg-card.back .side-chip{background:var(--red);color:#fff}
+.tgt-face{display:flex;align-items:center;gap:3px;font-size:12px;color:#ff8fa3}
+.msg-card.front .tgt-face{color:#566c86}
+
+/* 焦点高亮 */
+.msg-card.focus, .end-card.focus{
+  transform:translateY(-12px);
+  outline:3px solid var(--yel);outline-offset:2px;
+}
+.msg-card.focus::before, .end-card.focus::before{
+  content:'▼';position:absolute;top:-24px;left:50%;transform:translateX(-50%);
+  color:var(--yel);font-size:14px;animation:blink .6s steps(2) infinite;
+}
+.msg-card.disabled{opacity:.45}
+
+/* 右侧阶段结束行动卡 */
+.end-card{
+  width:112px;height:168px;border:3px solid #000;background:#2b334d;color:var(--wht);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding:8px;text-align:center;box-shadow:4px 4px 0 #000;position:relative;flex:none;
+}
+.end-card.safe{background:#1f4e3d}
+.end-card .ic{font-size:22px}
+.end-card .t1{font-size:13px;color:var(--yel)}
+.end-card .t2{font-size:12px;color:var(--muted);line-height:1.35}
+
+/* ===== 鼠标拖拽出牌 ===== */
+.msg-card{cursor:grab}
+.end-card{cursor:pointer}
+.msg-card.dragging{
+  z-index:20;transition:none;pointer-events:none;cursor:grabbing;
+  box-shadow:10px 10px 0 rgba(0,0,0,.6);outline:3px solid var(--yel);outline-offset:2px;
+}
+.msg-card.dragging::before{display:none}
+.msg-card.snap{transition:transform .16s ease-out}
+#hand-area.locked .msg-card,#hand-area.locked .end-card{opacity:.35;pointer-events:none}
+#event-box.drop{outline:4px dashed var(--yel);outline-offset:4px}
+#event-box.drop::after{
+  content:'松手发送 ▲';position:absolute;right:12px;top:-14px;
+  background:var(--yel);color:#000;font-size:12px;padding:0 6px;border:2px solid #000;
+}
+
+/* ===== 两面派：全体变脸模式 ===== */
+#game.darkmode{box-shadow:10px 10px 0 #000,0 0 0 4px var(--red)}
+#game.darkmode #stage{background:radial-gradient(ellipse at center,transparent 45%,rgba(230,72,88,.22))}
+#game.faceflash::after{
+  content:'';position:absolute;inset:0;background:var(--pur);opacity:.4;
+  pointer-events:none;z-index:40;animation:fadeOut .3s steps(3) forwards;
+}
+@keyframes fadeOut{to{opacity:0}}
+
+/* ===== 对方回应 & 当场变脸面板 ===== */
+#resp-box{
+  width:640px;background:var(--panel);border:4px solid #000;
+  box-shadow:6px 6px 0 #000;padding:12px 16px;position:relative;
+}
+.rb-top{display:flex;gap:12px;align-items:center}
+.rb-ava{
+  width:60px;height:64px;background:#141622;border:3px solid #000;
+  display:flex;align-items:center;justify-content:center;flex:none;
+}
+.rb-bub{flex:1;background:#fff;color:#1e293b;border:3px solid #000;padding:6px 10px;font-size:14px;line-height:1.5}
+.rb-bub b{color:#b13e53;font-weight:normal}
+.rb-sub{font-size:12px;color:var(--muted);margin:6px 0}
+.rb-sub em{color:var(--yel);font-style:normal}
+.rb-opts{display:flex;gap:10px}
+.opt{
+  flex:1;border:3px solid #000;padding:6px 8px;cursor:pointer;box-shadow:3px 3px 0 #000;
+  display:flex;gap:8px;align-items:center;min-height:62px;transition:transform .06s steps(2);
+}
+.opt:hover{transform:translateY(-2px);outline:3px solid var(--yel)}
+.opt.keep{background:#2b334d}
+.opt.shift{background:#3b1c32}
+.opt .k{font-size:12px;padding:0 5px;border:2px solid #000;display:inline-block;margin-bottom:3px;color:#fff}
+.opt.keep .k{background:var(--sky)}
+.opt.shift .k{background:var(--red)}
+.opt .say{font-size:12px;line-height:1.45;color:var(--wht)}
+.rb-reveal{display:flex;gap:10px;align-items:center;min-height:62px}
+.rb-me-bub{flex:1;border:3px solid #000;padding:6px 10px;font-size:13px;line-height:1.5;background:#d9e0ea;color:#1e293b}
+.rb-me-bub.dark{background:#3b1c32;color:#ffd6e0}
+.rb-res{font-size:13px;margin-top:4px}
+.rb-res.good{color:var(--lime)}
+.rb-res.bad{color:var(--org)}
+.chip{display:inline-block;padding:0 5px;margin:2px 3px 0 0;border:2px solid #000;font-size:12px;background:#141622;color:var(--wht)}
+.chip.g{background:var(--grn)}
+.chip.b{background:var(--red)}
+.chip.p{background:var(--pur)}
+.rb-go{position:absolute;right:12px;bottom:4px;font-size:12px;color:var(--yel);animation:blink 1s steps(2) infinite}
+.modal{cursor:pointer}
+
+/* ===== 底栏：极简 SHIFT 操作条 ===== */
+#botbar{
+  height:44px;background:var(--panel);border-top:4px solid #000;
+  display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+}
+#shift-btn{
+  position:relative;width:136px;height:28px;background:var(--wht);color:var(--ink);
+  border:3px solid #000;box-shadow:0 4px 0 var(--muted),0 4px 0 3px #000;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;top:-2px;
+  font-weight:bold;touch-action:none;
+}
+#shift-btn.down{top:2px;box-shadow:0 0 0 var(--muted),0 0 0 3px #000;background:var(--yel)}
+#shift-btn .kb{position:absolute;left:2px;right:2px;bottom:2px;height:3px}
+#shift-btn .kb i{display:block;height:100%;width:0;background:var(--red)}
+.tips{display:flex;gap:18px;color:var(--muted);font-size:12px}
+.tips b{color:var(--yel);font-weight:normal}
+#act-echo{min-width:100px;text-align:right;color:var(--lime);font-size:12px}
+
+/* ===== 弹窗与横幅 ===== */
+#ov{
+  position:absolute;inset:0;background:rgba(16,18,28,.9);z-index:30;
+  display:none;align-items:center;justify-content:center;
+}
+#ov.show{display:flex}
+.modal{
+  width:520px;background:var(--panel);border:4px solid #000;box-shadow:8px 8px 0 #000;
+  padding:22px 26px;
+}
+.modal h1{font-size:22px;color:var(--yel);margin-bottom:10px}
+.modal h1 .r{color:var(--red)}
+.modal .p{margin:6px 0;color:var(--wht);line-height:1.6}
+.modal .p.g{color:var(--lime)}
+.modal .p.b{color:var(--org)}
+.modal .p.d{color:var(--muted);font-size:12px}
+.modal .sprites{display:flex;gap:14px;justify-content:center;margin:12px 0}
+.modal .go{margin-top:16px;color:var(--yel);text-align:center;animation:blink 1s steps(2) infinite}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="topbar"></div>
+  <div id="stage"></div>
+  <div id="hand-area"></div>
+  <div id="botbar">
+    <div id="shift-btn">SHIFT 变脸</div>
+    <div class="tips">
+      <span><b>鼠标拖拽</b> 出牌</span>
+      <span><b>SHIFT / 右键</b> 翻面变脸</span>
+      <span><b>点击下一阶段</b> 推进时间</span>
+    </div>
+    <div id="act-echo"></div>
+  </div>
+  <div id="ov"><div class="modal"></div></div>
+</div>
+
+<script>
+/* ================== 像素小人生成 ================== */
+const BASEPAL = {E:'#1a1c2c',S:'#f4c79c',M:'#b13e53',W:'#f4f4f4',G:'#333c57'};
+const SPR = {
+  me:{pal:{H:'#333c57',C:'#3b5dc9',P:'#29366f'},map:[
+'...HHHHHH...','..HHHHHHHH..','.HHHHHHHHHH.','.HSSSSSSSSH.','.SSEESSEESS.','.SSSSSSSSSS.','..SSSMMSSS..',
+'...SSSSSS...','..CCCWWCCC..','.CCCCWWCCCC.','.CCCCCCCCCC.','.SCCCCCCCCS.','..PPPPPPPP..','..PP....PP..']},
+  me_dark:{pal:{H:'#1a1c2c',C:'#b13e53',P:'#5d275d',R:'#ff4b4b'},map:[
+'...HHHHHH...','..HHHHHHHH..','.HHHHHHHHHH.','.HSSSSSSSSH.','.SSRRSSRRSS.','.SSSSSSSSSS.','..SSMMMMSS..',
+'...SSSSSS...','..CCCWWCCC..','.CCCCWWCCCC.','.CCCCCCCCCC.','.SCCCCCCCCS.','..PPPPPPPP..','..PP....PP..']},
+  li:{pal:{H:'#ef7d57',C:'#a7f070',P:'#257179',G:'#b13e53'},map:[
+'...HHHHHH...','..HHHHHHHH..','.GHHHHHHHHG.','.GSSSSSSSSG.','.GSESSSSESG.','..SSSSSSSS..','..SSSMMSSS..',
+'...SSSSSS...','..CCCCCCCC..','.CCCWCCWCCC.','.CCCCCCCCCC.','.SCCCCCCCCS.','..PPPPPPPP..','..PP....PP..']},
+  zhang:{pal:{Y:'#ffcd75',H:'#566c86',C:'#ef7d57',D:'#b13e53',P:'#333c57'},map:[
+'...YYYYYY...','..YYYYYYYY..','.YYYYYYYYYY.','.HSSSSSSSSH.','.SGGGSSGGGS.','.SSSSSSSSSS.','..SSSMMSSS..',
+'..HSSSSSSH..','..CCDCCDCC..','.CDCCDCCDCC.','.CCCDCCDCCC.','.SCDCCDCCDS.','..PPPPPPPP..','..PP....PP..']},
+  wang:{pal:{H:'#1a1c2c',C:'#566c86',T:'#41a6f6',P:'#333c57'},map:[
+'....HHHH....','..HHHHHHHH..','.HHHHHHHHHH.','.HSSSSSSSSH.','.SSEESSEESS.','.SSSSSSSSSS.','..SSMMMMSS..',
+'...SSSSSS...','..CCWTTWCC..','.CCCWTTWCCC.','.CCCCTTCCCC.','.SCCCCCCCCS.','..PPPPPPPP..','..PP....PP..']},
+  boss:{pal:{H:'#566c86',C:'#1a1c2c',T:'#b13e53',P:'#1a1c2c'},map:[
+'............','...SSSSSS...','..SSSSSSSS..','.HSSSSSSSSH.','.SGGGGGGGGS.','.SSGGSSGGSS.','..SSMMMMSS..',
+'..SSSSSSSS..','.CCCWTTWCCC.','CCCCWTTWCCCC','CCCCCTTCCCCC','SCCCCCCCCCCS','.PPPPPPPPPP.','..PP....PP..']},
+  hr:{pal:{H:'#5d275d',C:'#b13e53',P:'#333c57'},map:[
+'..HHHHHHHH..','.HHHHHHHHHH.','HHHHHHHHHHHH','HHSSSSSSSSHH','HSSEESSEESSH','HSSSSSSSSSSH','H.SSSMMSSS.H',
+'H..SSSSSS..H','..CCCWWCCC..','.CCCCWWCCCC.','.CCCCCCCCCC.','.SCCCCCCCCS.','..PPPPPPPP..','..PP....PP..']},
+};
+const sprCache = {};
+function spr(key, grey=false){
+  const id = key + (grey?'_g':'');
+  if (sprCache[id]) return sprCache[id];
+  const d = SPR[key], pal = {...BASEPAL, ...d.pal};
+  const W = 14, H = 16, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const filled = (r,col)=> r>=0 && r<14 && col>=0 && col<12 && d.map[r][col] !== '.';
+  x.fillStyle = '#000';
+  for (let r=-1;r<=14;r++) for (let col=-1;col<=12;col++){
+    if (filled(r,col)) continue;
+    if (filled(r-1,col)||filled(r+1,col)||filled(r,col-1)||filled(r,col+1)) x.fillRect(col+1,r+1,1,1);
+  }
+  for (let r=0;r<14;r++) for (let col=0;col<12;col++){
+    const ch = d.map[r][col]; if (ch==='.') continue;
+    let color = pal[ch] || '#ff00ff';
+    if (grey){ const n=parseInt(color.slice(1),16),v=Math.round(((n>>16&255)+(n>>8&255)+(n&255))/3*.7); color=`rgb(${v},${v},${v})`; }
+    x.fillStyle = color; x.fillRect(col+1,r+1,1,1);
+  }
+  return sprCache[id] = c.toDataURL();
+}
+const img = (key,scale=3,grey=false)=>`<img src="${spr(key,grey)}" width="${14*scale}" height="${16*scale}">`;
+
+/* 8x8 像素图标 */
+const ICONS = {
+  san:{pal:{Y:'#ffcd75',O:'#ef7d57'},map:['....YY..','...YY...','..YYO...','.YYYYYY.','...OYY..','...YY...','..YY....','..Y.....']},
+  blame:{pal:{K:'#566c86',D:'#1a1c2c',O:'#ef7d57'},map:['........','.O....O.','KKKKKKKK','KDDDDDDK','KDDDDDDK','.KDDDDK.','..KKKK..','........']},
+  kpi:{pal:{G:'#a7f070',W:'#94b0c2'},map:['......GG','.....G.G','....G...','G..G....','.GG.....','........','W.W.W.W.','WWWWWWWW']},
+};
+const iconCache = {};
+function icon(k,scale=2){
+  if (!iconCache[k]){
+    const d = ICONS[k], c = document.createElement('canvas'); c.width = 8; c.height = 8;
+    const x = c.getContext('2d');
+    d.map.forEach((row,r)=>[...row].forEach((ch,col)=>{ if(ch!=='.'){ x.fillStyle=d.pal[ch]; x.fillRect(col,r,1,1); } }));
+    iconCache[k] = c.toDataURL();
+  }
+  return `<img src="${iconCache[k]}" width="${8*scale}" height="${8*scale}" style="display:inline-block;vertical-align:middle">`;
+}
+
+/* ================== 8-bit 音效 ================== */
+let AC;
+function beep(f,d=.06,type='square',vol=.035,slide=0,delay=0){
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f,t);
+    if (slide) o.frequency.linearRampToValueAtTime(Math.max(30,f+slide), t+d);
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t+d+.02);
+  }catch(e){}
+}
+const SFX = {
+  tap:()=>beep(620,.035),
+  flip:()=>{beep(360,.045,'square',.035,240);beep(820,.045,'square',.03,0,.045)},
+  play:()=>{[523,659,784].forEach((f,i)=>beep(f,.06,'square',.03,0,i*.045))},
+  end:()=>{beep(440,.06);beep(587,.09,'square',.035,0,.06)},
+  buzz:()=>beep(120,.15,'sawtooth',.04,-30),
+  hit:()=>beep(170,.14,'sawtooth',.05,-90),
+  boom:()=>{for(let i=0;i<5;i++)beep(210-i*28,.07,'sawtooth',.05,-50,i*.05)},
+  good:()=>{[659,784,1046].forEach((f,i)=>beep(f,.08,'triangle',.05,0,i*.06))},
+  dead:()=>{[392,330,262,196].forEach((f,i)=>beep(f,.16,'square',.045,0,i*.14))},
+};
+
+/* ================== 游戏配置（高容错 + 王权黑盒叙事） ================== */
+const MAX_SAN = 8;   // 精力上限提升至 8 格（容错大幅提高）
+const MAX_BLAME = 8; // 黑锅上限提升至 8 格
+const MAX_KPI = 5;   // 每日 KPI 5 格
+const DAYS = ['周一','周二','周三','周四','周五'];
+const PHASES = [
+  {t:'10:00',n:'早会后'},
+  {t:'14:00',n:'午后档'},
+  {t:'16:30',n:'茶歇后'},
+  {t:'18:30',n:'下班前'}
+];
+
+const COS = {
+  li:   {name:'小李', full:'实习生·小李', icon:'👶', boom:'整顿职场',
+         boomDesc:'小李哭着找 HR 举报你职场霸凌，请假离场！你背上大锅。',
+         cover:'小李被你忽悠留下来通宵改 Bug，替你免除了加班！'},
+  zhang:{name:'老张', full:'驻场外包·老张', icon:'🧑‍🔧', boom:'提桶跑路',
+         boomDesc:'老张连夜把你的甩锅聊天记录发公司大群并跑路！',
+         cover:'老张替你背下了今日线上环境的遗留故障，你的黑锅减轻了。'},
+  wang: {name:'王哥', full:'甩手产品·王哥', icon:'🤵', boom:'拉群批斗',
+         boomDesc:'王哥拉老板开对齐大会当场反咬你开发不力！（王哥锅槽清空）',
+         cover:'王哥替你去向老板汇报挡刀，免除了日终追责！'},
+};
+
+const TYPES = {
+  A:{name:'高压冲刺', cls:'A'},
+  B:{name:'需求翻车', cls:'B'},
+  C:{name:'飞来杂活', cls:'C'},
+};
+
+// 事件库：单次扣精力温和化（-1 ~ -2），配合即时出牌化解
+const EVENTS = {
+  A:[
+    {who:'boss',name:'老板',role:'部门总监',text:'“今天必须把核心支付模块赶出来上线！所有人盯紧进度！”',
+     raw:{kpi:2,san:-2,blame:1}, rawReply:'你闷头苦干推进了一大截进度，但累得够呛，还留了点隐患。'},
+    {who:'boss',name:'主管',role:'技术组长',text:'“下午核心接口联调，我坐你旁边亲自督战。”',
+     raw:{kpi:2,san:-1,blame:1}, rawReply:'顶着主管的呼吸声写完了代码，进度涨了不少。'},
+    {who:'boss',name:'老板',role:'部门总监',text:'“明早给大客户演示，今天下班前必须把 Demo 跑通！”',
+     raw:{kpi:2,san:-2,blame:1}, rawReply:'硬着头皮把 Demo 糊出来了，脑细胞死了一大片。'},
+  ],
+  B:[
+    {who:'wang',name:'王哥',role:'产品经理',text:'“昨天定的方案老板不喜欢，代码回滚一下，按新原型重做哈~”',
+     raw:{kpi:-1,san:-1,blame:1}, rawReply:'你含泪回滚了代码重头再来，一上午白干了。'},
+    {who:'li',name:'小李',role:'00后实习生',text:'“哥…测试环境数据库被我不小心清空了，刚才联调的好像没了…”',
+     raw:{kpi:-1,san:-1,blame:1}, rawReply:'你花了一下午帮小李恢复环境，主线进度被拖慢了。'},
+    {who:'zhang',name:'老张',role:'驻场外包',text:'“不好意思兄弟，我刚才合代码手滑把你的分支覆盖了。”',
+     raw:{kpi:-1,san:-1,blame:1}, rawReply:'你咬牙切齿地重写了被覆盖的逻辑。'},
+  ],
+  C:[
+    {who:'boss',name:'老板',role:'部门总监',text:'“顺手帮隔壁部门做一份 30 页的行业赋能 PPT，下午开会要用。”',
+     raw:{kpi:0,san:-2,blame:0}, rawReply:'你做了一下午精美 PPT，自己的活一点没动。'},
+    {who:'hr',name:'HR 姐姐',role:'人事部',text:'“下午两点跨部门对齐颗粒度大会，全员必须到场开麦哦~”',
+     raw:{kpi:0,san:-1,blame:1}, rawReply:'在毫无意义的会上听了两个小时黑话，头昏脑涨。'},
+    {who:'boss',name:'老板',role:'部门总监',text:'“帮行政把这三百条历史报销表格核对一下，挺简单的。”',
+     raw:{kpi:0,san:-2,blame:0}, rawReply:'核对表格看花了眼，正事完全耽误了。'},
+  ],
+};
+
+// 对话气泡式卡牌：支持第一段即时结算 + 第二段【对方随机回应 + Shift当场变脸】
+const CARDS = {
+  debug:{
+    name:'正在全力排查',
+    f:{
+      quote:'“怪我没考虑周全，今晚我熬夜修好！”',
+      foot:'自己扛下问题',
+      fx:()=>({kpi:1, san:-1, blame:-1}),
+      replies:[
+        {
+          npc:'“哼，既然你主动认了，那这次故障通报和扣绩效也算你头上吧！”',
+          keep:{ say:'“好的领导，我深刻检讨，甘愿认罚……”', res:'吃哑巴亏：黑锅额外+1', delta:{blame:1,san:0,kpi:0} },
+          shift:{ say:'“等等领导！刚查出日志，这其实是老张留下的祖传屎山！”', res:'先认怂后翻脸！免除处罚，并将锅精准甩给老张！', tg:'zhang', pot:1, delta:{blame:-1,san:1,kpi:0} }
+        },
+        {
+          npc:'“嗯，勇于担当态度不错！我最讨厌出了事就往同事身上泼脏水的。”',
+          keep:{ say:'“谢谢领导肯定，我这就抓紧改完测试上线！”', res:'领导十分赏识：精力恢复+1，进度+1', delta:{san:1,kpi:1,blame:0} },
+          shift:{ say:'“不过说实话，要不是老张写的烂接口，我也不会踩雷！”', res:'出尔反尔：领导大为光火，黑锅+2', delta:{blame:2,san:-1,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'zhang', pot:1,
+      quote:'“查出来了，是老张留下的祖传屎山代码！”',
+      foot:'甩给老张背锅',
+      fx:(ev)=>({kpi:ev.type==='C'?1:1, san:0, blame:-1}),
+      replies:[
+        {
+          npc:'老张暴怒：“你放屁！那个模块上周你刚改过，Git 记录全是你的！”',
+          keep:{ say:'“提交人是我怎么了？代码逻辑还不是抄你旧版的！”', res:'死鸭子嘴硬：老张把记录发大群，黑锅+2，老张锅+1', tg:'zhang', pot:1, delta:{blame:2,san:-1,kpi:0} },
+          shift:{ say:'“哎呀张哥消消气！刚看岔了是我眼花，张哥代码写得最稳了！”', res:'打一巴掌给甜枣！保住甩锅收益，且安抚老张消除 1 格锅！', tg:'zhang', pot:-1, delta:{san:-1,blame:0,kpi:1} }
+        },
+        {
+          npc:'老张心虚：“呃……那个地方确实年代久远，可能真有点兼容问题……”',
+          keep:{ say:'“那老张你抓紧修，可别耽误了咱们组的主线进度！”', res:'乘胜追击！老张默默接盘，主线进度+1', delta:{kpi:1,san:0,blame:0} },
+          shift:{ say:'“其实也是我没仔细自测，老张你别有压力，我来修吧。”', res:'莫名认怂：老张顺水推舟：“行，那你修吧！”精力额外-1', delta:{san:-1,kpi:0,blame:0} }
+        }
+      ]
+    }
+  },
+  misread:{
+    name:'需求理解偏差',
+    f:{
+      quote:'“抱歉没对齐颗粒度，我马上加班重写。”',
+      foot:'委屈重做保平安',
+      fx:()=>({kpi:1, san:-1, blame:0}),
+      replies:[
+        {
+          npc:'王哥冷笑：“知道错就好！今天下班前必须改完，不然我找老板汇报！”',
+          keep:{ say:'“好的王哥，我今天不吃晚饭也给您赶出来……”', res:'委曲求全：精力-1，进度+1', delta:{san:-1,kpi:1,blame:0} },
+          shift:{ say:'“但我仔细对了遍飞书原型，昨天可是您亲口说按这版做的！”', res:'晒截图反杀！王哥被怼得哑口无言，王哥锅+1，进度+1！', tg:'wang', pot:1, delta:{kpi:1,san:1,blame:0} }
+        },
+        {
+          npc:'王哥语气缓和：“大家都不容易，其实我这边的原型也微调过两次……”',
+          keep:{ say:'“感谢王哥理解，咱们互相配合，肯定能按时上线！”', res:'职场和睦：精力+1，黑锅-1', delta:{san:1,blame:-1,kpi:0} },
+          shift:{ say:'“既然你都承认原型有问题了，那延期上线可全赖你啊！”', res:'得理不饶人：王哥当场翻脸去打小报告，黑锅+2！', delta:{blame:2,san:-1,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'wang', pot:1,
+      quote:'“完全按你的飞书文档开发的，群里有截图。”',
+      foot:'晒截图反将王哥',
+      fx:()=>({kpi:2, san:0, blame:0}),
+      replies:[
+        {
+          npc:'王哥急了：“你截图断章取义！我后来在语音会明明更新了逻辑！”',
+          keep:{ say:'“口头说的都不算数，公司一切以文档为准！”', res:'硬刚到底：王哥拉老板开会撕逼，精力-2，黑锅+1！', delta:{san:-2,blame:1,kpi:0} },
+          shift:{ say:'“王哥说得对，语音会对齐是我走神了，怪我怪我，马上按口头版改！”', res:'先兵后礼！王哥火气消了，不仅认可当前代码，还消除 1 格锅！', tg:'wang', pot:-1, delta:{san:0,blame:-1,kpi:1} }
+        },
+        {
+          npc:'王哥脸色尴尬：“哎呀……可能是我写文档时漏复制了一段，怪我怪我。”',
+          keep:{ say:'“没事王哥，文档及时补上就行，代码我顺手兼顾了。”', res:'大度包容：王哥对你充满感激，主线进度+1！', delta:{kpi:1,san:1,blame:0} },
+          shift:{ say:'“其实是我自己水平不行，哪怕文档不写我也应该猜到您的想法……”', res:'阴阳怪气过度：王哥觉得你在侮辱他智商，王哥锅+1！', tg:'wang', pot:1, delta:{blame:1,san:0,kpi:0} }
+        }
+      ]
+    }
+  },
+  assign:{
+    name:'安排新人跟进',
+    f:{
+      quote:'“好的老板，这活我顺手揽下来一起做了吧。”',
+      foot:'自己硬吃杂活',
+      fx:()=>({kpi:1, san:-1, blame:0}),
+      replies:[
+        {
+          npc:'老板理所当然：“很好！能者多劳嘛，那隔壁组的对齐表你也顺手核对了！”',
+          keep:{ say:'“没问题老板，保证完成任务！”', res:'成为超级老黄牛：精力额外-2，进度+1', delta:{san:-2,kpi:1,blame:0} },
+          shift:{ say:'“不过老板，新人小李入职两周了还没产出，正好让他锻炼锻炼！”', res:'巧妙推卸杂活！小李接下任务，精力恢复+1，小李锅+1！', tg:'li', pot:1, delta:{san:1,kpi:1,blame:0} }
+        },
+        {
+          npc:'老板赞许：“不错，主动担当！下半年晋升答辩我会重点考虑你。”',
+          keep:{ say:'“谢谢老板栽培，我一定全力以赴！”', res:'老板画饼充饥：精力+1，进度+1，黑锅-1', delta:{san:1,kpi:1,blame:-1} },
+          shift:{ say:'“不过老板，这活太杂了，我还是分给实习生搞吧。”', res:'老板收回大饼：“刚夸你两句就挑肥拣瘦！”黑锅+1', delta:{blame:1,san:0,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'li', pot:1,
+      quote:'“这活正好给你练练手，锻炼一下新人嘛！”',
+      foot:'派活给小李',
+      fx:()=>({kpi:1, san:1, blame:0}),
+      replies:[
+        {
+          npc:'小李委屈快哭了：“哥……我这周还要写三个大报告，我真的做不完呜呜呜……”',
+          keep:{ say:'“年轻人不要怕吃苦，这就是最好的成长机会，今晚搞定交我！”', res:'压榨实习生：小李怨气暴涨+1锅，且向HR吐槽，黑锅+1！', tg:'li', pot:1, delta:{blame:1,san:0,kpi:0} },
+          shift:{ say:'“哎呀别哭别哭，我就逗逗你！核心我来搞，你帮我跑个测试脚本就行~”', res:'慈祥导师人设拉满！小李感激涕零，消除 1 格锅，精力+1！', tg:'li', pot:-1, delta:{san:1,kpi:1,blame:0} }
+        },
+        {
+          npc:'小李两眼放光：“谢谢哥给我机会！我今晚一定好好钻研！”',
+          keep:{ say:'“加油小李！不懂随时问我，我相信你的潜力！”', res:'摸鱼大成功！小李替你拼命干活，精力+1，主线进度+1！', delta:{san:1,kpi:1,blame:0} },
+          shift:{ say:'“等等，这代码挺重要的，看你这样子估计也弄不明白，还是算了。”', res:'伤自尊心：小李被打击得自闭，小李锅+1！', tg:'li', pot:1, delta:{blame:0,san:-1,kpi:0} }
+        }
+      ]
+    }
+  },
+  toilet:{
+    name:'带薪尿遁摸鱼',
+    f:{
+      quote:'“肚子突然有点痛，我先去趟洗手间缓一缓…”',
+      foot:'躲进厕所回血',
+      fx:()=>({kpi:0, san:2, blame:0}),
+      replies:[
+        {
+          npc:'主管微信夺命连环催：“十分钟了怎么还没回来？线上群里客户在等回复！”',
+          keep:{ say:'“马上马上，可能中午吃坏肚子了，再等我五分钟……”', res:'被当场抓包摸鱼：主管怒火上升，黑锅+1', delta:{blame:1,san:0,kpi:0} },
+          shift:{ say:'“我刚在走廊撞见老张了，他说正找你汇报呢，我马上回工位！”', res:'祸水东引！主管转头去找老张，老张锅+1，摸鱼成功回血！', tg:'zhang', pot:1, delta:{san:1,blame:0,kpi:0} }
+        },
+        {
+          npc:'主管：“行，那你注意身体，工位的事情不急，身体第一。”',
+          keep:{ say:'“谢谢主管关心，我缓一缓马上满血归来！”', res:'安心带薪拉屎：精力大回血+1，黑锅-1', delta:{san:1,blame:-1,kpi:0} },
+          shift:{ say:'“主管我好了！其实我刚才是在卫生间偷偷思考咱们项目的架构突破！”', res:'用力过猛：主管：“拉屎还想架构？你在糊弄谁呢？”黑锅+1', delta:{blame:1,san:0,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'wang', pot:1,
+      quote:'“走廊听到竞品动向了，快去向老板汇报！”',
+      foot:'忽悠王哥冲锋',
+      fx:()=>({kpi:1, san:1, blame:0}),
+      replies:[
+        {
+          npc:'老板严肃走来：“王哥刚才跟我汇报竞品动向，说是你提供的？到底准不准？”',
+          keep:{ say:'“绝对千真万确！王哥判断非常敏锐，这绝对是王哥的头功！”', res:'顺水推舟捧杀王哥：王哥被老板委以重任，王哥锅+1，进度+1！', tg:'wang', pot:1, delta:{kpi:1,san:1,blame:0} },
+          shift:{ say:'“啊？我就是走廊随便听路人扯淡一句，王哥怎么当真还去汇报了……”', res:'当面拆台变脸认怂：老板斥责王哥捕风捉影，免除连带责任！', delta:{san:0,blame:-1,kpi:1} }
+        },
+        {
+          npc:'王哥跑回来满脸堆笑：“兄弟！老板刚才夸我市场洞察灵敏，多亏你！”',
+          keep:{ say:'“王哥客气了，以后有好事咱们兄弟一起上！”', res:'职场盟友达成！王哥主动帮你消减 1 格锅，精力+1！', tg:'wang', pot:-1, delta:{san:1,blame:-1,kpi:1} },
+          shift:{ say:'“王哥，这消息是我给你的，那你今天这顿下午茶必须得请我！”', res:'讨价还价：王哥觉得你格局太小，王哥锅+1', tg:'wang', pot:1, delta:{san:0,blame:0,kpi:0} }
+        }
+      ]
+    }
+  },
+  refactor:{
+    name:'底层架构赋能',
+    f:{
+      quote:'“我顺手把底层重构了，保证稳如老狗。”',
+      foot:'踏实写码推进',
+      fx:()=>({kpi:2, san:-1, blame:0}),
+      replies:[
+        {
+          npc:'主管质疑：“谁让你擅自重构的？改了这么多核心文件，万一线上暴雷怎么办？！”',
+          keep:{ say:'“我单元测试全跑通了，真出问题我引咎辞职，负全责！”', res:'立军令状硬顶：精力-1，黑锅+1，但进度拉满', delta:{san:-1,blame:1,kpi:1} },
+          shift:{ say:'“其实主要是老张说这块代码跑不起来，我才被逼无奈帮他重构擦屁股的！”', res:'神级变脸甩锅！主管瞬间理解，老张锅+1，黑锅-1！', tg:'zhang', pot:1, delta:{blame:-1,san:1,kpi:1} }
+        },
+        {
+          npc:'主管喜笑颜开：“漂亮！重构后性能提升了 40%，全组都要向你学习！”',
+          keep:{ say:'“都是组长平时指导有方，我只是按您的思路实现！”', res:'情商拉满：精力+1，进度+1，黑锅-1', delta:{san:1,kpi:1,blame:-1} },
+          shift:{ say:'“主要还是老张以前写的代码太垃圾了，我随手写都比他强百倍！”', res:'公开拉踩同事：主管反感你的傲慢，黑锅+1', delta:{blame:1,san:0,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'zhang', pot:1,
+      quote:'“赋能抓手我闭环了，底层交接给你收尾！”',
+      foot:'满嘴黑话埋雷老张',
+      fx:()=>({kpi:2, san:0, blame:0}),
+      replies:[
+        {
+          npc:'老张愤怒拍桌：“什么抓手闭环？你留了一堆空方法和 TODO，全扔给我写？！”',
+          keep:{ say:'“架构设计才是核心，填空写代码本来就是外包的本职工作！”', res:'外包老哥被逼急了：老张摔键盘，老张锅+2，黑锅+1', tg:'zhang', pot:2, delta:{blame:1,san:-1,kpi:0} },
+          shift:{ say:'“哎呀张哥您慢点！TODO 接口我都写了超详细注释，待会我陪您一起填！”', res:'先甩锅后赔笑脸！老张勉强接受，不仅消 1 格锅，进度还涨！', tg:'zhang', pot:-1, delta:{san:-1,kpi:1,blame:0} }
+        },
+        {
+          npc:'老板在旁边听到了：“不错，很有大局观和技术前瞻性，这项目交给你我放心！”',
+          keep:{ say:'“谢谢老板！我和老张一定会紧密配合，实现全方位赋能！”', res:'黑话连珠大胜：主线进度+1，精力恢复+1', delta:{kpi:1,san:1,blame:0} },
+          shift:{ say:'“其实老板，老张水平跟不上，这项目还是直接撤掉老张我自己来吧。”', res:'自找苦吃：老板真把老张撤了，杂活全落你头上，精力-2', delta:{san:-2,blame:0,kpi:0} }
+        }
+      ]
+    }
+  },
+  coffee:{
+    name:'请喝冰美式',
+    f:{
+      quote:'“大家辛苦了，我点了几杯瑞幸请大家提提神~”',
+      foot:'破财消灾缓和气氛',
+      fx:()=>({kpi:0, san:1, blame:-1}),
+      replies:[
+        {
+          npc:'王哥端着咖啡阴阳：“哎哟无事献殷勤，说吧，是不是代码又出什么大 Bug 了？”',
+          keep:{ say:'“哪能啊王哥，纯粹是心疼大家加班，大家喝得开心就好！”', res:'伸手不打笑脸人：办公室气氛缓和，黑锅-1', delta:{blame:-1,san:1,kpi:0} },
+          shift:{ say:'“被王哥猜中了！小李把测试库清了，我请大家喝咖啡求大家保密呢！”', res:'当面拉小李挡枪！大家注意力全被转移到小李身上，小李锅+1！', tg:'li', pot:1, delta:{blame:-1,kpi:1,san:0} }
+        },
+        {
+          npc:'全工位欢呼：“多谢大佬投喂！大佬大气！”气氛瞬间轻松。',
+          keep:{ say:'“小意思，待会上线联调大家多关照关照！”', res:'团队士气大涨：精力+2，黑锅-1', delta:{san:2,blame:-1,kpi:0} },
+          shift:{ say:'“咖啡喝了，今天下班前所有 PR 必须全给我 Approve，一个都不能漏！”', res:'强行道德绑架：大家私下吐槽，黑锅+1', delta:{blame:1,san:0,kpi:0} }
+        }
+      ]
+    },
+    b:{
+      tg:'li', pot:1,
+      quote:'“小李帮大家拿下咖啡，顺便把会议纪要写了！”',
+      foot:'支使小李跑腿',
+      fx:()=>({kpi:1, san:1, blame:0}),
+      replies:[
+        {
+          npc:'HR 路过看见小李抱了八杯咖啡：“你怎么天天差遣实习生干跑腿买咖啡的私活啊？”',
+          keep:{ say:'“这是部门团建文化的一部分，锻炼小李与大家交流的能力！”', res:'被 HR 记在小本本上：黑锅+2，小李锅+1', tg:'li', pot:1, delta:{blame:2,san:0,kpi:0} },
+          shift:{ say:'“HR 姐误会啦！其实是小李主动要请大家的，钱我早转给他了，是吧小李？”', res:'光速变脸圆场！HR 笑了笑走开，小李消 1 格怨气，免除通报！', tg:'li', pot:-1, delta:{blame:-1,san:0,kpi:0} }
+        },
+        {
+          npc:'小李欢快地把咖啡分给大家：“纪要我已经整理好发大群啦，哥你看看！”',
+          keep:{ say:'“效率神速！不愧是咱们组的潜力股，给你点赞！”', res:'小李干劲十足：主线进度+1，精力+1', delta:{kpi:1,san:1,blame:0} },
+          shift:{ say:'“写的什么玩意，错别字一大堆，拿回去重新改三遍！”', res:'无理挑刺：小李委屈至极，小李锅+1', tg:'li', pot:1, delta:{blame:1,san:-1,kpi:0} }
+        }
+      ]
+    }
+  }
+};
+const POOL = Object.keys(CARDS);
+
+/* ================== 游戏状态 ================== */
+let S, uid = 0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const mkCard=key=>({key,flipped:false,id:++uid});
+
+function newGame(){
+  S = {
+    day:0, phase:0,
+    san:MAX_SAN, blame:0, kpi:0,
+    secondWind:true, // 濒死喘息保护：每局一次精力归零时自动摸鱼锁1血
+    faceMode:false,  // 两面派模式：false 老实人，true 腹黑
+    co:{li:{pot:0,gone:false}, zhang:{pot:0,gone:false}, wang:{pot:0,gone:false}},
+    hand:['debug','misread','assign','toilet'].map(mkCard),
+    event:null, resolved:false, reactText:'', reactBad:false,
+    interaction:null, // 出牌后的第二段交锋状态
+    overlay:null
+  };
+  $('game').classList.remove('darkmode');
+  nextEvent();
+}
+
+function draw(n=1){
+  let c=0;
+  while(n-->0 && S.hand.length<4){
+    S.hand.push(mkCard(pick(POOL))); c++;
+  }
+  return c;
+}
+
+function nextEvent(){
+  const t = S.phase===3 ? 'A' : pick(['A','B','C']);
+  const ev = {...pick(EVENTS[t]), type:t};
+  S.event = ev;
+  S.resolved = false;
+  S.reactText = '';
+  S.reactBad = false;
+  S.interaction = null;
+}
+
+function side(c){ const d=CARDS[c.key]; return c.flipped?d.b:d.f; }
+function canPlay(c){ const s=side(c); return !(s.tg && S.co[s.tg].gone); }
+
+/* ================== 核心交互与变脸系统 ================== */
+function toggleFaceMode(){
+  if (S.overlay || S.interaction) return;
+  S.faceMode = !S.faceMode;
+  S.hand.forEach(c => c.flipped = S.faceMode);
+  $('game').classList.toggle('darkmode', S.faceMode);
+  fx('faceflash');
+  SFX.flip();
+  echoAct(S.faceMode ? '🎭 腹黑变脸' : '😇 表面老实');
+  render();
+}
+
+function flipSingleCard(idx){
+  if (S.overlay || S.interaction) return;
+  if (idx>=0 && idx<S.hand.length){
+    S.hand[idx].flipped = !S.hand[idx].flipped;
+    SFX.flip();
+    render();
+  }
+}
+
+function applyDelta(d){
+  const oldSan = S.san, oldBlame = S.blame;
+  S.kpi = clamp(S.kpi + (d.kpi||0), 0, MAX_KPI);
+  S.san = clamp(S.san + (d.san||0), 0, MAX_SAN);
+  S.blame = clamp(S.blame + (d.blame||0), 0, MAX_BLAME);
+
+  // 濒死喘息保护
+  if (S.san <= 0 && S.secondWind){
+    S.secondWind = false;
+    S.san = 2;
+    echoAct('☕ 濒死喘息锁血');
+  }
+  if (S.san < oldSan || S.blame > oldBlame) fx('shake');
+}
+
+function playCard(idx){
+  if (S.overlay || S.interaction) return;
+  const c = S.hand[idx];
+  if (!c) return;
+  const s = side(c);
+  if (!canPlay(c)){
+    SFX.buzz();
+    S.reactText = `✖ ${COS[s.tg].name}已经不在工位了，这锅甩不出去！`;
+    S.reactBad = true;
+    fx('shake');
+    render();
+    return;
+  }
+
+  // 1. 卡牌本体即时结算！
+  const d = s.fx(S.event);
+  S.hand.splice(idx, 1);
+  S.resolved = true;
+  SFX.play();
+  applyDelta(d);
+  if (s.tg){
+    S.co[s.tg].pot += s.pot;
+  }
+
+  // 2. 启动对方随机回应与察言观色当场变脸
+  const branch = pick(s.replies);
+  S.interaction = {
+    card: c,
+    side: s,
+    isBack: c.flipped,
+    branch: branch,
+    phase: 'choosing',
+    chosen: null,
+    isShifted: false
+  };
+  render();
+}
+
+function chooseReply(type){
+  if (!S.interaction || S.interaction.phase !== 'choosing') return;
+  const it = S.interaction;
+  const isShift = (type === 'shift');
+  const chosen = isShift ? it.branch.shift : it.branch.keep;
+  it.phase = 'result';
+  it.chosen = chosen;
+  it.isShifted = isShift;
+
+  if (isShift){
+    SFX.flip();
+    fx('faceflash');
+    echoAct('⚡ 当场变脸！');
+  } else {
+    SFX.tap();
+    echoAct('顺着原话说');
+  }
+
+  if (chosen.delta) applyDelta(chosen.delta);
+  if (chosen.tg && chosen.pot){
+    const co = S.co[chosen.tg];
+    co.pot = clamp(co.pot + chosen.pot, 0, 3);
+  }
+  render();
+}
+
+function finishInteraction(){
+  if (!S.interaction || S.interaction.phase !== 'result') return;
+  S.interaction = null;
+  SFX.end();
+
+  // 检查同事爆煲
+  for (const k of ['li','zhang','wang']){
+    if (!S.co[k].gone && S.co[k].pot >= 3){
+      triggerBoom(k);
+      return;
+    }
+  }
+  checkDead();
+  render();
+}
+
+function triggerBoom(k){
+  SFX.boom(); fx('shake');
+  const co = S.co[k];
+  if (k==='li'){ S.blame = clamp(S.blame+2,0,MAX_BLAME); co.gone=true; co.pot=3; }
+  if (k==='zhang'){ S.blame = clamp(S.blame+2,0,MAX_BLAME); S.kpi=Math.max(0,S.kpi-1); co.gone=true; co.pot=3; }
+  if (k==='wang'){ S.san = clamp(S.san-2,0,MAX_SAN); S.blame = clamp(S.blame+1,0,MAX_BLAME); co.pot=0; }
+
+  S.overlay = {
+    html: modalHtml(`💣 <span class="r">${COS[k].full} · ${COS[k].boom}！</span>`,
+      `<div class="sprites">${img(k,4,co.gone)}</div>
+       <div class="p b">${COS[k].boomDesc}</div>
+       <div class="p d">提示：同事头顶最多 3 颗锅点，控制在 1~2 颗时下班会替你顶班。</div>`,
+      '按 SHIFT 或点击继续'),
+    next: ()=>{ checkDead(); }
+  };
+}
+
+function finishPhase(){
+  if (S.overlay || S.interaction) return;
+  // 若本阶段没出牌，硬吃事件默认后果，获得摸鱼喘息奖励
+  if (!S.resolved){
+    SFX.hit();
+    applyDelta(S.event.raw);
+    S.san = clamp(S.san + 1, 0, MAX_SAN);
+    draw(1);
+    echoAct('☕ 摸鱼喘息');
+  } else {
+    SFX.end();
+  }
+  if (checkDead()) return;
+
+  if (S.phase === 3){
+    endOfDay();
+    return;
+  }
+  S.phase++;
+  draw(1);
+  nextEvent();
+  render();
+}
+
+function checkDead(){
+  let dead = null;
+  if (S.san <= 0) dead = ['过劳倒在工位', '🧠 精力彻底耗尽。救护车呼啸而至，你终于不用改需求了。'];
+  else if (S.blame >= MAX_BLAME) dead = ['背锅喜提大礼包', '🛡️ 黑锅攒满。HR 微笑着递来解除劳动合同通知书。'];
+  if (!dead) return false;
+  SFX.dead();
+  S.overlay = {
+    html: modalHtml(`GAME OVER · <span class="r">${dead[0]}</span>`,
+      `<div class="sprites">${img('me',4,true)}${img('boss',4)}</div>
+       <div class="p">${dead[1]}</div>
+       <div class="p d">倒在了：${DAYS[S.day]} ${PHASES[S.phase].t}</div>`,
+      '按 SHIFT 重新入职'),
+    next: ()=>newGame()
+  };
+  return true;
+}
+
+function endOfDay(){
+  const lines = [];
+  const coverOk = k => !S.co[k].gone && S.co[k].pot>=1 && S.co[k].pot<=2;
+
+  if (S.kpi >= MAX_KPI){
+    lines.push(['g','✅ 今日 KPI 满格，准点打卡下班！']);
+  } else if (coverOk('li')){
+    lines.push(['g',`👶 ${COS.li.cover}`]);
+  } else {
+    S.san = clamp(S.san-1, 0, MAX_SAN);
+    lines.push(['b',`⏰ 今日进度未满 (${S.kpi}/${MAX_KPI})，留下加班消耗了精力。`]);
+  }
+
+  if (coverOk('zhang') && S.blame > 0){
+    S.blame = Math.max(0, S.blame-1);
+    lines.push(['g',`🧑‍🔧 ${COS.zhang.cover}`]);
+  }
+  if (S.blame >= 4){
+    if (coverOk('wang')) lines.push(['g',`🤵 ${COS.wang.cover}`]);
+    else {
+      S.san = clamp(S.san-1, 0, MAX_SAN);
+      lines.push(['b','👔 身背黑锅过多，下班前被老板叫去训话。']);
+    }
+  }
+
+  SFX.good();
+  if (S.san <= 0 || S.blame >= MAX_BLAME){
+    checkDead();
+    return;
+  }
+
+  if (S.day === 4){
+    S.overlay = {
+      html: modalHtml('🎉 <span class="r">恭喜熬过周五！</span>',
+        `<div class="sprites">${img('me',4)}${img('li',4,S.co.li.gone)}${img('zhang',4,S.co.zhang.gone)}${img('wang',4)}</div>`
+        + lines.map(l=>`<div class="p ${l[0]}">${l[1]}</div>`).join('')
+        + `<div class="p">你成功在两面派与甩锅之间全身而退，迎来了美好的周末！</div>`,
+        '按 SHIFT 再来一周'),
+      next: ()=>newGame()
+    };
+    return;
+  }
+
+  lines.push(['d','🌙 睡了一觉：精力恢复 +2，同事怨气消退 1 格，手牌补齐。']);
+  S.overlay = {
+    html: modalHtml(`${DAYS[S.day]} 下班结算`,
+      lines.map(l=>`<div class="p ${l[0]}">${l[1]}</div>`).join(''),
+      `按 SHIFT 进入${DAYS[S.day+1]}`),
+    next: ()=>{
+      S.day++; S.phase = 0; S.kpi = 0;
+      S.san = clamp(S.san+2, 0, MAX_SAN);
+      for (const k in S.co) if (!S.co[k].gone) S.co[k].pot = Math.max(0, S.co[k].pot-1);
+      while (S.hand.length < 4) draw(1);
+      nextEvent();
+      render();
+    }
+  };
+}
+
+/* ================== 渲染（极简三段式 + 变脸交锋） ================== */
+const $ = id => document.getElementById(id);
+function modalHtml(t,b,g){ return `<h1>${t}</h1>${b}<div class="go">▶ ${g}</div>`; }
+
+function renderBar(cls, val, max, warnCls=''){
+  let s = '';
+  for (let i=0;i<max;i++) s += `<i class="${i<val?'on':''}"></i>`;
+  return `<div class="bar ${cls} ${warnCls}">${s}</div>`;
+}
+
+function chipsDelta(d, tg, pot){
+  let s = '';
+  if (d){
+    if (d.kpi) s += `<span class="chip ${d.kpi>0?'g':'b'}">📈进度${d.kpi>0?'+':''}${d.kpi}</span>`;
+    if (d.san) s += `<span class="chip ${d.san>0?'g':'b'}">🧠精力${d.san>0?'+':''}${d.san}</span>`;
+    if (d.blame) s += `<span class="chip ${d.blame<0?'g':'b'}">🛡️黑锅${d.blame>0?'+':''}${d.blame}</span>`;
+  }
+  if (tg && pot) {
+    s += `<span class="chip p">${COS[tg].icon}锅${pot>0?'+':''}${pot}</span>`;
+  }
+  return s;
+}
+
+function render(){
+  const ev = S.event;
+
+  // 1. 顶栏：左侧三维属性 + 中间班次 + 右侧3同事徽章
+  const coHtml = ['li','zhang','wang'].map(k=>{
+    const c = S.co[k];
+    let pots = '';
+    for (let i=0;i<3;i++){
+      pots += `<i class="${i<c.pot?'on':''}"></i>`;
+    }
+    return `<div class="co-badge ${c.gone?'gone':''}">
+      ${img(k,2,c.gone)}
+      <div class="co-info">
+        <div class="co-name">${COS[k].name}</div>
+        <div class="co-pots">${pots}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  $('topbar').innerHTML = `
+    <div class="stats-group">
+      <div class="stat-pill">
+        <div class="stat-head"><span>${icon("san")} 精力</span></div>
+        ${renderBar('san', S.san, MAX_SAN, S.san<=2?'low':'')}
+      </div>
+      <div class="stat-pill">
+        <div class="stat-head"><span>${icon("blame")} 黑锅</span></div>
+        ${renderBar('blame', S.blame, MAX_BLAME, S.blame>=6?'high':'')}
+      </div>
+      <div class="stat-pill">
+        <div class="stat-head"><span>${icon("kpi")} 今日KPI</span></div>
+        ${renderBar('kpi', S.kpi, MAX_KPI)}
+      </div>
+    </div>
+
+    <div class="shift-clock">
+      <div class="day">${DAYS[S.day]} · ${PHASES[S.phase].t}</div>
+      <div class="phase-dots">
+        ${PHASES.map((_,i)=>`<i class="${i<S.phase?'done':i===S.phase?'now':''}"></i>`).join('')}
+      </div>
+    </div>
+
+    <div class="cos-group">${coHtml}</div>
+  `;
+
+  // 2. 中央舞台：常态事件框 VS 第二段【对方回应+当场变脸】
+  if (S.interaction){
+    const it = S.interaction;
+    $('stage').innerHTML = `
+      <div id="resp-box">
+        <div class="rb-top">
+          <div class="rb-ava">${img(ev.who, 4)}</div>
+          <div class="rb-bub"><b>${ev.name}：</b>${it.branch.npc}</div>
+        </div>
+        ${it.phase === 'choosing' ? `
+          <div class="rb-sub">察言观色：只看对方神态台词，决定是否 <em>当场变脸</em>！</div>
+          <div class="rb-opts">
+            <div class="opt keep" onclick="chooseReply('keep')">
+              <div>
+                <span class="k">🖱️ 点击接话</span>
+                <div class="say">${it.branch.keep.say}</div>
+              </div>
+            </div>
+            <div class="opt shift" onclick="chooseReply('shift')">
+              <div>
+                <span class="k">⌨️ SHIFT 变脸</span>
+                <div class="say">${it.branch.shift.say}</div>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="rb-reveal">
+            <div class="rb-ava">${img(it.isShifted ? 'me_dark' : 'me', 4)}</div>
+            <div class="rb-me-bub ${it.isShifted ? 'dark' : ''}">
+              <div><b>你（${it.isShifted ? '⚡ 当场变脸！' : '顺着说'}）：</b>${it.chosen.say}</div>
+              <div class="rb-res ${it.isShifted ? 'good' : ''}">${it.chosen.res}</div>
+              <div>${chipsDelta(it.chosen.delta, it.chosen.tg, it.chosen.pot)}</div>
+            </div>
+          </div>
+          <div class="rb-go">▶ 点击任意处或按 SHIFT 继续</div>
+        `}
+      </div>
+    `;
+    if (it.phase === 'result'){
+      $('resp-box').style.cursor = 'pointer';
+      $('resp-box').onclick = () => finishInteraction();
+    }
+  } else {
+    const tInfo = TYPES[ev.type];
+    $('stage').innerHTML = `
+      <div id="event-box">
+        <div class="ev-top">
+          <div class="ev-who">
+            <span class="who-name">${ev.name}</span>
+            <span class="who-role">· ${ev.role}</span>
+          </div>
+          <span class="ev-tag ${tInfo.cls}">${tInfo.name}</span>
+        </div>
+        <div class="ev-body">
+          <div class="ev-avatar">${img(ev.who, 4)}</div>
+          <div class="ev-speech">
+            <div>${ev.text}</div>
+            ${S.reactText ? `<span class="react ${S.reactBad?'bad':''}">💬 ${S.reactText}</span>` : ''}
+          </div>
+        </div>
+        <div class="ev-foot">
+          <span class="ev-status ${S.resolved?'done':''}">
+            ${S.resolved ? '✓ 已应对，可继续拖牌或点击下一阶段' : '拖拽卡牌至此处出牌'}
+          </span>
+          <span>${PHASES[S.phase].n} (${S.phase+1}/4)</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // 3. 底部手牌区
+  let h = '';
+  S.hand.forEach((c,i)=>{
+    const d = CARDS[c.key], s = side(c), ok = canPlay(c);
+    const quote = s.quote.replace(/^“|”$/g,'');
+    h += `<div class="msg-card ${c.flipped?'back':'front'} ${ok?'':'disabled'}" data-index="${i}">
+      <div class="msg-title">${d.name}</div>
+      <div class="bubble2"><div>${s.tg?`<span style="color:#ff6b81">@${COS[s.tg].name} </span>`:''}${quote}</div></div>
+      <div class="msg-meta">
+        <span class="side-chip">${c.flipped?'甩锅':'认怂'}</span>
+        <span class="tgt-face">${s.tg ? img(s.tg,2,!ok) : img(S.faceMode?'me_dark':'me',2)}</span>
+      </div>
+    </div>`;
+  });
+
+  h += `<div class="end-card ${S.resolved?'safe':''}" onclick="finishPhase()">
+    <div class="ic">${S.resolved ? '⏭' : '☕'}</div>
+    <div class="t1">${S.resolved ? '下一阶段' : '硬扛摸鱼'}</div>
+    <div class="t2">${S.resolved ? '推进时间' : '硬吃后果<br>回点精力'}</div>
+  </div>`;
+
+  const handArea = $('hand-area');
+  handArea.innerHTML = h;
+  handArea.classList.toggle('locked', Boolean(S.interaction));
+
+  // 绑定拖拽
+  handArea.querySelectorAll('.msg-card').forEach((el, idx) => setupDrag(el, idx));
+
+  // 弹窗
+  const ov = $('ov');
+  if (S.overlay){
+    ov.querySelector('.modal').innerHTML = S.overlay.html;
+    ov.classList.add('show');
+  } else {
+    ov.classList.remove('show');
+  }
+}
+
+/* ================== 鼠标拖拽出牌管理器 ================== */
+function setupDrag(cardEl, index){
+  cardEl.addEventListener('dblclick', e => {
+    e.preventDefault();
+    flipSingleCard(index);
+  });
+  cardEl.addEventListener('pointerdown', e => {
+    if (S.interaction || S.overlay) return;
+    if (e.button === 2) {
+      flipSingleCard(index);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const startX = e.clientX, startY = e.clientY;
+    let isDragging = false;
+
+    function onPointerMove(ev){
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if (!isDragging && Math.hypot(dx, dy) > 5){
+        isDragging = true;
+        cardEl.classList.add('dragging');
+      }
+      if (isDragging){
+        cardEl.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
+        const targetBox = $('event-box') || $('resp-box') || $('stage');
+        const r = targetBox.getBoundingClientRect();
+        const inside = (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom);
+        targetBox.classList.toggle('drop', inside);
+      }
+    }
+
+    function onPointerUp(ev){
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      const targetBox = $('event-box') || $('resp-box') || $('stage');
+      targetBox.classList.remove('drop');
+
+      if (isDragging){
+        const r = targetBox.getBoundingClientRect();
+        const inside = (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom);
+        if (inside && canPlay(S.hand[index])){
+          cardEl.style.transform = '';
+          cardEl.classList.remove('dragging');
+          playCard(index);
+          return;
+        }
+        cardEl.classList.add('snap');
+        cardEl.style.transform = 'translate(0px, 0px)';
+        setTimeout(() => {
+          cardEl.classList.remove('dragging', 'snap');
+          cardEl.style.transform = '';
+        }, 180);
+      }
+    }
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  });
+}
+
+function fx(c){
+  const g=$('game'); g.classList.remove(c); void g.offsetWidth; g.classList.add(c);
+  setTimeout(()=>g.classList.remove(c),300);
+}
+let echoT;
+function echoAct(t){
+  $('act-echo').textContent = t;
+  clearTimeout(echoT);
+  echoT = setTimeout(()=>$('act-echo').textContent='', 700);
+}
+
+/* ================== 全局按键与点击事件 ================== */
+$('shift-btn').addEventListener('click', toggleFaceMode);
+$('game').addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === 'Shift') {
+    e.preventDefault();
+    if (S.overlay) {
+      const fn = S.overlay.next;
+      S.overlay = null;
+      SFX.end();
+      if (fn) fn();
+      render();
+      return;
+    }
+    if (S.interaction) {
+      if (S.interaction.phase === 'choosing') {
+        chooseReply('shift');
+      } else if (S.interaction.phase === 'result') {
+        finishInteraction();
+      }
+      return;
+    }
+    toggleFaceMode();
+  } else if (e.code === 'Space' || e.key === 'Enter') {
+    e.preventDefault();
+    if (S.overlay) {
+      const fn = S.overlay.next;
+      S.overlay = null;
+      SFX.end();
+      if (fn) fn();
+      render();
+      return;
+    }
+    if (S.interaction) {
+      if (S.interaction.phase === 'choosing') {
+        chooseReply('keep');
+      } else if (S.interaction.phase === 'result') {
+        finishInteraction();
+      }
+      return;
+    }
+    finishPhase();
+  }
+});
+
+// 点击弹窗遮罩继续
+$('ov').addEventListener('click', () => {
+  if (S.overlay){
+    const fn = S.overlay.next;
+    S.overlay = null;
+    SFX.end();
+    if (fn) fn();
+    render();
+  }
+});
+
+function fit(){
+  let s = Math.min(innerWidth/840, innerHeight/570);
+  if (s>1) s = Math.floor(s*4)/4;
+  $('game').style.transform = `scale(${s})`;
+}
+addEventListener('resize',fit); fit();
+
+newGame();
+S.overlay = {
+  html: modalHtml('SHIFT <span class="r">HAPPENS</span> · 两面派甩锅',
+    `<div class="sprites">${img('me',4)}${img('me_dark',4)}${img('boss',4)}</div>
+     <div class="p">职场“两面派”全新玩法指南：</div>
+     <div class="p g">· <b>鼠标拖拽</b>卡牌至上方事件区出牌</div>
+     <div class="p g">· <b>SHIFT 键 / 鼠标右键</b>：一键变脸（老实认怂 ⇄ 腹黑甩锅）</div>
+     <div class="p g">· <b>出牌后察言观色</b>：对方给出随机回应台词时，按 <b>SHIFT 键当场变脸</b>反杀！</div>
+     <div class="p d">留意同事头顶锅量（1~2格下班替你顶班自救，满3格爆煲反噬）。熬到周五下班即胜利！</div>`,
+    '按 SHIFT 或点击开始上班'),
+  next: ()=>{}
+};
+if (location.hash.startsWith('#play')) S.overlay = null;
+render();
+</script>
+</body>
+</html>

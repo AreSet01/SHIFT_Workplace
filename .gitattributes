@@ -1,0 +1,28 @@
+* text=auto
+
+# Windows scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Shell scripts
+*.sh text eol=lf
+
+# Unreal Engine binary assets & pixel art sources
+*.uasset binary
+*.umap binary
+*.ubulk binary
+*.uexp binary
+*.upk binary
+*.udk binary
+*.aseprite binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.ttf binary
+*.otf binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.pdf binary

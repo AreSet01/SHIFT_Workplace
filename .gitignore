@@ -1,0 +1,60 @@
+# ================================
+# Unreal Engine 5.7 Generated & Build Artifacts
+# ================================
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Release/
+Cooked/
+StagedBuilds/
+Build/**/FileOpenOrder/
+
+# Project Files & IDE Caches
+.vs/
+.vscode/
+.idea/
+.vsconfig~
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.code-workspace
+*.xcodeproj/
+*.xcworkspace/
+Makefile
+CMakeLists.txt
+.clangd/
+compile_commands.json
+
+# Compiler / Debug Outputs
+*.pdb
+*.obj
+*.lib
+*.exp
+*.dll
+*.exe
+*.app
+*.ipa
+*.apk
+
+# Local Editor / MCP Tooling Plugins (not required to build/play the game)
+Plugins/EngineWire/
+
+# VisualStudioTools: keep minimal buildable Source & .uplugin (ignore binaries/caches/docs)
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+Plugins/*/Saved/
+Plugins/VisualStudioTools/Docs/
+
+# OS & Scratch Junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.log
+__pycache__/
+*.pyc
