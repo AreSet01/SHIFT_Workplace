@@ -6,9 +6,10 @@
 
 class UShiftGameDataAsset;
 class UShiftMainWidget;
+class AShiftOfficeStageActor;
 
 /**
- * 关卡总装 GameMode：开局注入配表资产并创建挂载 2D 主界面 WBP_MainHUD
+ * 关卡总装 GameMode：开局注入配表资产、锁定 3D 工位主控相机并创建挂载 2D 主界面 WBP_MainHUD
  */
 UCLASS()
 class SHIFT_API AShiftGameMode : public AGameModeBase
@@ -30,8 +31,15 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Shift|UI")
 	TObjectPtr<UShiftMainWidget> ActiveMainWidget;
 
+	/** 运行时缓存的 3D 工位舞台 Actor */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Shift|Stage3D")
+	TObjectPtr<AShiftOfficeStageActor> ActiveStageActor;
+
 	UFUNCTION(BlueprintPure, Category = "Shift|UI")
 	UShiftMainWidget* GetActiveMainWidget() const { return ActiveMainWidget; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
+	AShiftOfficeStageActor* GetActiveStageActor() const { return ActiveStageActor; }
 
 protected:
 	virtual void BeginPlay() override;

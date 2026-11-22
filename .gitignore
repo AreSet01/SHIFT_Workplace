@@ -55,6 +55,9 @@ Thumbs.db
 Desktop.ini
 *.tmp
 *.bak
+*.blend1
+*.blend2
+*.aseprite~
 *.log
 __pycache__/
 *.pyc

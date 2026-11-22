@@ -7,6 +7,7 @@
 #include "shift.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/BorderSlot.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
@@ -107,7 +108,7 @@ namespace ShiftMainUIInternal
 		ImgWidget->SetColorAndOpacity(Tint);
 	}
 
-	/** 统一应用“外投影 + 外描边框 + 主面板底板”三层 UMG 结构至 9-Slice 贴图（贴图有效时自动折叠冗余纯色外框与矩形投影） */
+	/** 统一应用“外投影 + 外描边框 + 主面板底板”三层 UMG 结构至 2x 统一网格 9-Slice 贴图 */
 	static void ApplyFramedPanelTriple(
 		UBorder* ShadowBorder,
 		UBorder* OuterFrameBorder,
@@ -118,7 +119,8 @@ namespace ShiftMainUIInternal
 		const FMargin& ActiveFacePadding,
 		const FLinearColor& ActiveTint = FLinearColor::White,
 		const FLinearColor& FallbackFrameColor = ShiftPixelStyle::Black(),
-		float FallbackFrameThickness = 4.0f)
+		float FallbackFrameThickness = 4.0f,
+		float PixelScale = 1.0f)
 	{
 		if (NineSliceTex && FaceBgBorder)
 		{
@@ -131,7 +133,7 @@ namespace ShiftMainUIInternal
 				ShiftPixelStyle::ApplyNineSliceBorder(OuterFrameBorder, nullptr, FMargin(0.0f), FLinearColor::Transparent);
 				OuterFrameBorder->SetPadding(FMargin(0.0f));
 			}
-			ShiftPixelStyle::ApplyNineSliceBorder(FaceBgBorder, NineSliceTex, SliceMargin, FallbackFaceColor, ActiveTint);
+			ShiftPixelStyle::ApplyNineSliceBorder(FaceBgBorder, NineSliceTex, SliceMargin, FallbackFaceColor, ActiveTint, PixelScale);
 			FaceBgBorder->SetPadding(ActiveFacePadding);
 		}
 		else
@@ -154,15 +156,26 @@ namespace ShiftMainUIInternal
 		}
 	}
 
-	/** 统一应用“头像外框 + 内底板”双层 UMG 结构至 48x48 GBA 角色网点凹槽相框（Margin = 0.1875） */
+	/** 统一应用“头像外框 + 内底板”双层 UMG 结构至 64x64 2x 漫画角色网点凹槽相框（Margin = 0.1875） */
 	static void ApplyPortraitBoxPair(
 		UBorder* OuterFrameBorder,
 		UBorder* InnerBgBorder,
 		UTexture2D* PortraitBoxTex,
 		const FLinearColor& FallbackBgColor,
-		const FMargin& NineSlicePadding = FMargin(6.0f),
-		const FMargin& FallbackInnerPadding = FMargin(6.0f))
+		const FMargin& NineSlicePadding = FMargin(10.0f),
+		const FMargin& FallbackInnerPadding = FMargin(6.0f),
+		float PixelScale = 1.0f)
 	{
+		if (OuterFrameBorder)
+		{
+			if (UHorizontalBoxSlot* OuterHSlot = Cast<UHorizontalBoxSlot>(OuterFrameBorder->Slot))
+			{
+				OuterHSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
+				OuterHSlot->SetHorizontalAlignment(HAlign_Left);
+				OuterHSlot->SetVerticalAlignment(VAlign_Center);
+			}
+		}
+
 		if (PortraitBoxTex)
 		{
 			if (OuterFrameBorder)
@@ -171,12 +184,28 @@ namespace ShiftMainUIInternal
 					OuterFrameBorder,
 					PortraitBoxTex,
 					FMargin(0.1875f),
-					FallbackBgColor);
+					FallbackBgColor,
+					FLinearColor::White,
+					PixelScale);
 				OuterFrameBorder->SetPadding(NineSlicePadding);
 				if (InnerBgBorder)
 				{
 					ShiftPixelStyle::ApplyNineSliceBorder(InnerBgBorder, nullptr, FMargin(0.0f), FLinearColor::Transparent);
 					InnerBgBorder->SetPadding(FMargin(0.0f));
+					if (UBorderSlot* InnerSlot = Cast<UBorderSlot>(InnerBgBorder->Slot))
+					{
+						InnerSlot->SetHorizontalAlignment(HAlign_Center);
+						InnerSlot->SetVerticalAlignment(VAlign_Center);
+					}
+					if (UWidget* PortraitContent = InnerBgBorder->GetContent())
+					{
+						if (UBorderSlot* ImgSlot = Cast<UBorderSlot>(PortraitContent->Slot))
+						{
+							ImgSlot->SetPadding(FMargin(0.0f));
+							ImgSlot->SetHorizontalAlignment(HAlign_Center);
+							ImgSlot->SetVerticalAlignment(VAlign_Center);
+						}
+					}
 				}
 			}
 			else if (InnerBgBorder)
@@ -185,7 +214,9 @@ namespace ShiftMainUIInternal
 					InnerBgBorder,
 					PortraitBoxTex,
 					FMargin(0.1875f),
-					FallbackBgColor);
+					FallbackBgColor,
+					FLinearColor::White,
+					PixelScale);
 				InnerBgBorder->SetPadding(NineSlicePadding);
 			}
 		}
@@ -204,13 +235,13 @@ namespace ShiftMainUIInternal
 		}
 	}
 
-	/** 统一应用“气泡外黑框 + 气泡内底板”双层 UMG 结构至 48x48 漫画对白气泡（Margin = 0.25） */
+	/** 统一应用“气泡外黑框 + 气泡内底板”双层 UMG 结构至 V2 64x64 2x 漫画对白气泡 */
 	static void ApplySpeechBubblePair(
 		UBorder* OuterFrameBorder,
 		UBorder* BubbleBgBorder,
 		UTexture2D* BubbleTex,
 		const FLinearColor& FallbackBubbleColor,
-		const FMargin& ActivePadding = FMargin(12.0f, 8.0f, 12.0f, 10.0f))
+		const FMargin& ActivePadding = FMargin(14.0f, 10.0f, 14.0f, 18.0f))
 	{
 		if (BubbleTex && BubbleBgBorder)
 		{
@@ -219,7 +250,13 @@ namespace ShiftMainUIInternal
 				ShiftPixelStyle::ApplyNineSliceBorder(OuterFrameBorder, nullptr, FMargin(0.0f), FLinearColor::Transparent);
 				OuterFrameBorder->SetPadding(FMargin(0.0f));
 			}
-			ShiftPixelStyle::ApplyNineSliceBorder(BubbleBgBorder, BubbleTex, FMargin(0.25f), FallbackBubbleColor);
+			ShiftPixelStyle::ApplyNineSliceBorder(
+				BubbleBgBorder,
+				BubbleTex,
+				FMargin(0.21875f, 0.1875f, 0.21875f, 0.25f),
+				FallbackBubbleColor,
+				FLinearColor::White,
+				1.0f);
 			BubbleBgBorder->SetPadding(ActivePadding);
 		}
 		else
@@ -256,6 +293,67 @@ namespace ShiftMainUIInternal
 		ActiveTree->RemoveWidget(SubtreeRoot);
 	}
 
+	/** 用立体像素图标列填充仪表槽 / 阶段灯 / 迷你黑锅列（彻底替代旧版平面纯色方块） */
+	static void PopulatePixelSpriteBar(
+		UWidgetTree* ActiveTree,
+		UHorizontalBox* TargetBox,
+		const TArray<UTexture2D*>& SpriteTextures,
+		const FVector2D& ItemSize,
+		float HorizontalGap = 2.0f)
+	{
+		if (!ActiveTree || !TargetBox)
+		{
+			return;
+		}
+
+		const int32 DesiredCount = SpriteTextures.Num();
+		bool bCanReuse = (TargetBox->GetChildrenCount() == DesiredCount);
+		if (bCanReuse)
+		{
+			for (int32 i = 0; i < DesiredCount; ++i)
+			{
+				if (!Cast<UImage>(TargetBox->GetChildAt(i)))
+				{
+					bCanReuse = false;
+					break;
+				}
+			}
+		}
+
+		if (bCanReuse)
+		{
+			for (int32 i = 0; i < DesiredCount; ++i)
+			{
+				if (UImage* Img = Cast<UImage>(TargetBox->GetChildAt(i)))
+				{
+					ApplyCrispImage(Img, SpriteTextures[i], ItemSize);
+				}
+			}
+			return;
+		}
+
+		for (int32 i = TargetBox->GetChildrenCount() - 1; i >= 0; --i)
+		{
+			DestroyDynamicWidgetSubtree(ActiveTree, TargetBox->GetChildAt(i));
+		}
+		TargetBox->ClearChildren();
+
+		for (int32 i = 0; i < DesiredCount; ++i)
+		{
+			UImage* Img = ActiveTree->ConstructWidget<UImage>(UImage::StaticClass());
+			if (!Img)
+			{
+				continue;
+			}
+			ApplyCrispImage(Img, SpriteTextures[i], ItemSize);
+			if (UHorizontalBoxSlot* HSlot = TargetBox->AddChildToHorizontalBox(Img))
+			{
+				HSlot->SetPadding(FMargin(HorizontalGap * 0.5f, 0.0f));
+				HSlot->SetVerticalAlignment(VAlign_Center);
+			}
+		}
+	}
+
 	static FString SanitizePixelString(const FString& InRaw)
 	{
 		if (InRaw.IsEmpty())
@@ -266,16 +364,16 @@ namespace ShiftMainUIInternal
 		FString Work = InRaw;
 		Work.ReplaceInline(TEXT("▶"), TEXT(">>"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⏭"), TEXT(">>"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("✓"), TEXT("[OK]"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("✅"), TEXT("[OK]"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("✓"), TEXT("已应对"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("✅"), TEXT("已应对"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⇄"), TEXT("<->"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("⚡"), TEXT("[变脸!]"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("⚡"), TEXT("变脸!"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("💬"), TEXT(">>"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("☕"), TEXT("[摸鱼]"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("🎯"), TEXT("[背锅!]"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("💣"), TEXT("[危!满锅]"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("😇"), TEXT("[老实]"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("🎭"), TEXT("[腹黑]"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("☕"), TEXT(""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("🎯"), TEXT(""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("💣"), TEXT(""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("😇"), TEXT(""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("🎭"), TEXT(""), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⌨"), TEXT(""), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⏰"), TEXT(""), ESearchCase::CaseSensitive);
 
@@ -284,14 +382,72 @@ namespace ShiftMainUIInternal
 		for (int32 CharIdx = 0; CharIdx < Work.Len(); ++CharIdx)
 		{
 			const uint16 CodeUnit = static_cast<uint16>(Work[CharIdx]);
-			// 过滤 UTF-16 代理项（全部 > U+FFFF 彩色 Emoji）与变体选择符/零宽连接符
 			if ((CodeUnit >= 0xD800 && CodeUnit <= 0xDFFF) || CodeUnit == 0xFE0F || CodeUnit == 0xFE0E || CodeUnit == 0x200D)
 			{
 				continue;
 			}
 			OutClean.AppendChar(Work[CharIdx]);
 		}
+		OutClean.TrimStartAndEndInline();
 		return OutClean;
+	}
+
+	/** 折叠旧纯色按钮外壳，为 UButton 直接套用 V2 2x 九宫格贴图 */
+	static void StyleButtonWithNineSlice(
+		UWidgetTree* Tree,
+		const TCHAR* ShadowName,
+		const TCHAR* FrameName,
+		const TCHAR* BgName,
+		UButton* Button,
+		UTexture2D* Tex,
+		const FMargin& SliceMargin,
+		const FLinearColor& FallbackCol,
+		const FMargin& BtnPadding,
+		float PixelScale = 1.0f)
+	{
+		if (!Button)
+		{
+			return;
+		}
+		if (Tree)
+		{
+			if (ShadowName)
+			{
+				if (UBorder* Shd = Cast<UBorder>(Tree->FindWidget(ShadowName)))
+				{
+					Shd->SetVisibility(ESlateVisibility::Collapsed);
+				}
+			}
+			if (FrameName)
+			{
+				if (UBorder* Frm = Cast<UBorder>(Tree->FindWidget(FrameName)))
+				{
+					ShiftPixelStyle::ApplyNineSliceBorder(Frm, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+					Frm->SetPadding(FMargin(0.0f));
+				}
+			}
+			if (BgName)
+			{
+				if (UBorder* Bg = Cast<UBorder>(Tree->FindWidget(BgName)))
+				{
+					ShiftPixelStyle::ApplyNineSliceBorder(Bg, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+					Bg->SetPadding(FMargin(0.0f));
+				}
+			}
+		}
+
+		ShiftPixelStyle::ApplyNineSliceButton(
+			Button,
+			Tex,
+			SliceMargin,
+			FallbackCol,
+			FallbackCol * 1.15f,
+			FallbackCol * 0.85f,
+			PixelScale);
+		FButtonStyle St = Button->GetStyle();
+		St.SetNormalPadding(BtnPadding);
+		St.SetPressedPadding(FMargin(BtnPadding.Left, BtnPadding.Top + 2.0f, BtnPadding.Right, FMath::Max(0.0f, BtnPadding.Bottom - 2.0f)));
+		Button->SetStyle(St);
 	}
 }
 
@@ -316,7 +472,7 @@ void UShiftMainWidget::EnsurePixelAssetsLoaded()
 	TryLoadPixelTexture(Tex_IconBlame, TEXT("/Game/UI/PixelArt/T_Icon_Blame.T_Icon_Blame"));
 	TryLoadPixelTexture(Tex_IconKPI, TEXT("/Game/UI/PixelArt/T_Icon_KPI.T_Icon_KPI"));
 
-	// 自动加载全部 14 张 Aseprite GBA 9-Slice 漫画 UI 套件贴图
+	// 自动加载全部核心 V2 9-Slice 漫画像素 UI 套件贴图
 	TryLoadPixelTexture(Tex_UIDialogFrame, TEXT("/Game/UI/PixelArt/T_UI_DialogFrame.T_UI_DialogFrame"));
 	TryLoadPixelTexture(Tex_UIPortraitNormal, TEXT("/Game/UI/PixelArt/T_UI_PortraitBox_Normal.T_UI_PortraitBox_Normal"));
 	TryLoadPixelTexture(Tex_UIPortraitBoss, TEXT("/Game/UI/PixelArt/T_UI_PortraitBox_Boss.T_UI_PortraitBox_Boss"));
@@ -350,39 +506,146 @@ void UShiftMainWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	// 1. 确保像素贴图与像素字体就绪，并为全量文本应用像素字体与投影样式
 	EnsurePixelAssetsLoaded();
 	ApplyHUDTextStyles();
 
-	// 初始化顶栏属性图标（24x24 清晰适配顶栏高度）
-	ShiftMainUIInternal::ApplyCrispImage(Img_IconSan, Tex_IconSan, FVector2D(24.0f, 24.0f));
-	ShiftMainUIInternal::ApplyCrispImage(Img_IconEnergy, Tex_IconSan, FVector2D(24.0f, 24.0f));
-	ShiftMainUIInternal::ApplyCrispImage(Img_IconBlame, Tex_IconBlame, FVector2D(24.0f, 24.0f));
-	ShiftMainUIInternal::ApplyCrispImage(Img_IconKPI, Tex_IconKPI, FVector2D(24.0f, 24.0f));
+	// 1. 拆掉顶底实心通栏黑条，切换为「悬浮三岛式顶栏 + 悬浮底部控制坞」以完整释放 3D 办公室视野！
+	if (WidgetTree)
+	{
+		auto MakeTransparentBar = [this](const TCHAR* Name)
+		{
+			if (UBorder* Bar = Cast<UBorder>(WidgetTree->FindWidget(Name)))
+			{
+				ShiftPixelStyle::ApplyNineSliceBorder(Bar, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+				Bar->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+		};
+		MakeTransparentBar(TEXT("Border_TopBarFrame"));
+		MakeTransparentBar(TEXT("Border_TopBarBg"));
+		MakeTransparentBar(TEXT("Border_BotBarFrame"));
+		MakeTransparentBar(TEXT("Border_BotBarBg"));
 
-	// 适度扩容中央法庭式对话框与模态框容器，使 128x128 2x 整数倍率 GBA 大立绘舒展不挤占对白区
+		// 左岛：钢制悬浮状态仪表盘（T_UI_HUDStripTop @ 2x）
+		if (UBorder* TopLeftIsland = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_TopIslandLeft"))))
+		{
+			UTexture2D* StripTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_HUDStripTop.T_UI_HUDStripTop"));
+			ShiftPixelStyle::ApplyNineSliceBorder(
+				TopLeftIsland,
+				StripTex,
+				FMargin(0.21875f, 0.25f, 0.21875f, 0.25f),
+				ShiftPixelStyle::PanelBg(),
+				FLinearColor::White,
+				1.0f);
+			TopLeftIsland->SetPadding(FMargin(16.0f, 9.0f, 18.0f, 11.0f));
+		}
+
+		// 三条属性槽外玻璃管外壳（T_UI_GaugeTrack @ 1x）
+		UTexture2D* TrackTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_GaugeTrack.T_UI_GaugeTrack"));
+		const TCHAR* TrackNames[] = { TEXT("Border_EnergyTrack"), TEXT("Border_BlameTrack"), TEXT("Border_KPITrack") };
+		for (const TCHAR* TrkName : TrackNames)
+		{
+			if (UBorder* Trk = Cast<UBorder>(WidgetTree->FindWidget(TrkName)))
+			{
+				ShiftPixelStyle::ApplyNineSliceBorder(
+					Trk,
+					TrackTex,
+					FMargin(0.16667f, 0.25f, 0.16667f, 0.25f),
+					ShiftPixelStyle::BarTrackBg(),
+					FLinearColor::White,
+					1.0f);
+				Trk->SetPadding(FMargin(4.0f, 3.0f, 4.0f, 3.0f));
+			}
+		}
+
+		// 中岛：复古打卡钟外壳（T_UI_ClockHousing @ 2x）
+		if (UBorder* ClockFrame = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ClockFrame"))))
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(ClockFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+			ClockFrame->SetPadding(FMargin(0.0f));
+		}
+		if (UBorder* ClockBg = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ClockBg"))))
+		{
+			UTexture2D* ClockTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ClockHousing.T_UI_ClockHousing"));
+			ShiftPixelStyle::ApplyNineSliceBorder(
+				ClockBg,
+				ClockTex,
+				FMargin(0.1875f, 0.25f, 0.1875f, 0.25f),
+				ShiftPixelStyle::PanelBg(),
+				FLinearColor::White,
+				1.0f);
+			ClockBg->SetPadding(FMargin(20.0f, 10.0f, 22.0f, 12.0f));
+		}
+
+		// 事件框与弹窗黄铜双线分隔条
+		if (UBorder* EvDiv = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_EventDivider"))))
+		{
+			ShiftPixelStyle::ApplyBrassDivider(EvDiv);
+		}
+		if (USizeBox* EvDivSize = Cast<USizeBox>(WidgetTree->FindWidget(TEXT("Size_EventDivider"))))
+		{
+			EvDivSize->SetHeightOverride(12.0f);
+		}
+		if (UBorder* ModalDiv = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ModalDivider"))))
+		{
+			ShiftPixelStyle::ApplyBrassDivider(ModalDiv);
+		}
+
+		// 底部轻量操作提示半透明像素胶囊
+		if (UBorder* TipsPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_BotTipsPill"))))
+		{
+			ShiftPixelStyle::ApplyChipPill(TipsPill, FLinearColor(0.03f, 0.04f, 0.09f, 0.88f), FMargin(14.0f, 4.0f, 14.0f, 4.0f));
+		}
+
+		// 机械 SHIFT 键帽内嵌像素上箭头图标
+		if (UImage* ShiftArrowImg = Cast<UImage>(WidgetTree->FindWidget(TEXT("Img_ShiftArrow"))))
+		{
+			UTexture2D* ArrowTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_ShiftArrow.T_Icon_ShiftArrow"));
+			ShiftMainUIInternal::ApplyCrispImage(ShiftArrowImg, ArrowTex, FVector2D(16.0f, 16.0f));
+		}
+	}
+
+	// 顶栏属性图标严格 1x 原生 32x32 清晰渲染（告别 24x24 非整数糊边！）
+	ShiftMainUIInternal::ApplyCrispImage(Img_IconSan, Tex_IconSan, FVector2D(32.0f, 32.0f));
+	ShiftMainUIInternal::ApplyCrispImage(Img_IconEnergy, Tex_IconSan, FVector2D(32.0f, 32.0f));
+	ShiftMainUIInternal::ApplyCrispImage(Img_IconBlame, Tex_IconBlame, FVector2D(32.0f, 32.0f));
+	ShiftMainUIInternal::ApplyCrispImage(Img_IconKPI, Tex_IconKPI, FVector2D(32.0f, 32.0f));
+
+	// 中央极简事件框尺寸 680x272（确保 128x128 2x 头像 + 10px 相框严格 1:1 正方形不被压扁，同时释放左右 3D 同事立牌视野！）
 	if (Panel_EventBox)
 	{
 		if (UCanvasPanelSlot* EventCanvasSlot = Cast<UCanvasPanelSlot>(Panel_EventBox->Slot))
 		{
-			const FVector2D CurSize = EventCanvasSlot->GetSize();
-			EventCanvasSlot->SetSize(FVector2D(FMath::Max(CurSize.X, 840.0f), FMath::Max(CurSize.Y, 312.0f)));
+			EventCanvasSlot->SetAnchors(FAnchors(0.5f, 0.295f, 0.5f, 0.295f));
+			EventCanvasSlot->SetSize(FVector2D(680.0f, 272.0f));
 		}
 	}
+	// 二段交锋面板尺寸 800x436（确保 ShiftResult 双 148x148 头像框均保持严格 1:1 比例不被纵向挤压）
 	if (Panel_InteractionBox)
 	{
 		if (UCanvasPanelSlot* InterCanvasSlot = Cast<UCanvasPanelSlot>(Panel_InteractionBox->Slot))
 		{
-			const FVector2D CurSize = InterCanvasSlot->GetSize();
-			InterCanvasSlot->SetSize(FVector2D(FMath::Max(CurSize.X, 860.0f), FMath::Max(CurSize.Y, 404.0f)));
+			InterCanvasSlot->SetAnchors(FAnchors(0.5f, 0.345f, 0.5f, 0.345f));
+			InterCanvasSlot->SetSize(FVector2D(800.0f, 436.0f));
 		}
 	}
 	if (Size_ModalBox)
 	{
-		Size_ModalBox->SetWidthOverride(720.0f);
+		Size_ModalBox->SetWidthOverride(700.0f);
 	}
 
-	// 初始化拖拽角标默认隐藏与文案
+	// 初始化拖拽角标胶囊（黄铜金像素胶囊）
+	if (WidgetTree)
+	{
+		if (UBorder* DropBg = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_DropBadgeBg"))))
+		{
+			ShiftPixelStyle::ApplyChipPill(DropBg, ShiftPixelStyle::BrassGold(), FMargin(10.0f, 3.0f, 10.0f, 3.0f));
+		}
+		if (UBorder* DropOuter = Cast<UBorder>(Panel_DropBadge))
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(DropOuter, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+			DropOuter->SetPadding(FMargin(0.0f));
+		}
+	}
 	if (Txt_DropBadge)
 	{
 		Txt_DropBadge->SetText(FText::FromString(TEXT("松手发送 ▲")));
@@ -394,19 +657,33 @@ void UShiftMainWidget::NativeConstruct()
 		Panel_DropBadge->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 初始化腹黑全屏空心 4px 红框（内部完全透明以透出后方 3D 工位舞台）
+	// 腹黑模式全屏漫画红黑四角警戒暗角框（T_UI_DarkVignetteCorner @ 2x，中心完全透明！）
 	if (Border_DarkModeFrame)
 	{
-		FSlateBrush HollowFrameBrush;
-		HollowFrameBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
-		HollowFrameBrush.TintColor = FSlateColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
-		HollowFrameBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
-		HollowFrameBrush.OutlineSettings.Color = FSlateColor(ShiftPixelStyle::Red());
-		HollowFrameBrush.OutlineSettings.Width = 4.0f;
-		HollowFrameBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
-		HollowFrameBrush.OutlineSettings.bUseBrushTransparency = false;
-		Border_DarkModeFrame->SetBrush(HollowFrameBrush);
-		Border_DarkModeFrame->SetBrushColor(FLinearColor::White);
+		UTexture2D* DarkVignetteTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_DarkVignetteCorner.T_UI_DarkVignetteCorner"));
+		if (DarkVignetteTex)
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(
+				Border_DarkModeFrame,
+				DarkVignetteTex,
+				FMargin(0.375f),
+				FLinearColor::Transparent,
+				FLinearColor::White,
+				1.0f);
+		}
+		else
+		{
+			FSlateBrush HollowFrameBrush;
+			HollowFrameBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+			HollowFrameBrush.TintColor = FSlateColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
+			HollowFrameBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+			HollowFrameBrush.OutlineSettings.Color = FSlateColor(ShiftPixelStyle::Red());
+			HollowFrameBrush.OutlineSettings.Width = 4.0f;
+			HollowFrameBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+			HollowFrameBrush.OutlineSettings.bUseBrushTransparency = false;
+			Border_DarkModeFrame->SetBrush(HollowFrameBrush);
+			Border_DarkModeFrame->SetBrushColor(FLinearColor::White);
+		}
 		Border_DarkModeFrame->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
@@ -419,39 +696,29 @@ void UShiftMainWidget::NativeConstruct()
 	}
 
 	// 3. 自动绑定 6 个交互按钮点击回调
-	if (Btn_KeepOption)
-	{
-		Btn_KeepOption->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnKeepOptionClicked);
-	}
-	if (Btn_ShiftOption)
-	{
-		Btn_ShiftOption->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnShiftOptionClicked);
-	}
-	if (Btn_ConfirmResult)
-	{
-		Btn_ConfirmResult->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnConfirmResultClicked);
-	}
-	if (Btn_EndPhase)
-	{
-		Btn_EndPhase->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnEndPhaseClicked);
-	}
-	if (Btn_ShiftToggle)
-	{
-		Btn_ShiftToggle->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnShiftButtonClicked);
-	}
-	if (Btn_ModalConfirm)
-	{
-		Btn_ModalConfirm->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnModalConfirmClicked);
-	}
+	if (Btn_KeepOption)    { Btn_KeepOption->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnKeepOptionClicked); }
+	if (Btn_ShiftOption)   { Btn_ShiftOption->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnShiftOptionClicked); }
+	if (Btn_ConfirmResult) { Btn_ConfirmResult->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnConfirmResultClicked); }
+	if (Btn_EndPhase)      { Btn_EndPhase->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnEndPhaseClicked); }
+	if (Btn_ShiftToggle)   { Btn_ShiftToggle->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnShiftButtonClicked); }
+	if (Btn_ModalConfirm)  { Btn_ModalConfirm->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnModalConfirmClicked); }
 
 	if (Txt_BotTips)
 	{
-		Txt_BotTips->SetText(FText::FromString(ShiftMainUIInternal::SanitizePixelString(Txt_BotTips->GetText().ToString())));
+		Txt_BotTips->SetText(FText::FromString(TEXT("左键拖牌出牌  ·  右键翻面  ·  [Space] 阶段结束")));
+		Txt_BotTips->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 	}
 	if (Txt_ActionEcho)
 	{
 		Txt_ActionEcho->SetText(FText::GetEmpty());
 		Txt_ActionEcho->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Lime()));
+	}
+	if (WidgetTree)
+	{
+		if (UBorder* EchoPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ActionEchoPill"))))
+		{
+			EchoPill->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 
 	// 4. 首次全量刷新
@@ -474,30 +741,12 @@ void UShiftMainWidget::NativeDestruct()
 		Subsystem->OnFeedbackTriggered.RemoveDynamic(this, &UShiftMainWidget::HandleSubsystemFeedback);
 	}
 
-	if (Btn_KeepOption)
-	{
-		Btn_KeepOption->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnKeepOptionClicked);
-	}
-	if (Btn_ShiftOption)
-	{
-		Btn_ShiftOption->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnShiftOptionClicked);
-	}
-	if (Btn_ConfirmResult)
-	{
-		Btn_ConfirmResult->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnConfirmResultClicked);
-	}
-	if (Btn_EndPhase)
-	{
-		Btn_EndPhase->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnEndPhaseClicked);
-	}
-	if (Btn_ShiftToggle)
-	{
-		Btn_ShiftToggle->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnShiftButtonClicked);
-	}
-	if (Btn_ModalConfirm)
-	{
-		Btn_ModalConfirm->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnModalConfirmClicked);
-	}
+	if (Btn_KeepOption)    { Btn_KeepOption->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnKeepOptionClicked); }
+	if (Btn_ShiftOption)   { Btn_ShiftOption->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnShiftOptionClicked); }
+	if (Btn_ConfirmResult) { Btn_ConfirmResult->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnConfirmResultClicked); }
+	if (Btn_EndPhase)      { Btn_EndPhase->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnEndPhaseClicked); }
+	if (Btn_ShiftToggle)   { Btn_ShiftToggle->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnShiftButtonClicked); }
+	if (Btn_ModalConfirm)  { Btn_ModalConfirm->OnClicked.RemoveDynamic(this, &UShiftMainWidget::OnModalConfirmClicked); }
 
 	Super::NativeDestruct();
 }
@@ -505,59 +754,58 @@ void UShiftMainWidget::NativeDestruct()
 void UShiftMainWidget::ApplyHUDTextStyles()
 {
 	const FVector2D SmShadow(1.0f, 1.0f);
-	const FVector2D MdShadow(1.5f, 1.5f);
 	const FVector2D LgShadow(2.0f, 2.0f);
 
+	// 严格对齐 Zpix 像素字体清晰字号 4 档：9pt / 12pt / 15pt / 18pt！
 	// TopBar
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Energy, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Blame, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KPI, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftClock, PixelFontAsset, 13.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftPhase, PixelFontAsset, 11.0f, SmShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueLi, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueZhang, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueChen, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagLi, PixelFontAsset, 11.0f, SmShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagZhang, PixelFontAsset, 11.0f, SmShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagChen, PixelFontAsset, 11.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Energy, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Blame, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KPI, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftClock, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftPhase, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueLi, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueZhang, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ColleagueChen, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagLi, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagZhang, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetTagChen, PixelFontAsset, 9.0f, SmShadow);
 
-	// Stage EventBox
+	// Stage EventBox (极简清晰台词层次)
 	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventSpeaker, PixelFontAsset, 15.0f, LgShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventSpeakerRole, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventType, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventSpeakerRole, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventType, PixelFontAsset, 9.0f, FVector2D::ZeroVector);
 	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventDialogue, PixelFontAsset, 15.0f, LgShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventReaction, PixelFontAsset, 13.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventStatus, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventPhaseInfo, PixelFontAsset, 12.0f, MdShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventReaction, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventStatus, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EventPhaseInfo, PixelFontAsset, 9.0f, SmShadow);
 	ShiftPixelStyle::ApplyPixelTextStyle(Txt_DropBadge, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 
 	// InteractionBox
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResponderName, PixelFontAsset, 14.0f, FVector2D::ZeroVector);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_NpcReply, PixelFontAsset, 14.0f, FVector2D::ZeroVector);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ChoiceHint, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KeepKeyTag, PixelFontAsset, 11.0f, SmShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KeepOptionSay, PixelFontAsset, 12.5f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeyTag, PixelFontAsset, 11.0f, SmShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftOptionSay, PixelFontAsset, 12.5f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResultDetail, PixelFontAsset, 13.0f, FVector2D::ZeroVector);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResultContinueHint, PixelFontAsset, 12.0f, MdShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResponderName, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_NpcReply, PixelFontAsset, 15.0f, FVector2D::ZeroVector);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ChoiceHint, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KeepKeyTag, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_KeepOptionSay, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeyTag, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftOptionSay, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResultDetail, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResultContinueHint, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 
-	// Hand & EndPhase Action Card
+	// Hand & EndPhase Punch-Ticket Card
 	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EndPhaseIcon, PixelFontAsset, 15.0f, LgShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EndPhaseLabel, PixelFontAsset, 13.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EndPhaseSub, PixelFontAsset, 11.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EndPhaseLabel, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EndPhaseSub, PixelFontAsset, 9.0f, SmShadow);
 
 	// BotBar
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeycap, PixelFontAsset, 13.0f, FVector2D::ZeroVector);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_BotTips, PixelFontAsset, 12.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ActionEcho, PixelFontAsset, 12.0f, MdShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeycap, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_BotTips, PixelFontAsset, 9.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ActionEcho, PixelFontAsset, 12.0f, SmShadow);
 
 	// Modal Overlay
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalTitle, PixelFontAsset, 20.0f, LgShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalBody, PixelFontAsset, 14.0f, MdShadow);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalFooter, PixelFontAsset, 13.0f, MdShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalTitle, PixelFontAsset, 18.0f, LgShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalBody, PixelFontAsset, 12.0f, SmShadow);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalFooter, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 
-	// 多行像素中文行距统一舒展为 1.28f，避免上下字行粘连
 	UTextBlock* MultiLineBlocks[] = {
 		Txt_EventDialogue,
 		Txt_EventReaction,
@@ -572,7 +820,7 @@ void UShiftMainWidget::ApplyHUDTextStyles()
 	{
 		if (BlockWidget)
 		{
-			BlockWidget->SetLineHeightPercentage(1.28f);
+			BlockWidget->SetLineHeightPercentage(1.30f);
 		}
 	}
 }
@@ -599,118 +847,163 @@ void UShiftMainWidget::RefreshAllUI()
 	const int32 MaxPhases = FMath::Max(1, GameData ? GameData->MaxPhaseOneDay : 4);
 	const int32 CurPhase = Subsystem->GetPhaseIndex();
 
-	// ==================== 1. 顶栏三维分段像素条、班次钟与三位同事像素徽章 ====================
+	// ==================== 1. 悬浮三岛顶栏：立体 LED 像素仪表格 + 复古打卡钟 + 迷你黑锅工牌 ====================
 	const bool bLowEnergy = (Attr.Energy <= 2);
 	const bool bHighBlame = (Attr.Blame >= FMath::Max(1, MaxBlame - 2));
 
 	if (Txt_Energy)
 	{
 		Txt_Energy->SetText(FText::FromString(FString::Printf(TEXT("精力 %d/%d"), Attr.Energy, MaxEnergy)));
-		Txt_Energy->SetColorAndOpacity(FSlateColor(bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::White()));
+		Txt_Energy->SetColorAndOpacity(FSlateColor(bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
 	if (Txt_Blame)
 	{
 		Txt_Blame->SetText(FText::FromString(FString::Printf(TEXT("黑锅 %d/%d"), Attr.Blame, MaxBlame)));
-		Txt_Blame->SetColorAndOpacity(FSlateColor(bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::White()));
+		Txt_Blame->SetColorAndOpacity(FSlateColor(bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
 	if (Txt_KPI)
 	{
-		Txt_KPI->SetText(FText::FromString(FString::Printf(TEXT("今日KPI %d/%d"), Attr.KPI, MaxKPI)));
-		Txt_KPI->SetColorAndOpacity(FSlateColor(Attr.KPI >= MaxKPI ? ShiftPixelStyle::Lime() : ShiftPixelStyle::White()));
+		Txt_KPI->SetText(FText::FromString(FString::Printf(TEXT("KPI %d/%d"), Attr.KPI, MaxKPI)));
+		Txt_KPI->SetColorAndOpacity(FSlateColor(Attr.KPI >= MaxKPI ? ShiftPixelStyle::Lime() : ShiftPixelStyle::PaperCream()));
 	}
 
-	ApplyCrispImage(Img_IconSan, Tex_IconSan, FVector2D(24.0f, 24.0f));
-	ApplyCrispImage(Img_IconEnergy, Tex_IconSan, FVector2D(24.0f, 24.0f));
-	ApplyCrispImage(Img_IconBlame, Tex_IconBlame, FVector2D(24.0f, 24.0f));
-	ApplyCrispImage(Img_IconKPI, Tex_IconKPI, FVector2D(24.0f, 24.0f));
+	ApplyCrispImage(Img_IconSan, Tex_IconSan, FVector2D(32.0f, 32.0f));
+	ApplyCrispImage(Img_IconEnergy, Tex_IconSan, FVector2D(32.0f, 32.0f));
+	ApplyCrispImage(Img_IconBlame, Tex_IconBlame, FVector2D(32.0f, 32.0f));
+	ApplyCrispImage(Img_IconKPI, Tex_IconKPI, FVector2D(32.0f, 32.0f));
+
+	UTexture2D* PipEnergyTex    = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_Pip_Energy.T_UI_Pip_Energy"));
+	UTexture2D* PipBlameTex     = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_Pip_Blame.T_UI_Pip_Blame"));
+	UTexture2D* PipBlameCritTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_Pip_BlameCrit.T_UI_Pip_BlameCrit"));
+	UTexture2D* PipKPITex       = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_Pip_KPI.T_UI_Pip_KPI"));
+	UTexture2D* PipEmptyTex     = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_Pip_Empty.T_UI_Pip_Empty"));
+
+	const FVector2D LedPipSize(14.0f, 18.0f); // 7x9 @ 2x 严格整数倍率！
 
 	if (Box_EnergyBar)
 	{
-		const FLinearColor ActiveEnergyColor = bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::Sky();
-		TArray<FLinearColor> EnergySegments;
-		EnergySegments.Reserve(MaxEnergy);
-		for (int32 SegIdx = 0; SegIdx < MaxEnergy; ++SegIdx)
+		if (PipEnergyTex && PipEmptyTex)
 		{
-			EnergySegments.Add(SegIdx < Attr.Energy ? ActiveEnergyColor : ShiftPixelStyle::BarTrackBg());
+			UTexture2D* ActiveTex = (bLowEnergy && PipBlameCritTex) ? PipBlameCritTex : PipEnergyTex;
+			TArray<UTexture2D*> Pips;
+			Pips.Reserve(MaxEnergy);
+			for (int32 i = 0; i < MaxEnergy; ++i)
+			{
+				Pips.Add(i < Attr.Energy ? ActiveTex : PipEmptyTex);
+			}
+			PopulatePixelSpriteBar(WidgetTree, Box_EnergyBar, Pips, LedPipSize, 2.0f);
 		}
-		PopulatePixelBar(Box_EnergyBar, EnergySegments, FVector2D(14.0f, 14.0f));
+		else
+		{
+			TArray<FLinearColor> EnergySegments;
+			for (int32 i = 0; i < MaxEnergy; ++i)
+			{
+				EnergySegments.Add(i < Attr.Energy ? (bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::Sky()) : ShiftPixelStyle::BarTrackBg());
+			}
+			PopulatePixelBar(Box_EnergyBar, EnergySegments, FVector2D(14.0f, 14.0f));
+		}
 	}
 
 	if (Box_BlameBar)
 	{
-		const FLinearColor ActiveBlameColor = bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::Orange();
-		TArray<FLinearColor> BlameSegments;
-		BlameSegments.Reserve(MaxBlame);
-		for (int32 SegIdx = 0; SegIdx < MaxBlame; ++SegIdx)
+		if (PipBlameTex && PipEmptyTex)
 		{
-			BlameSegments.Add(SegIdx < Attr.Blame ? ActiveBlameColor : ShiftPixelStyle::BarTrackBg());
+			UTexture2D* ActiveTex = (bHighBlame && PipBlameCritTex) ? PipBlameCritTex : PipBlameTex;
+			TArray<UTexture2D*> Pips;
+			Pips.Reserve(MaxBlame);
+			for (int32 i = 0; i < MaxBlame; ++i)
+			{
+				Pips.Add(i < Attr.Blame ? ActiveTex : PipEmptyTex);
+			}
+			PopulatePixelSpriteBar(WidgetTree, Box_BlameBar, Pips, LedPipSize, 2.0f);
 		}
-		PopulatePixelBar(Box_BlameBar, BlameSegments, FVector2D(14.0f, 14.0f));
+		else
+		{
+			TArray<FLinearColor> BlameSegments;
+			for (int32 i = 0; i < MaxBlame; ++i)
+			{
+				BlameSegments.Add(i < Attr.Blame ? (bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::Orange()) : ShiftPixelStyle::BarTrackBg());
+			}
+			PopulatePixelBar(Box_BlameBar, BlameSegments, FVector2D(14.0f, 14.0f));
+		}
 	}
 
 	if (Box_KPIBar)
 	{
-		TArray<FLinearColor> KPISegments;
-		KPISegments.Reserve(MaxKPI);
-		for (int32 SegIdx = 0; SegIdx < MaxKPI; ++SegIdx)
+		if (PipKPITex && PipEmptyTex)
 		{
-			KPISegments.Add(SegIdx < Attr.KPI ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BarTrackBg());
+			TArray<UTexture2D*> Pips;
+			Pips.Reserve(MaxKPI);
+			for (int32 i = 0; i < MaxKPI; ++i)
+			{
+				Pips.Add(i < Attr.KPI ? PipKPITex : PipEmptyTex);
+			}
+			PopulatePixelSpriteBar(WidgetTree, Box_KPIBar, Pips, LedPipSize, 2.0f);
 		}
-		PopulatePixelBar(Box_KPIBar, KPISegments, FVector2D(14.0f, 14.0f));
+		else
+		{
+			TArray<FLinearColor> KPISegments;
+			for (int32 i = 0; i < MaxKPI; ++i)
+			{
+				KPISegments.Add(i < Attr.KPI ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BarTrackBg());
+			}
+			PopulatePixelBar(Box_KPIBar, KPISegments, FVector2D(14.0f, 14.0f));
+		}
 	}
 
 	if (Txt_ShiftClock)
 	{
-		if (Txt_ShiftPhase || Box_PhaseDots)
-		{
-			Txt_ShiftClock->SetText(FText::FromString(FString::Printf(
-				TEXT("%s · %s"),
-				*Subsystem->GetDayNameText().ToString(),
-				*Subsystem->GetPhaseTimeText().ToString())));
-		}
-		else
-		{
-			const FString AttitudeTag = Subsystem->IsDarkFaceMode() ? TEXT("[里·甩锅态]") : TEXT("[表·认怂态]");
-			Txt_ShiftClock->SetText(FText::FromString(FString::Printf(
-				TEXT("%s · %s  %s"),
-				*Subsystem->GetDayNameText().ToString(),
-				*Subsystem->GetPhaseTimeText().ToString(),
-				*AttitudeTag)));
-		}
-		Txt_ShiftClock->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+		Txt_ShiftClock->SetText(FText::FromString(FString::Printf(
+			TEXT("%s · %s"),
+			*Subsystem->GetDayNameText().ToString(),
+			*Subsystem->GetPhaseTimeText().ToString())));
+		Txt_ShiftClock->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassGold()));
 	}
 
+	const bool bDarkNow = Subsystem->IsDarkFaceMode();
+	if (WidgetTree)
+	{
+		if (UBorder* AttPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_AttitudePill"))))
+		{
+			ShiftPixelStyle::ApplyChipPill(
+				AttPill,
+				bDarkNow ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::OceanBlue(),
+				FMargin(8.0f, 1.0f, 8.0f, 1.0f));
+		}
+	}
 	if (Txt_ShiftPhase)
 	{
-		const FString AttitudeStr = Subsystem->IsDarkFaceMode() ? TEXT("[腹黑] 甩锅态") : TEXT("[老实] 认怂态");
-		Txt_ShiftPhase->SetText(FText::FromString(AttitudeStr));
-		Txt_ShiftPhase->SetColorAndOpacity(FSlateColor(
-			Subsystem->IsDarkFaceMode() ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::Sky()));
+		Txt_ShiftPhase->SetText(FText::FromString(bDarkNow ? TEXT("里 · 腹黑甩锅") : TEXT("表 · 老实认怂")));
+		Txt_ShiftPhase->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 	}
 
 	if (Box_PhaseDots)
 	{
-		TArray<FLinearColor> PhaseDotColors;
-		PhaseDotColors.Reserve(MaxPhases);
-		for (int32 PhaseIdx = 0; PhaseIdx < MaxPhases; ++PhaseIdx)
+		UTexture2D* DotDone = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_PhaseDot_Done.T_UI_PhaseDot_Done"));
+		UTexture2D* DotNow  = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_PhaseDot_Now.T_UI_PhaseDot_Now"));
+		UTexture2D* DotTodo = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_PhaseDot_Todo.T_UI_PhaseDot_Todo"));
+		if (DotDone && DotNow && DotTodo)
 		{
-			if (PhaseIdx < CurPhase)
+			TArray<UTexture2D*> DotSprites;
+			DotSprites.Reserve(MaxPhases);
+			for (int32 PhaseIdx = 0; PhaseIdx < MaxPhases; ++PhaseIdx)
 			{
-				PhaseDotColors.Add(ShiftPixelStyle::Green());
+				DotSprites.Add(PhaseIdx < CurPhase ? DotDone : (PhaseIdx == CurPhase ? DotNow : DotTodo));
 			}
-			else if (PhaseIdx == CurPhase)
-			{
-				PhaseDotColors.Add(ShiftPixelStyle::Yellow());
-			}
-			else
-			{
-				PhaseDotColors.Add(ShiftPixelStyle::Dim());
-			}
+			PopulatePixelSpriteBar(WidgetTree, Box_PhaseDots, DotSprites, FVector2D(16.0f, 12.0f), 4.0f); // 8x6 @ 2x
 		}
-		PopulatePixelBar(Box_PhaseDots, PhaseDotColors, FVector2D(12.0f, 8.0f));
+		else
+		{
+			TArray<FLinearColor> PhaseDotColors;
+			for (int32 PhaseIdx = 0; PhaseIdx < MaxPhases; ++PhaseIdx)
+			{
+				PhaseDotColors.Add(PhaseIdx < CurPhase ? ShiftPixelStyle::Green() : (PhaseIdx == CurPhase ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::Dim()));
+			}
+			PopulatePixelBar(Box_PhaseDots, PhaseDotColors, FVector2D(12.0f, 8.0f));
+		}
 	}
 
-	// ==================== 2. 中央常态事件框 (HandReady 显示且接收拖拽) ====================
+	// ==================== 2. 中央极简事件框（只展示台词，瘦身透出 3D 工位舞台） ====================
 	if (Panel_EventBox)
 	{
 		Panel_EventBox->SetVisibility(FlowState == EShiftFlowState::HandReady
@@ -722,46 +1015,40 @@ void UShiftMainWidget::RefreshAllUI()
 	const FShiftEventDefinition& CurrentEvent = Subsystem->GetCurrentEvent();
 	const FString EventTypeTagStr = GetEventTypeShortTag(CurrentEvent.EventType);
 
+	if (WidgetTree)
+	{
+		if (UBorder* OldTypeFrame = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_EventTypeFrame"))))
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(OldTypeFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+			OldTypeFrame->SetPadding(FMargin(0.0f));
+		}
+	}
+
 	if (Border_EventTypeTag)
 	{
-		switch (CurrentEvent.EventType)
+		FLinearColor TypePillCol = ShiftPixelStyle::BrassGold();
+		if (CurrentEvent.EventType == EShiftEventType::TypeB)
 		{
-		case EShiftEventType::TypeA:
-			Border_EventTypeTag->SetBrushColor(ShiftPixelStyle::Yellow());
-			break;
-		case EShiftEventType::TypeB:
-			Border_EventTypeTag->SetBrushColor(ShiftPixelStyle::Orange());
-			break;
-		case EShiftEventType::TypeC:
-		default:
-			Border_EventTypeTag->SetBrushColor(ShiftPixelStyle::Muted());
-			break;
+			TypePillCol = ShiftPixelStyle::Orange();
 		}
+		else if (CurrentEvent.EventType == EShiftEventType::TypeC)
+		{
+			TypePillCol = ShiftPixelStyle::SteelLight();
+		}
+		ShiftPixelStyle::ApplyChipPill(Border_EventTypeTag, TypePillCol, FMargin(9.0f, 2.0f, 9.0f, 2.0f));
 	}
 
 	if (Txt_EventType)
 	{
-		if (Border_EventTypeTag)
-		{
-			Txt_EventType->SetText(FText::FromString(EventTypeTagStr));
-			const bool bIsOrangeWhiteTag = (CurrentEvent.EventType == EShiftEventType::TypeB);
-			Txt_EventType->SetColorAndOpacity(FSlateColor(
-				bIsOrangeWhiteTag ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::InkDark()));
-			ShiftPixelStyle::ApplyPixelTextStyle(
-				Txt_EventType,
-				PixelFontAsset,
-				12.0f,
-				bIsOrangeWhiteTag ? FVector2D(1.5f, 1.5f) : FVector2D::ZeroVector);
-		}
-		else
-		{
-			const FString RawDeltaStr = FormatAttrDeltaCompact(CurrentEvent.RawPunish);
-			Txt_EventType->SetText(FText::FromString(FString::Printf(
-				TEXT("【%s】 （硬扛结算：%s）"),
-				*EventTypeTagStr,
-				*RawDeltaStr)));
-			Txt_EventType->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
-		}
+		Txt_EventType->SetText(FText::FromString(EventTypeTagStr));
+		const bool bUseDarkText = (CurrentEvent.EventType == EShiftEventType::TypeA);
+		Txt_EventType->SetColorAndOpacity(FSlateColor(
+			bUseDarkText ? ShiftPixelStyle::InkDark() : ShiftPixelStyle::PureWhite()));
+		ShiftPixelStyle::ApplyPixelTextStyle(
+			Txt_EventType,
+			PixelFontAsset,
+			9.0f,
+			bUseDarkText ? FVector2D::ZeroVector : FVector2D(1.0f, 1.0f));
 	}
 
 	if (Txt_EventSpeaker)
@@ -777,7 +1064,7 @@ void UShiftMainWidget::RefreshAllUI()
 				: FString::Printf(TEXT("%s · %s"), *CurrentEvent.SpeakerName.ToString(), *CurrentEvent.SpeakerRole.ToString());
 			Txt_EventSpeaker->SetText(FText::FromString(SpeakerStr));
 		}
-		Txt_EventSpeaker->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+		Txt_EventSpeaker->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassGold()));
 	}
 
 	if (Txt_EventSpeakerRole)
@@ -791,7 +1078,7 @@ void UShiftMainWidget::RefreshAllUI()
 		{
 			Txt_EventSpeakerRole->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			Txt_EventSpeakerRole->SetText(FText::FromString(FString::Printf(TEXT("· %s"), *CurrentEvent.SpeakerRole.ToString())));
-			Txt_EventSpeakerRole->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
+			Txt_EventSpeakerRole->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::SteelHighlight()));
 		}
 	}
 
@@ -809,14 +1096,15 @@ void UShiftMainWidget::RefreshAllUI()
 		Border_EventAvatarBg,
 		EventPortraitBoxTex,
 		ShiftPixelStyle::SlotDarkBg(),
+		FMargin(10.0f),
 		FMargin(6.0f),
-		FMargin(8.0f, 7.0f));
+		1.0f);
 	ApplyCrispImage(Img_EventAvatar, EventSpeakerTex, FVector2D(128.0f, 128.0f));
 
 	if (Txt_EventDialogue)
 	{
 		Txt_EventDialogue->SetText(FText::FromString(SanitizePixelString(CurrentEvent.DialogueText.ToString())));
-		Txt_EventDialogue->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::White()));
+		Txt_EventDialogue->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 	}
 
 	if (Txt_EventReaction)
@@ -846,10 +1134,10 @@ void UShiftMainWidget::RefreshAllUI()
 	{
 		const bool bResolved = Subsystem->IsPhaseResolved();
 		Txt_EventStatus->SetText(bResolved
-			? FText::FromString(TEXT("[OK] 已应对，可继续拖牌或点击【下一阶段】[Space]"))
-			: FText::FromString(TEXT("▲ 拖拽切题手牌至此处出牌，或点击【硬扛摸鱼】[Space]")));
+			? FText::FromString(TEXT("已应对 · 可继续拖牌或按 [Space] 进入下阶段"))
+			: FText::FromString(TEXT("▲ 拖拽切题手牌至此出牌 · 或按 [Space] 硬扛摸鱼")));
 		Txt_EventStatus->SetColorAndOpacity(FSlateColor(
-			bResolved ? ShiftPixelStyle::Lime() : ShiftPixelStyle::Yellow()));
+			bResolved ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassGold()));
 	}
 
 	if (Txt_EventPhaseInfo)
@@ -862,7 +1150,7 @@ void UShiftMainWidget::RefreshAllUI()
 		Txt_EventPhaseInfo->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
 	}
 
-	// ==================== 3. 中央二段交锋抉择与揭晓面板 ====================
+	// ==================== 3. 中央二段交锋抉择与揭晓面板（暗紫警示钢框 + 专属像素按钮） ====================
 	const bool bInInteraction = (FlowState == EShiftFlowState::ShiftChoosing || FlowState == EShiftFlowState::ShiftResult);
 	if (Panel_InteractionBox)
 	{
@@ -873,14 +1161,19 @@ void UShiftMainWidget::RefreshAllUI()
 
 	if (bInInteraction)
 	{
+		UTexture2D* InterFrameTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_DialogFrame_Dark.T_UI_DialogFrame_Dark"));
 		ApplyFramedPanelTriple(
 			Border_InterShadow,
 			Border_InterFrame,
 			Border_InterBg,
-			Tex_UIDialogFrame,
-			FMargin(0.25f),
+			InterFrameTex ? InterFrameTex : Tex_UIDialogFrame.Get(),
+			FMargin(0.20833f),
 			ShiftPixelStyle::PanelBg(),
-			FMargin(20.0f, 16.0f, 22.0f, 18.0f));
+			FMargin(24.0f, 18.0f, 28.0f, 22.0f),
+			FLinearColor::White,
+			ShiftPixelStyle::Black(),
+			4.0f,
+			1.0f);
 
 		const FShiftChoiceTimeInteraction& Inter = Subsystem->GetActiveInteraction();
 		const FText& EffectiveSpeaker = !Inter.CurrentBranch.ResponderName.IsEmpty()
@@ -901,8 +1194,9 @@ void UShiftMainWidget::RefreshAllUI()
 			Border_RespAvatarBg,
 			RespPortraitBoxTex,
 			ShiftPixelStyle::SlotDarkBg(),
-			FMargin(6.0f),
-			FMargin(5.0f));
+			FMargin(10.0f),
+			FMargin(5.0f),
+			1.0f);
 		ApplyCrispImage(Img_ResponderAvatar, ResponderTex, FVector2D(128.0f, 128.0f));
 
 		ApplySpeechBubblePair(
@@ -910,19 +1204,19 @@ void UShiftMainWidget::RefreshAllUI()
 			Border_NpcBubble,
 			Tex_UIBubbleLight,
 			ShiftPixelStyle::BubbleFrontBg(),
-			FMargin(12.0f, 8.0f, 12.0f, 10.0f));
+			FMargin(14.0f, 10.0f, 14.0f, 18.0f));
 
 		if (Txt_ResponderName)
 		{
 			const bool bSpeakerOnWhite = IsWidgetInsideAncestor(Txt_ResponderName, Border_NpcBubble);
 			Txt_ResponderName->SetText(FText::FromString(FString::Printf(TEXT("%s："), *EffectiveSpeaker.ToString())));
 			Txt_ResponderName->SetColorAndOpacity(FSlateColor(
-				bSpeakerOnWhite ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::Yellow()));
+				bSpeakerOnWhite ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::BrassGold()));
 			ShiftPixelStyle::ApplyPixelTextStyle(
 				Txt_ResponderName,
 				PixelFontAsset,
-				14.0f,
-				bSpeakerOnWhite ? FVector2D::ZeroVector : FVector2D(1.5f, 1.5f));
+				12.0f,
+				bSpeakerOnWhite ? FVector2D::ZeroVector : FVector2D(1.0f, 1.0f));
 		}
 
 		if (Txt_NpcReply)
@@ -930,12 +1224,12 @@ void UShiftMainWidget::RefreshAllUI()
 			const bool bReplyOnWhite = (Border_NpcBubble != nullptr) || IsWidgetInsideAncestor(Txt_NpcReply, Border_NpcBubble);
 			Txt_NpcReply->SetText(FText::FromString(SanitizePixelString(Inter.CurrentBranch.ReplyText.ToString())));
 			Txt_NpcReply->SetColorAndOpacity(FSlateColor(
-				bReplyOnWhite ? ShiftPixelStyle::BubbleInk() : ShiftPixelStyle::White()));
+				bReplyOnWhite ? ShiftPixelStyle::BubbleInk() : ShiftPixelStyle::PaperCream()));
 			ShiftPixelStyle::ApplyPixelTextStyle(
 				Txt_NpcReply,
 				PixelFontAsset,
-				14.0f,
-				bReplyOnWhite ? FVector2D::ZeroVector : FVector2D(1.5f, 1.5f));
+				15.0f,
+				bReplyOnWhite ? FVector2D::ZeroVector : FVector2D(1.0f, 1.0f));
 		}
 
 		const bool bIsChoosing = (FlowState == EShiftFlowState::ShiftChoosing);
@@ -944,8 +1238,8 @@ void UShiftMainWidget::RefreshAllUI()
 			Txt_ChoiceHint->SetVisibility(bIsChoosing
 				? ESlateVisibility::SelfHitTestInvisible
 				: ESlateVisibility::Collapsed);
-			Txt_ChoiceHint->SetText(FText::FromString(TEXT("察言观色：只看对方神态台词，决定是否【SHIFT 当场变脸】！")));
-			Txt_ChoiceHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
+			Txt_ChoiceHint->SetText(FText::FromString(TEXT("察言观色：只看对方神态台词，决定顺着演还是按 SHIFT 当场变脸！")));
+			Txt_ChoiceHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 		}
 
 		if (Panel_ChoiceButtons)
@@ -955,21 +1249,48 @@ void UShiftMainWidget::RefreshAllUI()
 				: ESlateVisibility::Collapsed);
 		}
 
-		if (Border_KeepOptionBg)
+		// 彻底告别纯色方块：二段抉择双大按钮换装专属 T_UI_ChoiceKeep & T_UI_ChoiceShift（96x48 @ 2x）
+		UTexture2D* ChoiceKeepTex  = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ChoiceKeep.T_UI_ChoiceKeep"));
+		UTexture2D* ChoiceShiftTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ChoiceShift.T_UI_ChoiceShift"));
+		StyleButtonWithNineSlice(
+			WidgetTree,
+			TEXT("Border_KeepShadow"), TEXT("Border_KeepFrame"), TEXT("Border_KeepOptionBg"),
+			Btn_KeepOption,
+			ChoiceKeepTex,
+			FMargin(0.16667f, 0.25f, 0.16667f, 0.25f),
+			ShiftPixelStyle::KeepOptBg(),
+			FMargin(16.0f, 12.0f, 18.0f, 14.0f),
+			1.0f);
+		StyleButtonWithNineSlice(
+			WidgetTree,
+			TEXT("Border_ShiftShadow"), TEXT("Border_ShiftFrame"), TEXT("Border_ShiftOptionBg"),
+			Btn_ShiftOption,
+			ChoiceShiftTex,
+			FMargin(0.16667f, 0.25f, 0.16667f, 0.25f),
+			ShiftPixelStyle::ShiftOptBg(),
+			FMargin(16.0f, 12.0f, 18.0f, 14.0f),
+			1.0f);
+
+		if (WidgetTree)
 		{
-			Border_KeepOptionBg->SetBrushColor(ShiftPixelStyle::KeepOptBg());
+			if (UBorder* KFrm = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_KeepKeyFrame"))))
+			{
+				ShiftPixelStyle::ApplyNineSliceBorder(KFrm, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+				KFrm->SetPadding(FMargin(0.0f));
+			}
+			if (UBorder* SFrm = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ShiftKeyFrame"))))
+			{
+				ShiftPixelStyle::ApplyNineSliceBorder(SFrm, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+				SFrm->SetPadding(FMargin(0.0f));
+			}
 		}
 		if (Border_KeepKeyChip)
 		{
-			Border_KeepKeyChip->SetBrushColor(ShiftPixelStyle::Sky());
-		}
-		if (Border_ShiftOptionBg)
-		{
-			Border_ShiftOptionBg->SetBrushColor(ShiftPixelStyle::ShiftOptBg());
+			ShiftPixelStyle::ApplyChipPill(Border_KeepKeyChip, ShiftPixelStyle::OceanBlue(), FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 		}
 		if (Border_ShiftKeyChip)
 		{
-			Border_ShiftKeyChip->SetBrushColor(ShiftPixelStyle::Red());
+			ShiftPixelStyle::ApplyChipPill(Border_ShiftKeyChip, ShiftPixelStyle::CrimsonTag(), FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 		}
 
 		const FShiftReplyChoice& KeepOpt = Inter.CurrentBranch.KeepOption;
@@ -984,25 +1305,11 @@ void UShiftMainWidget::RefreshAllUI()
 		}
 		if (Txt_KeepOptionSay)
 		{
-			if (Txt_KeepKeyTag)
-			{
-				const FString SayLine = !KeepSayClean.IsEmpty()
-					? FString::Printf(TEXT("「%s」"), *KeepSayClean)
-					: KeepHeaderStr;
-				Txt_KeepOptionSay->SetText(FText::FromString(SayLine));
-			}
-			else if (!KeepSayClean.IsEmpty())
-			{
-				Txt_KeepOptionSay->SetText(FText::FromString(FString::Printf(
-					TEXT("> %s [Space]\n「%s」"),
-					*KeepHeaderStr,
-					*KeepSayClean)));
-			}
-			else
-			{
-				Txt_KeepOptionSay->SetText(FText::FromString(KeepHeaderStr));
-			}
-			Txt_KeepOptionSay->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::White()));
+			const FString SayLine = !KeepSayClean.IsEmpty()
+				? FString::Printf(TEXT("「%s」"), *KeepSayClean)
+				: KeepHeaderStr;
+			Txt_KeepOptionSay->SetText(FText::FromString(SayLine));
+			Txt_KeepOptionSay->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 		}
 
 		const FShiftReplyChoice& ShiftOpt = Inter.CurrentBranch.ShiftOption;
@@ -1013,28 +1320,14 @@ void UShiftMainWidget::RefreshAllUI()
 		if (Txt_ShiftKeyTag)
 		{
 			Txt_ShiftKeyTag->SetText(FText::FromString(ShiftHeaderStr));
-			Txt_ShiftKeyTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
+			Txt_ShiftKeyTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 		}
 		if (Txt_ShiftOptionSay)
 		{
-			if (Txt_ShiftKeyTag)
-			{
-				const FString SayLine = !ShiftSayClean.IsEmpty()
-					? FString::Printf(TEXT("「%s」"), *ShiftSayClean)
-					: ShiftHeaderStr;
-				Txt_ShiftOptionSay->SetText(FText::FromString(SayLine));
-			}
-			else if (!ShiftSayClean.IsEmpty())
-			{
-				Txt_ShiftOptionSay->SetText(FText::FromString(FString::Printf(
-					TEXT("[变脸!] %s [Shift]\n「%s」"),
-					*ShiftHeaderStr,
-					*ShiftSayClean)));
-			}
-			else
-			{
-				Txt_ShiftOptionSay->SetText(FText::FromString(ShiftHeaderStr));
-			}
+			const FString SayLine = !ShiftSayClean.IsEmpty()
+				? FString::Printf(TEXT("「%s」"), *ShiftSayClean)
+				: ShiftHeaderStr;
+			Txt_ShiftOptionSay->SetText(FText::FromString(SayLine));
 			Txt_ShiftOptionSay->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::QuotePink()));
 		}
 
@@ -1056,8 +1349,9 @@ void UShiftMainWidget::RefreshAllUI()
 				Border_PlayerAvatarBg,
 				bShifted ? Tex_UIPortraitDark.Get() : Tex_UIPortraitNormal.Get(),
 				bShifted ? ShiftPixelStyle::CardBackBg() : ShiftPixelStyle::SlotDarkBg(),
-				FMargin(6.0f),
-				FMargin(5.0f));
+				FMargin(10.0f),
+				FMargin(5.0f),
+				1.0f);
 			ApplyCrispImage(
 				Img_PlayerAvatar,
 				bShifted ? Tex_SprMeDark.Get() : Tex_SprMe.Get(),
@@ -1067,8 +1361,8 @@ void UShiftMainWidget::RefreshAllUI()
 				Border_RevealBubbleFrame,
 				Border_RevealBubble,
 				bShifted ? Tex_UIBubbleDark.Get() : Tex_UIBubbleLight.Get(),
-				bShifted ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::CardFrontBg(),
-				FMargin(12.0f, 8.0f, 12.0f, 10.0f));
+				bShifted ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::BubbleFrontBg(),
+				FMargin(14.0f, 10.0f, 14.0f, 18.0f));
 
 			RebuildResultDeltaChips(Chosen);
 
@@ -1076,34 +1370,11 @@ void UShiftMainWidget::RefreshAllUI()
 			{
 				const FString ChosenSayClean = SanitizePixelString(Chosen.PlayerSay.ToString());
 				const FString ChosenResClean = SanitizePixelString(Chosen.ResultSummary.ToString());
-				FString DetailStr;
-				if (Box_ResultChips)
-				{
-					DetailStr = FString::Printf(
-						TEXT("你（%s）：「%s」\n%s"),
-						bShifted ? TEXT("当场变脸!") : TEXT("顺着说"),
-						*ChosenSayClean,
-						*ChosenResClean);
-				}
-				else
-				{
-					FString ColleagueDeltaPart;
-					if (Chosen.ColleagueId != EShiftColleagueId::None && Chosen.ColleagueBlameChange != 0)
-					{
-						FShiftColleagueDefinition ColDef;
-						const FString ColName = (GameData && GameData->GetColleagueDefinition(Chosen.ColleagueId, ColDef) && !ColDef.ShortName.IsEmpty())
-							? ColDef.ShortName.ToString()
-							: GetColleagueFallbackShortName(Chosen.ColleagueId);
-						ColleagueDeltaPart = FString::Printf(TEXT("，%s锅%+d"), *ColName, Chosen.ColleagueBlameChange);
-					}
-					DetailStr = FString::Printf(
-						TEXT("%s\n你：「%s」\n%s\n【二段结算：%s%s】"),
-						bShifted ? TEXT("[变脸!] 当场变脸反转！") : TEXT("[顺接] 维持原态度顺着说"),
-						*ChosenSayClean,
-						*ChosenResClean,
-						*FormatAttrDeltaCompact(Chosen.ChoiceAttribute),
-						*ColleagueDeltaPart);
-				}
+				const FString DetailStr = FString::Printf(
+					TEXT("你（%s）：「%s」\n%s"),
+					bShifted ? TEXT("当场变脸!") : TEXT("顺着说"),
+					*ChosenSayClean,
+					*ChosenResClean);
 				Txt_ResultDetail->SetText(FText::FromString(DetailStr));
 
 				if (Border_RevealBubble)
@@ -1113,25 +1384,38 @@ void UShiftMainWidget::RefreshAllUI()
 					ShiftPixelStyle::ApplyPixelTextStyle(
 						Txt_ResultDetail,
 						PixelFontAsset,
-						13.0f,
-						bShifted ? FVector2D(1.5f, 1.5f) : FVector2D::ZeroVector);
-					Txt_ResultDetail->SetLineHeightPercentage(1.28f);
+						12.0f,
+						bShifted ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
+					Txt_ResultDetail->SetLineHeightPercentage(1.30f);
 				}
 				else
 				{
-					Txt_ResultDetail->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::White()));
+					Txt_ResultDetail->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 				}
 			}
 
+			// 结算确认按钮换装厚实 3D 凸起黄铜像素按钮 T_UI_BtnConfirm（64x32 @ 2x）
+			UTexture2D* ConfirmBtnTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_BtnConfirm.T_UI_BtnConfirm"));
+			StyleButtonWithNineSlice(
+				WidgetTree,
+				nullptr, TEXT("Border_ConfirmResultFrame"), TEXT("Border_ConfirmResultBg"),
+				Btn_ConfirmResult,
+				ConfirmBtnTex,
+				FMargin(0.21875f, 0.25f, 0.21875f, 0.3125f),
+				ShiftPixelStyle::BrassGold(),
+				FMargin(22.0f, 8.0f, 22.0f, 12.0f),
+				1.0f);
+
 			if (Txt_ResultContinueHint)
 			{
-				Txt_ResultContinueHint->SetText(FText::FromString(TEXT(">> 点击此处或按 SHIFT / Space 继续")));
-				Txt_ResultContinueHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+				Txt_ResultContinueHint->SetText(FText::FromString(TEXT("点击或按 SHIFT / Space 继续")));
+				Txt_ResultContinueHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
+				ShiftPixelStyle::ApplyPixelTextStyle(Txt_ResultContinueHint, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 			}
 		}
 	}
 
-	// ==================== 4. 底部手牌区与右侧阶段结束行动卡 ====================
+	// ==================== 4. 底部轻量扇形手牌区 & 右侧打卡票行动卡 ====================
 	const bool bHandInteractive = (FlowState == EShiftFlowState::HandReady);
 	const bool bPhaseDone = Subsystem->IsPhaseResolved();
 
@@ -1149,44 +1433,65 @@ void UShiftMainWidget::RefreshAllUI()
 		Border_EndCardFrame,
 		Border_EndCardBg,
 		bPhaseDone ? Tex_UIEndCardSafe.Get() : Tex_UIEndCard.Get(),
-		FMargin(0.25f, 0.20f, 0.25f, 0.20f),
+		FMargin(0.20f, 0.17308f, 0.20f, 0.17308f),
 		bPhaseDone ? ShiftPixelStyle::EndCardSafeBg() : ShiftPixelStyle::EndCardBg(),
 		FMargin(0.0f),
 		FLinearColor::White,
 		ShiftPixelStyle::Black(),
-		3.0f);
+		3.0f,
+		1.0f);
 	if (Border_EndCardBg)
 	{
 		Border_EndCardBg->SetRenderOpacity(bHandInteractive ? 1.0f : 0.42f);
 	}
-	if (Txt_EndPhaseIcon)
+
+	// 右侧行动卡换装真实 64x64（32x32 @ 2x）奶茶杯 / 下班绿箭头像素图标，彻底消灭 [摸鱼] ASCII 文字！
+	UImage* EndIconImg = WidgetTree
+		? Cast<UImage>(WidgetTree->FindWidget(TEXT("Img_EndPhaseIcon")))
+		: nullptr;
+	if (EndIconImg)
+	{
+		UTexture2D* EndSprite = bPhaseDone
+			? ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_ClockOut.T_Icon_ClockOut"))
+			: ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_Slacking.T_Icon_Slacking"));
+		ApplyCrispImage(EndIconImg, EndSprite, FVector2D(64.0f, 64.0f));
+		if (Txt_EndPhaseIcon)
+		{
+			Txt_EndPhaseIcon->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	else if (Txt_EndPhaseIcon)
 	{
 		const FString EndIconStr = bPhaseDone
-			? (CurPhase >= MaxPhases - 1 ? TEXT("[下班]") : TEXT(">>"))
-			: TEXT("[摸鱼]");
+			? (CurPhase >= MaxPhases - 1 ? TEXT("下班") : TEXT(">>"))
+			: TEXT("摸鱼");
 		Txt_EndPhaseIcon->SetText(FText::FromString(EndIconStr));
-		Txt_EndPhaseIcon->SetColorAndOpacity(FSlateColor(bPhaseDone ? ShiftPixelStyle::Lime() : ShiftPixelStyle::Yellow()));
+		Txt_EndPhaseIcon->SetColorAndOpacity(FSlateColor(bPhaseDone ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassGold()));
 	}
+
+	if (WidgetTree)
+	{
+		if (UTextBlock* EndHeader = Cast<UTextBlock>(WidgetTree->FindWidget(TEXT("Txt_EndPhaseHeader"))))
+		{
+			EndHeader->SetText(FText::FromString(bPhaseDone
+				? (CurPhase >= MaxPhases - 1 ? TEXT("准点下班") : TEXT("推进班次"))
+				: TEXT("摸鱼通道")));
+			EndHeader->SetColorAndOpacity(FSlateColor(bPhaseDone ? ShiftPixelStyle::InkDark() : ShiftPixelStyle::PureWhite()));
+			ShiftPixelStyle::ApplyPixelTextStyle(EndHeader, PixelFontAsset, 9.0f, bPhaseDone ? FVector2D::ZeroVector : FVector2D(1.0f, 1.0f));
+		}
+	}
+
 	if (Txt_EndPhaseLabel)
 	{
-		if (Txt_EndPhaseSub)
-		{
-			Txt_EndPhaseLabel->SetText(FText::FromString(bPhaseDone ? TEXT("下一阶段") : TEXT("硬扛摸鱼")));
-		}
-		else
-		{
-			Txt_EndPhaseLabel->SetText(bPhaseDone
-				? FText::FromString(TEXT("下一阶段 [Space]"))
-				: FText::FromString(TEXT("硬扛摸鱼 (+1牌) [Space]")));
-		}
-		Txt_EndPhaseLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+		Txt_EndPhaseLabel->SetText(FText::FromString(bPhaseDone ? TEXT("下一阶段") : TEXT("硬扛摸鱼")));
+		Txt_EndPhaseLabel->SetColorAndOpacity(FSlateColor(bPhaseDone ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassGold()));
 	}
 	if (Txt_EndPhaseSub)
 	{
-		Txt_EndPhaseSub->SetText(bPhaseDone
-			? FText::FromString(TEXT("推进时间\n[Space]"))
-			: FText::FromString(TEXT("硬吃后果+1牌\n[Space]")));
-		Txt_EndPhaseSub->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
+		Txt_EndPhaseSub->SetText(FText::FromString(bPhaseDone
+			? TEXT("结束本时段\n[Space]")
+			: TEXT("硬扛+1牌\n[Space]")));
+		Txt_EndPhaseSub->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::SteelHighlight()));
 	}
 
 	HoveredCardTargetColleague = EShiftColleagueId::None;
@@ -1257,18 +1562,18 @@ void UShiftMainWidget::RefreshAllUI()
 				UPanelSlot* AddedSlot = Box_HandArea->AddChild(CardWidget);
 				if (UHorizontalBoxSlot* HSlot = Cast<UHorizontalBoxSlot>(AddedSlot))
 				{
-					HSlot->SetPadding(FMargin(6.0f, 0.0f));
+					HSlot->SetPadding(FMargin(8.0f, 0.0f));
 					HSlot->SetVerticalAlignment(VAlign_Bottom);
 				}
 			}
 		}
 	}
 
-	// 顶栏同事像素徽章与腹黑模式键帽/红框刷新
+	// 顶栏同事像素工牌与腹黑模式键帽/暗角警戒框刷新
 	RefreshAllColleagueBadges();
 	RefreshDarkModeVisuals();
 
-	// ==================== 5. 模态弹窗遮罩层与像素角色精灵列 ====================
+	// ==================== 5. 模态弹窗遮罩层（顶部职场通告横幅 + 3D 黄铜确认按键） ====================
 	if (Panel_ModalOverlay)
 	{
 		Panel_ModalOverlay->SetVisibility(FlowState == EShiftFlowState::ModalPopup
@@ -1278,27 +1583,58 @@ void UShiftMainWidget::RefreshAllUI()
 
 	if (FlowState == EShiftFlowState::ModalPopup)
 	{
+		const FShiftModalData& Modal = Subsystem->GetModalData();
+		const bool bDangerModal = (
+			Modal.ModalType == EShiftModalType::GameOver_Dismissal ||
+			Modal.ModalType == EShiftModalType::GameOver_Overwork ||
+			Modal.ModalType == EShiftModalType::ColleagueBoom);
+
+		UTexture2D* ModalFrameTex = bDangerModal
+			? ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_DialogFrame_Dark.T_UI_DialogFrame_Dark"))
+			: Tex_UIDialogFrame.Get();
 		ApplyFramedPanelTriple(
 			Border_ModalShadow,
 			Border_ModalFrame,
 			Border_ModalBg,
-			Tex_UIDialogFrame,
-			FMargin(0.25f),
+			ModalFrameTex ? ModalFrameTex : Tex_UIDialogFrame.Get(),
+			FMargin(0.20833f),
 			ShiftPixelStyle::PanelBg(),
-			FMargin(28.0f, 24.0f, 30.0f, 26.0f));
+			FMargin(28.0f, 22.0f, 32.0f, 24.0f),
+			FLinearColor::White,
+			ShiftPixelStyle::Black(),
+			4.0f,
+			1.0f);
 
-		const FShiftModalData& Modal = Subsystem->GetModalData();
+		// 顶部通告横幅底板（T_UI_ModalHeader / T_UI_ModalHeader_Danger @ 2x）
+		if (WidgetTree)
+		{
+			if (UBorder* ModalHdr = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ModalHeader"))))
+			{
+				UTexture2D* HdrTex = bDangerModal
+					? ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ModalHeader_Danger.T_UI_ModalHeader_Danger"))
+					: ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ModalHeader.T_UI_ModalHeader"));
+				ShiftPixelStyle::ApplyNineSliceBorder(
+					ModalHdr,
+					HdrTex,
+					FMargin(0.1875f, 0.25f, 0.1875f, 0.25f),
+					bDangerModal ? ShiftPixelStyle::TargetedBadgeBg() : ShiftPixelStyle::PanelMid(),
+					FLinearColor::White,
+					1.0f);
+				ModalHdr->SetPadding(FMargin(24.0f, 10.0f, 24.0f, 12.0f));
+			}
+		}
+
 		if (Txt_ModalTitle)
 		{
 			Txt_ModalTitle->SetText(FText::FromString(SanitizePixelString(Modal.Title.ToString())));
-			FLinearColor ModalTitleColor = ShiftPixelStyle::Yellow();
+			FLinearColor ModalTitleColor = ShiftPixelStyle::BrassHighlight();
 			if (Modal.ModalType == EShiftModalType::GameOver_Dismissal || Modal.ModalType == EShiftModalType::GameOver_Overwork)
 			{
-				ModalTitleColor = ShiftPixelStyle::Red();
+				ModalTitleColor = ShiftPixelStyle::PureWhite();
 			}
 			else if (Modal.ModalType == EShiftModalType::ColleagueBoom)
 			{
-				ModalTitleColor = ShiftPixelStyle::Orange();
+				ModalTitleColor = ShiftPixelStyle::BrassHighlight();
 			}
 			else if (Modal.ModalType == EShiftModalType::Victory)
 			{
@@ -1317,8 +1653,20 @@ void UShiftMainWidget::RefreshAllUI()
 				Lines.Add(SanitizePixelString(Line.ToString()));
 			}
 			Txt_ModalBody->SetText(FText::FromString(FString::Join(Lines, TEXT("\n\n"))));
-			Txt_ModalBody->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::White()));
+			Txt_ModalBody->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 		}
+
+		// 弹窗底部确认按键换装厚实凸起黄铜按键 T_UI_BtnConfirm（64x32 @ 2x）
+		UTexture2D* ConfirmBtnTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_BtnConfirm.T_UI_BtnConfirm"));
+		StyleButtonWithNineSlice(
+			WidgetTree,
+			nullptr, TEXT("Border_ModalBtnFrame"), TEXT("Border_ModalBtnBg"),
+			Btn_ModalConfirm,
+			ConfirmBtnTex,
+			FMargin(0.21875f, 0.25f, 0.21875f, 0.3125f),
+			ShiftPixelStyle::BrassGold(),
+			FMargin(28.0f, 10.0f, 28.0f, 14.0f),
+			1.0f);
 
 		if (Txt_ModalFooter)
 		{
@@ -1330,10 +1678,11 @@ void UShiftMainWidget::RefreshAllUI()
 				FooterClean.TrimStartInline();
 			}
 			const FString FooterText = FooterClean.IsEmpty()
-				? FString(TEXT(">> 按 SHIFT 或点击继续"))
-				: FString::Printf(TEXT(">> %s"), *FooterClean);
+				? FString(TEXT("按 SHIFT 或点击继续"))
+				: FooterClean;
 			Txt_ModalFooter->SetText(FText::FromString(FooterText));
-			Txt_ModalFooter->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+			Txt_ModalFooter->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
+			ShiftPixelStyle::ApplyPixelTextStyle(Txt_ModalFooter, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 		}
 	}
 }
@@ -1350,16 +1699,33 @@ void UShiftMainWidget::RefreshDarkModeVisuals()
 			: ESlateVisibility::Collapsed);
 	}
 
+	// 同步顶栏打卡钟里的表/里态胶囊
+	if (WidgetTree)
+	{
+		if (UBorder* AttPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_AttitudePill"))))
+		{
+			ShiftPixelStyle::ApplyChipPill(
+				AttPill,
+				bIsDarkMode ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::OceanBlue(),
+				FMargin(8.0f, 1.0f, 8.0f, 1.0f));
+		}
+	}
+	if (Txt_ShiftPhase)
+	{
+		Txt_ShiftPhase->SetText(FText::FromString(bIsDarkMode ? TEXT("里 · 腹黑甩锅") : TEXT("表 · 老实认怂")));
+	}
+
+	// 左下角独立悬浮 PBT 机械 SHIFT 键帽（88x40 @ 2x，尺寸 216x54，自带状态 LED 指示灯珠！）
 	UTexture2D* ActiveKeycapTex = bIsDarkMode ? Tex_UIKeycapDark.Get() : Tex_UIKeycapNormal.Get();
-	const FMargin KeycapSliceMargin(0.1875f, 0.25f, 0.1875f, 0.25f);
-	const FLinearColor FallbackKeyNormal = bIsDarkMode ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::White();
+	const FMargin KeycapSliceMargin(0.18182f, 0.25f, 0.18182f, 0.35f);
+	const FLinearColor FallbackKeyNormal = bIsDarkMode ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::PaperCream();
 
 	if (ActiveKeycapTex)
 	{
 		if (Size_ShiftKeycap)
 		{
-			Size_ShiftKeycap->SetWidthOverride(176.0f);
-			Size_ShiftKeycap->SetHeightOverride(38.0f);
+			Size_ShiftKeycap->SetWidthOverride(216.0f);
+			Size_ShiftKeycap->SetHeightOverride(54.0f);
 		}
 		if (Border_ShiftKeyBevel)
 		{
@@ -1380,12 +1746,13 @@ void UShiftMainWidget::RefreshDarkModeVisuals()
 				ActiveKeycapTex,
 				KeycapSliceMargin,
 				FallbackKeyNormal,
-				ShiftPixelStyle::Yellow(),
-				ShiftPixelStyle::Muted());
+				ShiftPixelStyle::BrassGold(),
+				ShiftPixelStyle::Muted(),
+				1.0f);
 
 			FButtonStyle KeyStyle = Btn_ShiftToggle->GetStyle();
-			KeyStyle.SetNormalPadding(FMargin(8.0f, bIsDarkMode ? 3.0f : 1.0f, 8.0f, bIsDarkMode ? 2.0f : 4.0f));
-			KeyStyle.SetPressedPadding(FMargin(8.0f, 4.0f, 8.0f, 1.0f));
+			KeyStyle.SetNormalPadding(FMargin(14.0f, bIsDarkMode ? 12.0f : 6.0f, 28.0f, bIsDarkMode ? 8.0f : 14.0f));
+			KeyStyle.SetPressedPadding(FMargin(14.0f, 13.0f, 28.0f, 7.0f));
 			Btn_ShiftToggle->SetStyle(KeyStyle);
 		}
 		else if (Border_ShiftKeycap)
@@ -1394,7 +1761,9 @@ void UShiftMainWidget::RefreshDarkModeVisuals()
 				Border_ShiftKeycap,
 				ActiveKeycapTex,
 				KeycapSliceMargin,
-				FallbackKeyNormal);
+				FallbackKeyNormal,
+				FLinearColor::White,
+				1.0f);
 			Border_ShiftKeycap->SetRenderTranslation(FVector2D::ZeroVector);
 		}
 	}
@@ -1416,7 +1785,7 @@ void UShiftMainWidget::RefreshDarkModeVisuals()
 	{
 		Txt_ShiftKeycap->SetText(FText::FromString(bIsDarkMode ? TEXT("SHIFT 腹黑中") : TEXT("SHIFT 变脸")));
 		Txt_ShiftKeycap->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
-		ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeycap, PixelFontAsset, 13.0f, FVector2D::ZeroVector);
+		ShiftPixelStyle::ApplyPixelTextStyle(Txt_ShiftKeycap, PixelFontAsset, 12.0f, FVector2D::ZeroVector);
 	}
 }
 
@@ -1486,36 +1855,24 @@ void UShiftMainWidget::RefreshSingleColleagueBadge(
 	const bool bBoomWarn = (!bGone && State.CurrentBlame >= FMath::Max(1, MaxColBlame - 1));
 	const bool bInCoverSafeZone = (!bGone && State.CurrentBlame >= MinCoverBlame && State.CurrentBlame < MaxColBlame);
 
-	// 1. 头像刷新（32x32 = 64x64 * 0.5 精确整数缩放，保持 1:1 比例不拉伸）
+	// 1. 头像刷新（32x32 = 64x64 * 0.5 精确整数缩放）
 	const FLinearColor AvatarTint = bGone
 		? FLinearColor(0.38f, 0.40f, 0.44f, 0.55f)
 		: FLinearColor::White;
 	ApplyCrispImage(AvatarImg, GetColleagueAvatarTexture(ColleagueId), FVector2D(32.0f, 32.0f), AvatarTint);
 
-	// 2. 徽章外框与 9-Slice 钢制铭牌刷新（48x48，Margin = 0.2083）
-	FLinearColor DesiredFrameColor = ShiftPixelStyle::Black();
-	FLinearColor DesiredFillColor = ShiftPixelStyle::SlotDarkBg();
-	if (bTargeted)
-	{
-		DesiredFrameColor = ShiftPixelStyle::Red();
-		DesiredFillColor = ShiftPixelStyle::TargetedBadgeBg();
-	}
-	else if (bBoomWarn)
-	{
-		DesiredFrameColor = ShiftPixelStyle::Yellow();
-		DesiredFillColor = ShiftPixelStyle::SlotDarkBg();
-	}
-
+	// 2. V2 公司工牌 9-Slice（64x48 @ 2x，Margin = 0.21875, 0.25, 0.21875, 0.25）
+	FLinearColor DesiredFillColor = bTargeted ? ShiftPixelStyle::TargetedBadgeBg() : ShiftPixelStyle::SlotDarkBg();
 	UTexture2D* ActiveBadgeTex = bTargeted ? Tex_UIBadgeTarget.Get() : Tex_UIBadgeNormal.Get();
-	const FMargin BadgeSliceMargin(0.2083f);
+	const FMargin BadgeSliceMargin(0.21875f, 0.25f, 0.21875f, 0.25f);
 	const FLinearColor BadgeNineSliceTint = (!bTargeted && bBoomWarn)
-		? FLinearColor(1.16f, 0.90f, 0.78f, 1.0f)
+		? FLinearColor(1.16f, 0.88f, 0.74f, 1.0f)
 		: FLinearColor::White;
 
 	if (BadgeBorder)
 	{
 		BadgeBorder->SetRenderOpacity(bGone ? 0.38f : 1.0f);
-		BadgeBorder->SetRenderTranslation(bTargeted ? FVector2D(0.0f, -2.0f) : FVector2D::ZeroVector);
+		BadgeBorder->SetRenderTranslation(bTargeted ? FVector2D(0.0f, -3.0f) : FVector2D::ZeroVector);
 
 		UBorder* ResolvedFillBorder = ExplicitFillBorder;
 		if (!ResolvedFillBorder)
@@ -1534,8 +1891,9 @@ void UShiftMainWidget::RefreshSingleColleagueBadge(
 					ActiveBadgeTex,
 					BadgeSliceMargin,
 					DesiredFillColor,
-					BadgeNineSliceTint);
-				ResolvedFillBorder->SetPadding(FMargin(9.0f, 4.0f, 10.0f, 5.0f));
+					BadgeNineSliceTint,
+					1.0f);
+				ResolvedFillBorder->SetPadding(FMargin(12.0f, 9.0f, 14.0f, 10.0f));
 			}
 			else
 			{
@@ -1544,95 +1902,62 @@ void UShiftMainWidget::RefreshSingleColleagueBadge(
 					ActiveBadgeTex,
 					BadgeSliceMargin,
 					DesiredFillColor,
-					BadgeNineSliceTint);
+					BadgeNineSliceTint,
+					1.0f);
 			}
-		}
-		else if (ResolvedFillBorder)
-		{
-			ShiftPixelStyle::ApplyNineSliceBorder(BadgeBorder, nullptr, FMargin(0.0f), DesiredFrameColor);
-			BadgeBorder->SetPadding(FMargin(3.0f));
-			ShiftPixelStyle::ApplyNineSliceBorder(ResolvedFillBorder, nullptr, FMargin(0.0f), DesiredFillColor);
-			ResolvedFillBorder->SetPadding(FMargin(8.0f, 4.0f));
-		}
-		else if (UBorder* ParentFrameBorder = Cast<UBorder>(BadgeBorder->GetParent()))
-		{
-			const FMargin ParentPad = ParentFrameBorder->GetPadding();
-			if (ParentPad.Left >= 1.0f && ParentPad.Left <= 6.0f)
-			{
-				ParentFrameBorder->SetBrushColor(DesiredFrameColor);
-				ParentFrameBorder->SetRenderOpacity(bGone ? 0.38f : 1.0f);
-				BadgeBorder->SetBrushColor(DesiredFillColor);
-			}
-			else
-			{
-				BadgeBorder->SetBrushColor(bTargeted ? DesiredFillColor : DesiredFrameColor);
-			}
-		}
-		else
-		{
-			BadgeBorder->SetBrushColor(bTargeted ? DesiredFillColor : ShiftPixelStyle::SlotDarkBg());
 		}
 	}
 
-	// 3. 离散锅点格刷新（12x10 像素块：紫色正常 / 满锅危红色闪烁态 / 深底空槽）
+	// 3. 真实 16x16 迷你铸铁黑锅像素图标列（彻底替代旧版 12x10 紫方块！）
 	if (PotsBox)
 	{
-		const FLinearColor EmptyPotColor = ShiftPixelStyle::FromHex(TEXT("#0F1018"));
-		const FLinearColor ActivePotColor = bBoomWarn ? ShiftPixelStyle::Red() : ShiftPixelStyle::Purple();
-		TArray<FLinearColor> PotColors;
-		PotColors.Reserve(MaxColBlame);
-		for (int32 PotIdx = 0; PotIdx < MaxColBlame; ++PotIdx)
+		UTexture2D* PotOnTex    = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_MiniPot_On.T_UI_MiniPot_On"));
+		UTexture2D* PotWarnTex  = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_MiniPot_Warn.T_UI_MiniPot_Warn"));
+		UTexture2D* PotEmptyTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_MiniPot_Empty.T_UI_MiniPot_Empty"));
+		if (PotOnTex && PotWarnTex && PotEmptyTex)
 		{
-			PotColors.Add(PotIdx < State.CurrentBlame ? ActivePotColor : EmptyPotColor);
+			TArray<UTexture2D*> PotSprites;
+			PotSprites.Reserve(MaxColBlame);
+			for (int32 PotIdx = 0; PotIdx < MaxColBlame; ++PotIdx)
+			{
+				PotSprites.Add(PotIdx < State.CurrentBlame ? (bBoomWarn ? PotWarnTex : PotOnTex) : PotEmptyTex);
+			}
+			PopulatePixelSpriteBar(WidgetTree, PotsBox, PotSprites, FVector2D(16.0f, 16.0f), 2.0f);
 		}
-		PopulatePixelBar(PotsBox, PotColors, FVector2D(12.0f, 10.0f));
+		else
+		{
+			const FLinearColor EmptyPotColor = ShiftPixelStyle::BgDark();
+			const FLinearColor ActivePotColor = bBoomWarn ? ShiftPixelStyle::Red() : ShiftPixelStyle::Purple();
+			TArray<FLinearColor> PotColors;
+			for (int32 PotIdx = 0; PotIdx < MaxColBlame; ++PotIdx)
+			{
+				PotColors.Add(PotIdx < State.CurrentBlame ? ActivePotColor : EmptyPotColor);
+			}
+			PopulatePixelBar(PotsBox, PotColors, FVector2D(12.0f, 10.0f));
+		}
 	}
 
 	// 4. 同事姓名与顶班状态文案
 	if (NameText)
 	{
-		if (PotsBox)
+		if (bGone)
 		{
-			if (bGone)
-			{
-				NameText->SetText(FText::FromString(FString::Printf(TEXT("%s·离场"), *ShortName)));
-				NameText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
-			}
-			else if (bInCoverSafeZone)
-			{
-				NameText->SetText(FText::FromString(FString::Printf(TEXT("%s·顶班"), *ShortName)));
-				NameText->SetColorAndOpacity(FSlateColor(bBoomWarn ? ShiftPixelStyle::Orange() : ShiftPixelStyle::Lime()));
-			}
-			else
-			{
-				NameText->SetText(FText::FromString(ShortName));
-				NameText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::White()));
-			}
+			NameText->SetText(FText::FromString(FString::Printf(TEXT("%s·离场"), *ShortName)));
+			NameText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
+		}
+		else if (bInCoverSafeZone)
+		{
+			NameText->SetText(FText::FromString(FString::Printf(TEXT("%s·顶班"), *ShortName)));
+			NameText->SetColorAndOpacity(FSlateColor(bBoomWarn ? ShiftPixelStyle::Orange() : ShiftPixelStyle::Lime()));
 		}
 		else
 		{
-			// 无像素锅槽时的白盒兼容回退
-			if (bGone)
-			{
-				NameText->SetText(FText::FromString(FString::Printf(TEXT("%s: 已离场"), *ShortName)));
-				NameText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
-			}
-			else
-			{
-				const FString StatusSuffix = bInCoverSafeZone ? TEXT("(顶班)") : TEXT("");
-				NameText->SetText(FText::FromString(FString::Printf(
-					TEXT("%s: 锅 %d/%d%s"),
-					*ShortName,
-					State.CurrentBlame,
-					MaxColBlame,
-					*StatusSuffix)));
-				NameText->SetColorAndOpacity(FSlateColor(
-					bBoomWarn ? ShiftPixelStyle::Orange() : (bInCoverSafeZone ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::White())));
-			}
+			NameText->SetText(FText::FromString(ShortName));
+			NameText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 		}
 	}
 
-	// 5. 顶部背锅瞄准 / 满锅危浮标刷新
+	// 5. 顶部背锅瞄准 / 满锅危胶囊浮标 + 真实像素准星/警告图标（告别 [背锅!] 括号文字）
 	const bool bShowTag = (!bGone && (bTargeted || bBoomWarn));
 	UBorder* ResolvedTagBorder = ExplicitTagBorder;
 	if (!ResolvedTagBorder && TagText)
@@ -1644,11 +1969,32 @@ void UShiftMainWidget::RefreshSingleColleagueBadge(
 		}
 	}
 
+	if (WidgetTree)
+	{
+		const TCHAR* IconWidgetName = (ColleagueId == EShiftColleagueId::Li)
+			? TEXT("Img_TargetIconLi")
+			: ((ColleagueId == EShiftColleagueId::Zhang) ? TEXT("Img_TargetIconZhang") : TEXT("Img_TargetIconChen"));
+		if (UImage* TargetIcon = Cast<UImage>(WidgetTree->FindWidget(IconWidgetName)))
+		{
+			if (bShowTag)
+			{
+				UTexture2D* TagIconTex = bTargeted
+					? ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_TargetCrosshair.T_Icon_TargetCrosshair"))
+					: ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_BoomWarn.T_Icon_BoomWarn"));
+				ApplyCrispImage(TargetIcon, TagIconTex, FVector2D(16.0f, 16.0f));
+			}
+			else
+			{
+				TargetIcon->SetVisibility(ESlateVisibility::Collapsed);
+			}
+		}
+	}
+
 	if (TagText)
 	{
 		if (bShowTag)
 		{
-			TagText->SetText(FText::FromString(bTargeted ? TEXT("[背锅!]") : TEXT("[危!满锅]")));
+			TagText->SetText(FText::FromString(bTargeted ? TEXT("背锅目标") : TEXT("满锅危!")));
 			TagText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 			TagText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
@@ -1661,20 +2007,22 @@ void UShiftMainWidget::RefreshSingleColleagueBadge(
 
 	if (ResolvedTagBorder)
 	{
-		ResolvedTagBorder->SetBrushColor(bTargeted ? ShiftPixelStyle::Red() : ShiftPixelStyle::Orange());
+		if (bShowTag)
+		{
+			ShiftPixelStyle::ApplyChipPill(
+				ResolvedTagBorder,
+				bTargeted ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::Orange(),
+				FMargin(6.0f, 1.0f, 6.0f, 1.0f));
+		}
 		ResolvedTagBorder->SetVisibility(bShowTag ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
-		// 若标签外层再包了一层 2px 黑色像素描边 UBorder，同步控制显隐以免残留空黑框
 		if (UBorder* OuterTagFrame = Cast<UBorder>(ResolvedTagBorder->GetParent()))
 		{
 			if (OuterTagFrame != BadgeBorder && OuterTagFrame != ExplicitFillBorder)
 			{
-				const FMargin TagFramePad = OuterTagFrame->GetPadding();
-				if (TagFramePad.Left >= 1.0f && TagFramePad.Left <= 4.0f)
-				{
-					OuterTagFrame->SetBrushColor(ShiftPixelStyle::Black());
-					OuterTagFrame->SetVisibility(bShowTag ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-				}
+				ShiftPixelStyle::ApplyNineSliceBorder(OuterTagFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+				OuterTagFrame->SetPadding(FMargin(0.0f));
+				OuterTagFrame->SetVisibility(bShowTag ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 			}
 		}
 	}
@@ -1690,50 +2038,9 @@ void UShiftMainWidget::PopulatePixelBar(
 		return;
 	}
 
-	const int32 DesiredCount = SegmentColors.Num();
-	bool bCanReuseInPlace = (TargetBox->GetChildrenCount() == DesiredCount);
-	if (bCanReuseInPlace)
-	{
-		for (int32 SegIdx = 0; SegIdx < DesiredCount; ++SegIdx)
-		{
-			const USizeBox* SegSizeBox = Cast<USizeBox>(TargetBox->GetChildAt(SegIdx));
-			const UBorder* OuterBorder = SegSizeBox ? Cast<UBorder>(SegSizeBox->GetContent()) : nullptr;
-			const UBorder* InnerBorder = OuterBorder ? Cast<UBorder>(OuterBorder->GetContent()) : nullptr;
-			if (!InnerBorder)
-			{
-				bCanReuseInPlace = false;
-				break;
-			}
-		}
-	}
-
-	if (bCanReuseInPlace)
-	{
-		for (int32 SegIdx = 0; SegIdx < DesiredCount; ++SegIdx)
-		{
-			USizeBox* SegSizeBox = Cast<USizeBox>(TargetBox->GetChildAt(SegIdx));
-			UBorder* OuterBorder = SegSizeBox ? Cast<UBorder>(SegSizeBox->GetContent()) : nullptr;
-			UBorder* InnerBorder = OuterBorder ? Cast<UBorder>(OuterBorder->GetContent()) : nullptr;
-			if (SegSizeBox)
-			{
-				SegSizeBox->SetWidthOverride(SegmentSize.X);
-				SegSizeBox->SetHeightOverride(SegmentSize.Y);
-			}
-			if (OuterBorder)
-			{
-				OuterBorder->SetBrushColor(ShiftPixelStyle::Black());
-			}
-			if (InnerBorder)
-			{
-				InnerBorder->SetBrushColor(SegmentColors[SegIdx]);
-			}
-		}
-		return;
-	}
-
 	ClearDynamicBoxChildren(TargetBox);
 
-	for (int32 SegIdx = 0; SegIdx < DesiredCount; ++SegIdx)
+	for (int32 SegIdx = 0; SegIdx < SegmentColors.Num(); ++SegIdx)
 	{
 		USizeBox* SegSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		UBorder* OuterBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -1774,28 +2081,21 @@ void UShiftMainWidget::RebuildResultDeltaChips(const FShiftReplyChoice& Chosen)
 
 	auto AppendPixelChip = [this](const FString& ChipLabel, const FLinearColor& FillColor)
 	{
-		UBorder* OuterBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		UBorder* InnerBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		UBorder* PillBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		UTextBlock* ChipText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		if (!OuterBorder || !InnerBorder || !ChipText)
+		if (!PillBorder || !ChipText)
 		{
 			return;
 		}
 
-		OuterBorder->SetBrushColor(ShiftPixelStyle::Black());
-		OuterBorder->SetPadding(FMargin(2.0f));
-
-		InnerBorder->SetBrushColor(FillColor);
-		InnerBorder->SetPadding(FMargin(6.0f, 2.0f));
+		ShiftPixelStyle::ApplyChipPill(PillBorder, FillColor, FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 
 		ChipText->SetText(FText::FromString(ChipLabel));
 		ChipText->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
-		ShiftPixelStyle::ApplyPixelTextStyle(ChipText, PixelFontAsset, 11.0f, FVector2D(1.0f, 1.0f));
+		ShiftPixelStyle::ApplyPixelTextStyle(ChipText, PixelFontAsset, 9.0f, FVector2D(1.0f, 1.0f));
+		PillBorder->SetContent(ChipText);
 
-		InnerBorder->SetContent(ChipText);
-		OuterBorder->SetContent(InnerBorder);
-
-		if (UHorizontalBoxSlot* HSlot = Box_ResultChips->AddChildToHorizontalBox(OuterBorder))
+		if (UHorizontalBoxSlot* HSlot = Box_ResultChips->AddChildToHorizontalBox(PillBorder))
 		{
 			HSlot->SetPadding(FMargin(0.0f, 0.0f, 6.0f, 0.0f));
 			HSlot->SetVerticalAlignment(VAlign_Center);
@@ -1808,22 +2108,22 @@ void UShiftMainWidget::RebuildResultDeltaChips(const FShiftReplyChoice& Chosen)
 	if (Delta.KPI != 0)
 	{
 		AppendPixelChip(
-			FString::Printf(TEXT("进度%+d"), Delta.KPI),
-			Delta.KPI > 0 ? ShiftPixelStyle::Green() : ShiftPixelStyle::Red());
+			FString::Printf(TEXT("KPI%+d"), Delta.KPI),
+			Delta.KPI > 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed());
 		++BuiltCount;
 	}
 	if (Delta.Energy != 0)
 	{
 		AppendPixelChip(
 			FString::Printf(TEXT("精力%+d"), Delta.Energy),
-			Delta.Energy > 0 ? ShiftPixelStyle::Green() : ShiftPixelStyle::Red());
+			Delta.Energy > 0 ? ShiftPixelStyle::PillSky() : ShiftPixelStyle::PillOrange());
 		++BuiltCount;
 	}
 	if (Delta.Blame != 0)
 	{
 		AppendPixelChip(
 			FString::Printf(TEXT("黑锅%+d"), Delta.Blame),
-			Delta.Blame < 0 ? ShiftPixelStyle::Green() : ShiftPixelStyle::Red());
+			Delta.Blame < 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed());
 		++BuiltCount;
 	}
 	if (Chosen.ColleagueId != EShiftColleagueId::None && Chosen.ColleagueBlameChange != 0)
@@ -1836,13 +2136,13 @@ void UShiftMainWidget::RebuildResultDeltaChips(const FShiftReplyChoice& Chosen)
 			: ShiftMainUIInternal::GetColleagueFallbackShortName(Chosen.ColleagueId);
 		AppendPixelChip(
 			FString::Printf(TEXT("%s锅%+d"), *ColName, Chosen.ColleagueBlameChange),
-			ShiftPixelStyle::Purple());
+			ShiftPixelStyle::PillPurple());
 		++BuiltCount;
 	}
 
 	if (BuiltCount == 0)
 	{
-		AppendPixelChip(TEXT("无属性变动"), ShiftPixelStyle::SlotDarkBg());
+		AppendPixelChip(TEXT("平稳无损"), ShiftPixelStyle::Dim());
 	}
 }
 
@@ -1876,7 +2176,9 @@ void UShiftMainWidget::RebuildModalSprites(const FShiftModalData& Modal)
 			return;
 		}
 
-		const FVector2D ModalMugshotSize(96.0f, 96.0f);
+		// 弹窗立绘严格采用 2x 整数倍率 128x128（或 4 角色同屏时 96? 保持 64x64 @ 1x 或 128x128 @ 2x！）
+		// 这里 3~4 个立绘并排在 700px 弹窗内，用 128x128 在 4 角色时 4*152=608 < 640，完美支持 2x 整数倍率！
+		const FVector2D ModalMugshotSize(128.0f, 128.0f);
 		SpriteSizeBox->SetWidthOverride(ModalMugshotSize.X);
 		SpriteSizeBox->SetHeightOverride(ModalMugshotSize.Y);
 		ShiftMainUIInternal::ApplyCrispImage(SpriteImage, SpriteTex, ModalMugshotSize, Tint);
@@ -1887,13 +2189,15 @@ void UShiftMainWidget::RebuildModalSprites(const FShiftModalData& Modal)
 			PortraitFrame,
 			EffectiveFrameTex,
 			FMargin(0.1875f),
-			FallbackBoxColor);
-		PortraitFrame->SetPadding(FMargin(6.0f));
+			FallbackBoxColor,
+			FLinearColor::White,
+			1.0f);
+		PortraitFrame->SetPadding(FMargin(10.0f));
 		PortraitFrame->SetContent(SpriteSizeBox);
 
 		if (UHorizontalBoxSlot* HSlot = Box_ModalSprites->AddChildToHorizontalBox(PortraitFrame))
 		{
-			HSlot->SetPadding(FMargin(7.0f, 0.0f));
+			HSlot->SetPadding(FMargin(8.0f, 0.0f));
 			HSlot->SetHorizontalAlignment(HAlign_Center);
 			HSlot->SetVerticalAlignment(VAlign_Center);
 		}
@@ -1922,17 +2226,17 @@ void UShiftMainWidget::RebuildModalSprites(const FShiftModalData& Modal)
 		bool bMatchedSingle = false;
 		if (TitleStr.Contains(TEXT("小李")))
 		{
-			AppendModalSprite(Tex_SprLi, Tex_UIPortraitNormal, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Li));
+			AppendModalSprite(Tex_SprLi, Tex_UIPortraitBoss, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Li));
 			bMatchedSingle = true;
 		}
 		else if (TitleStr.Contains(TEXT("老张")))
 		{
-			AppendModalSprite(Tex_SprZhang, Tex_UIPortraitNormal, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Zhang));
+			AppendModalSprite(Tex_SprZhang, Tex_UIPortraitBoss, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Zhang));
 			bMatchedSingle = true;
 		}
 		else if (TitleStr.Contains(TEXT("陈哥")) || TitleStr.Contains(TEXT("王哥")))
 		{
-			AppendModalSprite(Tex_SprChen, Tex_UIPortraitNormal, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Chen));
+			AppendModalSprite(Tex_SprChen, Tex_UIPortraitBoss, ShiftPixelStyle::SlotDarkBg(), GetColleagueTint(EShiftColleagueId::Chen));
 			bMatchedSingle = true;
 		}
 
@@ -2125,7 +2429,6 @@ bool UShiftMainWidget::NativeOnDragOver(
 		return Super::NativeOnDragOver(InGeometry, InDragDropEvent, InOperation);
 	}
 
-	// 拖拽卡牌期间持续锁定高亮该牌的甩锅目标同事徽章
 	EShiftColleagueId DragTarget = EShiftColleagueId::None;
 	if (CardOp->SourceCardWidget.IsValid())
 	{
@@ -2190,7 +2493,6 @@ bool UShiftMainWidget::NativeOnDrop(
 		return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
 	}
 
-	// 落在中央事件框外：恢复原手牌透明度，视为取消出牌
 	if (!bDroppedInEventBox)
 	{
 		if (CardOp->SourceCardWidget.IsValid())
@@ -2312,7 +2614,6 @@ void UShiftMainWidget::OnModalConfirmClicked()
 void UShiftMainWidget::HandleSubsystemStateChanged()
 {
 	UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
-	// 拖拽安全中断：状态离开 HandReady 时立即撤销正在进行的拖拽虚影，杜绝卡屏
 	if (Subsystem && Subsystem->GetFlowState() != EShiftFlowState::HandReady)
 	{
 		HoveredCardTargetColleague = EShiftColleagueId::None;
@@ -2341,12 +2642,22 @@ void UShiftMainWidget::HandleSubsystemFaceModeChanged(bool bIsDarkMode, bool bIs
 
 void UShiftMainWidget::HandleSubsystemFeedback(bool bShake, const FText& EchoText)
 {
-	// 仅在有非空提示文本时刷新底栏回显，避免同帧纯震屏广播清空刚写入的文字
 	if (!EchoText.IsEmpty() && Txt_ActionEcho)
 	{
 		Txt_ActionEcho->SetText(FText::FromString(ShiftMainUIInternal::SanitizePixelString(EchoText.ToString())));
 		Txt_ActionEcho->SetColorAndOpacity(FSlateColor(
-			bShake ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::Lime()));
+			bShake ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::Lime()));
+		if (WidgetTree)
+		{
+			if (UBorder* EchoPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ActionEchoPill"))))
+			{
+				ShiftPixelStyle::ApplyChipPill(
+					EchoPill,
+					bShake ? ShiftPixelStyle::TargetedBadgeBg() : ShiftPixelStyle::PanelBg(),
+					FMargin(12.0f, 4.0f, 12.0f, 4.0f));
+				EchoPill->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+		}
 		if (UWorld* World = GetWorld())
 		{
 			World->GetTimerManager().ClearTimer(EchoClearTimerHandle);
@@ -2354,7 +2665,7 @@ void UShiftMainWidget::HandleSubsystemFeedback(bool bShake, const FText& EchoTex
 				EchoClearTimerHandle,
 				this,
 				&UShiftMainWidget::ClearActionEchoText,
-				2.2f,
+				2.4f,
 				false);
 		}
 	}
@@ -2459,39 +2770,26 @@ void UShiftMainWidget::UpdateEventBoxDropHighlight(bool bIsHovered)
 
 	if (Border_EventBg)
 	{
-		const FLinearColor DropHoverTint(1.28f, 1.18f, 0.82f, 1.0f);
+		UTexture2D* DropTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_DialogFrame_Drop.T_UI_DialogFrame_Drop"));
+		UTexture2D* ActiveFrameTex = (bIsHovered && DropTex) ? DropTex : Tex_UIDialogFrame.Get();
 		ShiftMainUIInternal::ApplyFramedPanelTriple(
 			Border_EventShadow,
 			Border_EventFrame,
 			Border_EventBg,
-			Tex_UIDialogFrame,
-			FMargin(0.25f),
+			ActiveFrameTex,
+			FMargin(0.20833f),
 			ShiftPixelStyle::PanelBg(),
-			FMargin(22.0f, 16.0f, 24.0f, 18.0f),
-			bIsHovered ? DropHoverTint : FLinearColor::White,
-			bIsHovered ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::Black(),
-			4.0f);
+			FMargin(24.0f, 16.0f, 26.0f, 18.0f),
+			FLinearColor::White,
+			bIsHovered ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::Black(),
+			4.0f,
+			1.0f);
 	}
 	else if (Border_EventFrame)
 	{
 		Border_EventFrame->SetBrushColor(bIsHovered
-			? ShiftPixelStyle::Yellow()
+			? ShiftPixelStyle::BrassGold()
 			: ShiftPixelStyle::Black());
-	}
-	else if (UBorder* EventBorder = Cast<UBorder>(Panel_EventBox))
-	{
-		if (Cast<UBorder>(EventBorder->GetContent()))
-		{
-			EventBorder->SetBrushColor(bIsHovered
-				? ShiftPixelStyle::Yellow()
-				: ShiftPixelStyle::Black());
-		}
-		else
-		{
-			EventBorder->SetBrushColor(bIsHovered
-				? ShiftPixelStyle::FromHex(TEXT("#2E3550"))
-				: ShiftPixelStyle::PanelBg());
-		}
 	}
 }
 
@@ -2500,6 +2798,13 @@ void UShiftMainWidget::ClearActionEchoText()
 	if (Txt_ActionEcho)
 	{
 		Txt_ActionEcho->SetText(FText::GetEmpty());
+	}
+	if (WidgetTree)
+	{
+		if (UBorder* EchoPill = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_ActionEchoPill"))))
+		{
+			EchoPill->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 }
 

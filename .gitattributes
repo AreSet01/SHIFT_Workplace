@@ -8,7 +8,7 @@
 # Shell scripts
 *.sh text eol=lf
 
-# Unreal Engine binary assets & pixel art sources
+# Unreal Engine binary assets & art sources
 *.uasset binary
 *.umap binary
 *.ubulk binary
@@ -16,6 +16,8 @@
 *.upk binary
 *.udk binary
 *.aseprite binary
+*.blend binary
+*.fbx binary
 *.png binary
 *.jpg binary
 *.jpeg binary

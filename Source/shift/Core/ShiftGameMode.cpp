@@ -2,6 +2,7 @@
 #include "Core/ShiftGameSubsystem.h"
 #include "Core/ShiftPlayerController.h"
 #include "Data/ShiftGameDataAsset.h"
+#include "Stage3D/ShiftOfficeStageActor.h"
 #include "UI/ShiftMainWidget.h"
 #include "shift.h"
 #include "Blueprint/UserWidget.h"
@@ -33,8 +34,21 @@ void AShiftGameMode::BeginPlay()
 		}
 	}
 
-	// 2. 创建并挂载 2D 主界面
+	// 2. 锁定 3D 工位舞台相机视角
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	ActiveStageActor = Cast<AShiftOfficeStageActor>(
+		UGameplayStatics::GetActorOfClass(this, AShiftOfficeStageActor::StaticClass()));
+	if (PC && ActiveStageActor)
+	{
+		PC->bAutoManageActiveCameraTarget = false;
+		PC->SetViewTargetWithBlend(ActiveStageActor, 0.0f);
+	}
+	else if (!ActiveStageActor)
+	{
+		UE_LOG(LogShift, Warning, TEXT("AShiftGameMode::BeginPlay - 当前关卡未放置 AShiftOfficeStageActor，3D 工位相机未锁定。"));
+	}
+
+	// 3. 创建并挂载 2D 主界面
 	if (MainWidgetClass && PC)
 	{
 		ActiveMainWidget = CreateWidget<UShiftMainWidget>(PC, MainWidgetClass);

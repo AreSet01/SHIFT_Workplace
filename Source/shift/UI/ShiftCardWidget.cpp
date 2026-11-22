@@ -4,7 +4,10 @@
 #include "Core/ShiftGameSubsystem.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -100,7 +103,113 @@ namespace ShiftCardUIInternal
 		{
 			Parts.Add(FString::Printf(TEXT("%s锅%+d"), *TargetShortName, Side.ColleagueBlame));
 		}
-		return Parts.IsEmpty() ? TEXT("无直接数值变化") : FString::Join(Parts, TEXT(" "));
+		return Parts.IsEmpty() ? TEXT("平稳过渡") : FString::Join(Parts, TEXT(" "));
+	}
+
+	/** 计算轻量扇形微倾角度与弧形纵偏移（返回 X=AngleDeg, Y=ArcYOffset） */
+	static FVector2D ComputeCardFanPose(int32 HandIdx, int32 TotalCount)
+	{
+		if (TotalCount <= 1 || HandIdx < 0)
+		{
+			return FVector2D::ZeroVector;
+		}
+		const float Center = static_cast<float>(TotalCount - 1) * 0.5f;
+		const float Rel = static_cast<float>(HandIdx) - Center;
+		const float AngleDeg = FMath::Clamp(Rel * 1.45f, -3.2f, 3.2f);
+		const float ArcYOffset = Rel * Rel * 2.2f;
+		return FVector2D(AngleDeg, ArcYOffset);
+	}
+
+	static void DestroySubtree(UWidgetTree* Tree, UWidget* Node)
+	{
+		if (!Tree || !Node)
+		{
+			return;
+		}
+		if (UPanelWidget* Panel = Cast<UPanelWidget>(Node))
+		{
+			for (int32 i = Panel->GetChildrenCount() - 1; i >= 0; --i)
+			{
+				DestroySubtree(Tree, Panel->GetChildAt(i));
+			}
+			Panel->ClearChildren();
+		}
+		Tree->RemoveWidget(Node);
+	}
+
+	static void RebuildEffectChipPills(
+		UWidgetTree* Tree,
+		UHorizontalBox* ChipBox,
+		const FShiftCardSide& Side,
+		const FString& TargetShortName,
+		UObject* PixelFont)
+	{
+		if (!Tree || !ChipBox)
+		{
+			return;
+		}
+
+		for (int32 i = ChipBox->GetChildrenCount() - 1; i >= 0; --i)
+		{
+			DestroySubtree(Tree, ChipBox->GetChildAt(i));
+		}
+		ChipBox->ClearChildren();
+
+		auto AddPill = [Tree, ChipBox, PixelFont](const FString& Label, const FLinearColor& FillCol)
+		{
+			UBorder* Pill = Tree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			UTextBlock* Txt = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			if (!Pill || !Txt)
+			{
+				return;
+			}
+
+			ShiftPixelStyle::ApplyChipPill(Pill, FillCol, FMargin(4.0f, 1.0f, 4.0f, 1.0f));
+			Txt->SetText(FText::FromString(Label));
+			Txt->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
+			ShiftPixelStyle::ApplyPixelTextStyle(Txt, PixelFont, 9.0f, FVector2D(1.0f, 1.0f));
+			Pill->SetContent(Txt);
+
+			if (UHorizontalBoxSlot* HSlot = ChipBox->AddChildToHorizontalBox(Pill))
+			{
+				HSlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
+				HSlot->SetVerticalAlignment(VAlign_Center);
+			}
+		};
+
+		int32 Count = 0;
+		if (Side.CardAttribute.KPI != 0)
+		{
+			AddPill(
+				FString::Printf(TEXT("KPI%+d"), Side.CardAttribute.KPI),
+				Side.CardAttribute.KPI > 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed());
+			++Count;
+		}
+		if (Side.CardAttribute.Energy != 0)
+		{
+			AddPill(
+				FString::Printf(TEXT("精%+d"), Side.CardAttribute.Energy),
+				Side.CardAttribute.Energy > 0 ? ShiftPixelStyle::PillSky() : ShiftPixelStyle::PillOrange());
+			++Count;
+		}
+		if (Side.CardAttribute.Blame != 0)
+		{
+			AddPill(
+				FString::Printf(TEXT("锅%+d"), Side.CardAttribute.Blame),
+				Side.CardAttribute.Blame < 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed());
+			++Count;
+		}
+		if (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame != 0 && !TargetShortName.IsEmpty())
+		{
+			AddPill(
+				FString::Printf(TEXT("%s%+d"), *TargetShortName, Side.ColleagueBlame),
+				ShiftPixelStyle::PillPurple());
+			++Count;
+		}
+		if (Count == 0)
+		{
+			AddPill(TEXT("平稳"), ShiftPixelStyle::PillSlate());
+		}
 	}
 }
 
@@ -150,18 +259,18 @@ void UShiftCardWidget::SetupCardView(
 
 	const FString EffectPreview = FormatSideEffectPreview(Side, TargetShortName);
 
-	// 1. 标题（剥离冗余 [业务卡]/[通用卡] 前缀避免顶栏挤压，启用裁剪+省略号；Tooltip 保留完整标题）
+	// 1. 顶部深色标题带：完整显示牌名（0 截断；取消硬裁切避免扇形微倾时削顶）
 	if (Txt_CardTitle)
 	{
 		const FString DisplayTitle = StripLeadingBracketPrefix(InDef.CardTitle.ToString());
 		Txt_CardTitle->SetText(FText::FromString(DisplayTitle));
 		Txt_CardTitle->SetColorAndOpacity(FSlateColor(
-			bIsFlipped ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::TitleNavy()));
-		Txt_CardTitle->SetClipping(EWidgetClipping::ClipToBounds);
+			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::TitleCream()));
+		Txt_CardTitle->SetClipping(EWidgetClipping::Inherit);
 		Txt_CardTitle->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	}
 
-	// 2. 适配事件类型标签与底块（专精切题 #38B764 / 通用 #495670 / 不切题 #E64858）
+	// 2. 适配事件类型标签胶囊（专精切题翠绿 / 通用深灰蓝 / 不切题警戒红）
 	FString ChipFitLabel;
 	FString FullFitLabel;
 	if (InDef.FitEventTypes.IsEmpty())
@@ -190,61 +299,81 @@ void UShiftCardWidget::SetupCardView(
 		}
 	}
 
+	if (WidgetTree)
+	{
+		if (UBorder* OldFitFrame = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_FitFrame"))))
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(OldFitFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+			OldFitFrame->SetPadding(FMargin(0.0f));
+		}
+		if (UBorder* OldSideFrame = Cast<UBorder>(WidgetTree->FindWidget(TEXT("Border_SideFrame"))))
+		{
+			ShiftPixelStyle::ApplyNineSliceBorder(OldSideFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
+			OldSideFrame->SetPadding(FMargin(0.0f));
+		}
+	}
+
 	if (Border_FitChip)
 	{
 		const FLinearColor FitChipColor = !bCardRelevant
-			? ShiftPixelStyle::Red()
-			: (InDef.FitEventTypes.IsEmpty() ? ShiftPixelStyle::Dim() : ShiftPixelStyle::Green());
-		Border_FitChip->SetBrushColor(FitChipColor);
+			? ShiftPixelStyle::PillRed()
+			: (InDef.FitEventTypes.IsEmpty() ? ShiftPixelStyle::PillSlate() : ShiftPixelStyle::PillGreen());
+		ShiftPixelStyle::ApplyChipPill(Border_FitChip, FitChipColor, FMargin(6.0f, 1.0f, 6.0f, 1.0f));
 	}
 
 	if (Txt_FitTag)
 	{
 		const bool bHasFitChip = (Border_FitChip != nullptr);
 		Txt_FitTag->SetText(FText::FromString(bHasFitChip ? ChipFitLabel : FullFitLabel));
-		if (bHasFitChip)
+		Txt_FitTag->SetColorAndOpacity(FSlateColor(
+			bHasFitChip
+				? ShiftPixelStyle::PureWhite()
+				: (bCardRelevant ? ShiftPixelStyle::Green() : ShiftPixelStyle::Red())));
+	}
+
+	// 3. 聊天气泡台词正文 + 彩色像素数值胶囊（V2 优先使用 Box_CardEffectChips，旧蓝图自动回退 Txt_EffectLine）
+	UHorizontalBox* EffectChipBox = WidgetTree
+		? Cast<UHorizontalBox>(WidgetTree->FindWidget(TEXT("Box_CardEffectChips")))
+		: nullptr;
+
+	if (Txt_Quote)
+	{
+		if (EffectChipBox || Txt_EffectLine)
 		{
-			Txt_FitTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
+			Txt_Quote->SetText(Side.CardDesc);
 		}
 		else
 		{
-			Txt_FitTag->SetColorAndOpacity(FSlateColor(
-				bCardRelevant
-					? (bIsFlipped ? ShiftPixelStyle::Lime() : ShiftPixelStyle::Green())
-					: ShiftPixelStyle::Red()));
+			Txt_Quote->SetText(FText::FromString(FString::Printf(TEXT("「%s」\n[%s]"), *Side.CardDesc.ToString(), *EffectPreview)));
 		}
+		Txt_Quote->SetColorAndOpacity(FSlateColor(
+			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
 	}
 
-	// 3. 聊天气泡台词文本 + 一段结算预览（9-Slice 气泡底框在 RefreshCardFrameVisuals 中统一应用）
-	if (Txt_EffectLine)
+	if (EffectChipBox)
 	{
-		if (Txt_Quote)
+		RebuildEffectChipPills(WidgetTree, EffectChipBox, Side, TargetShortName, CachedPixelFont);
+		EffectChipBox->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		if (Txt_EffectLine)
 		{
-			Txt_Quote->SetText(Side.CardDesc);
-			Txt_Quote->SetColorAndOpacity(FSlateColor(
-				bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
+			Txt_EffectLine->SetVisibility(ESlateVisibility::Collapsed);
 		}
+	}
+	else if (Txt_EffectLine)
+	{
 		Txt_EffectLine->SetText(FText::FromString(EffectPreview));
 		Txt_EffectLine->SetColorAndOpacity(FSlateColor(
 			bIsFlipped ? ShiftPixelStyle::Yellow() : ShiftPixelStyle::TitleNavy()));
 		Txt_EffectLine->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
-	else if (Txt_Quote)
-	{
-		const FString QuoteAndEffect = FString::Printf(
-			TEXT("「%s」\n[%s]"),
-			*Side.CardDesc.ToString(),
-			*EffectPreview);
-		Txt_Quote->SetText(FText::FromString(QuoteAndEffect));
-		Txt_Quote->SetColorAndOpacity(FSlateColor(
-			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
-	}
 
-	// 4. 左下角正反面态度标签块（表面 #41A6F6 天蓝 / 里面 #E64858 绯红；有目标同事时去重 "·姓名"）
+	// 4. 正反面态度标签胶囊（表·青蓝 / 里·绯红）
 	if (Border_SideChip)
 	{
-		Border_SideChip->SetBrushColor(
-			bIsFlipped ? ShiftPixelStyle::Red() : ShiftPixelStyle::Sky());
+		ShiftPixelStyle::ApplyChipPill(
+			Border_SideChip,
+			bIsFlipped ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::OceanBlue(),
+			FMargin(6.0f, 1.0f, 6.0f, 1.0f));
 	}
 
 	if (Txt_SideTag)
@@ -252,9 +381,7 @@ void UShiftCardWidget::SetupCardView(
 		FString SideLabelStr = !Side.CardType.IsEmpty()
 			? Side.CardType.ToString()
 			: FString(bIsFlipped ? TEXT("甩锅") : TEXT("认怂"));
-		if (Txt_TargetName != nullptr &&
-			Side.TargetColleagueId != EShiftColleagueId::None &&
-			!TargetShortName.IsEmpty())
+		if (Side.TargetColleagueId != EShiftColleagueId::None && !TargetShortName.IsEmpty())
 		{
 			SideLabelStr.ReplaceInline(*FString::Printf(TEXT("·%s"), *TargetShortName), TEXT(""));
 			SideLabelStr.TrimStartAndEndInline();
@@ -271,19 +398,33 @@ void UShiftCardWidget::SetupCardView(
 				: (bIsFlipped ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::TitleNavy())));
 	}
 
-	// 5. 甩锅目标标签
+	// 5. 甩锅目标短标（若已有彩色数值胶囊包含 "@同事 锅+1"，此处仅在离场或无胶囊时展示避免重复拥挤）
 	if (Txt_TargetName)
 	{
 		if (Side.TargetColleagueId != EShiftColleagueId::None && !TargetShortName.IsEmpty())
 		{
-			const FString Suffix = !bCanPlay
-				? TEXT("·离场")
-				: (Side.ColleagueBlame != 0 ? FString::Printf(TEXT(" 锅%+d"), Side.ColleagueBlame) : TEXT(""));
-			Txt_TargetName->SetText(FText::FromString(FString::Printf(TEXT("@%s%s"), *TargetShortName, *Suffix)));
-			Txt_TargetName->SetColorAndOpacity(FSlateColor(
-				bIsFlipped ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::TitleNavy()));
+			if (!bCanPlay)
+			{
+				Txt_TargetName->SetText(FText::FromString(FString::Printf(TEXT("@%s·离场"), *TargetShortName)));
+				Txt_TargetName->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Red()));
+				Txt_TargetName->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+			else if (!EffectChipBox)
+			{
+				const FString Suffix = Side.ColleagueBlame != 0
+					? FString::Printf(TEXT(" 锅%+d"), Side.ColleagueBlame)
+					: TEXT("");
+				Txt_TargetName->SetText(FText::FromString(FString::Printf(TEXT("@%s%s"), *TargetShortName, *Suffix)));
+				Txt_TargetName->SetColorAndOpacity(FSlateColor(
+					bIsFlipped ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::TitleNavy()));
+				Txt_TargetName->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			}
+			else
+			{
+				Txt_TargetName->SetText(FText::GetEmpty());
+				Txt_TargetName->SetVisibility(ESlateVisibility::Collapsed);
+			}
 			Txt_TargetName->SetClipping(EWidgetClipping::ClipToBounds);
-			Txt_TargetName->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
 		else
 		{
@@ -292,18 +433,36 @@ void UShiftCardWidget::SetupCardView(
 		}
 	}
 
-	// 6. 9-Slice 漫画像素卡面/气泡/头像框与悬停指示箭头初值
+	// 6. 2x 像素九宫格卡面/气泡/头像框与金色像素悬停指针初始化
 	EnsureCardFrameAssetsLoaded();
+
+	if (WidgetTree)
+	{
+		if (UImage* HoverArrowImg = Cast<UImage>(WidgetTree->FindWidget(TEXT("Img_HoverArrow"))))
+		{
+			if (UTexture2D* CursorTex = ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_Icon_CursorDown.T_Icon_CursorDown")))
+			{
+				const FVector2D CursorSize(28.0f, 24.0f); // 14x12 @ 2x
+				HoverArrowImg->SetBrushFromTexture(CursorTex, false);
+				HoverArrowImg->SetDesiredSizeOverride(CursorSize);
+				FSlateBrush CursorBrush = HoverArrowImg->GetBrush();
+				CursorBrush.ImageSize = CursorSize;
+				HoverArrowImg->SetBrush(CursorBrush);
+				HoverArrowImg->SetColorAndOpacity(FLinearColor::White);
+			}
+		}
+	}
 
 	if (Txt_HoverArrow)
 	{
 		Txt_HoverArrow->SetText(FText::FromString(TEXT("▼")));
-		Txt_HoverArrow->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Yellow()));
+		Txt_HoverArrow->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassGold()));
 	}
 
 	ApplyCardTypography(CachedPixelFont);
 
-	// 7. 悬停 Tooltip 与初始交互态恢复
+	// 7. 悬停 Tooltip 与初始轻量扇形姿态
+	SetRenderTransformPivot(FVector2D(0.5f, 0.85f));
 	if (bIsDragVisual)
 	{
 		ApplyHoverVisuals(false);
@@ -349,18 +508,19 @@ void UShiftCardWidget::SetCardVisualAssets(UTexture2D* InAvatarTexture, UObject*
 
 	if (Size_CardFooter)
 	{
-		Size_CardFooter->SetHeightOverride(46.0f);
+		Size_CardFooter->SetHeightOverride(48.0f);
 	}
 
+	// 严格整数/2次幂清晰缩放：64x64 @ 0.5x = 32x32，绝不使用 40x40 非整数糊边缩放！
 	if (Img_CardAvatar)
 	{
 		if (InAvatarTexture)
 		{
-			const FVector2D MugshotCardSize(40.0f, 40.0f);
+			const FVector2D CrispCardMugshot(32.0f, 32.0f);
 			Img_CardAvatar->SetBrushFromTexture(InAvatarTexture, false);
-			Img_CardAvatar->SetDesiredSizeOverride(MugshotCardSize);
+			Img_CardAvatar->SetDesiredSizeOverride(CrispCardMugshot);
 			FSlateBrush AvatarBrush = Img_CardAvatar->GetBrush();
-			AvatarBrush.ImageSize = MugshotCardSize;
+			AvatarBrush.ImageSize = CrispCardMugshot;
 			Img_CardAvatar->SetBrush(AvatarBrush);
 			Img_CardAvatar->SetColorAndOpacity(bCanPlay
 				? FLinearColor::White
@@ -370,6 +530,24 @@ void UShiftCardWidget::SetCardVisualAssets(UTexture2D* InAvatarTexture, UObject*
 		else
 		{
 			Img_CardAvatar->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	// 刷新彩色数值胶囊字体（SetupCardView 时 CachedPixelFont 可能尚未注入）
+	if (WidgetTree)
+	{
+		if (UHorizontalBox* EffectChipBox = Cast<UHorizontalBox>(WidgetTree->FindWidget(TEXT("Box_CardEffectChips"))))
+		{
+			for (int32 i = 0; i < EffectChipBox->GetChildrenCount(); ++i)
+			{
+				if (UBorder* Pill = Cast<UBorder>(EffectChipBox->GetChildAt(i)))
+				{
+					if (UTextBlock* PillTxt = Cast<UTextBlock>(Pill->GetContent()))
+					{
+						ShiftPixelStyle::ApplyPixelTextStyle(PillTxt, InPixelFont, 9.0f, FVector2D(1.0f, 1.0f));
+					}
+				}
+			}
 		}
 	}
 
@@ -443,14 +621,12 @@ FReply UShiftCardWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
 		return FReply::Unhandled();
 	}
 
-	// 右键单击单张翻面
 	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
 		Subsystem->FlipSingleHandCard(HandIndex);
 		return FReply::Handled();
 	}
 
-	// 左键按下开启拖拽检测
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;
@@ -473,7 +649,6 @@ FReply UShiftCardWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeome
 		return FReply::Unhandled();
 	}
 
-	// 左键或右键双击均可单张翻面
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton ||
 		InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
@@ -537,7 +712,7 @@ void UShiftCardWidget::NativeOnDragDetected(
 			DragVisual->SetupCardView(HandIndex, Instance, CardDef, bCanPlay, bCardRelevant, true);
 			DragVisual->SetCardVisualAssets(CachedAvatarTexture, CachedPixelFont);
 			DragVisual->SetVisibility(ESlateVisibility::HitTestInvisible);
-			DragVisual->SetRenderOpacity(0.92f);
+			DragVisual->SetRenderOpacity(0.94f);
 			DragOp->DefaultDragVisual = DragVisual;
 		}
 	}
@@ -583,13 +758,17 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 {
 	if (Size_CardFooter)
 	{
-		Size_CardFooter->SetHeightOverride(46.0f);
+		Size_CardFooter->SetHeightOverride(48.0f);
 	}
 
 	const bool bHighlightFace = bIsDragVisual || bShowHoverVisual;
 
-	// 1. 卡牌正反面 9-Slice 工单卡 / 反派暗紫卡（64x80，Margin = 0.25, 0.20, 0.25, 0.20）
-	UTexture2D* ActiveCardTex = bIsFlipped ? Tex_UICardBack.Get() : Tex_UICardFront.Get();
+	// 1. V2 卡牌正反面 9-Slice 复古暖米工单卡 / 暗紫机密卡（80x104 @ 2x，Margin = 0.20, 0.17308, 0.20, 0.17308）
+	UTexture2D* HoverCardTex = bIsFlipped
+		? ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_CardBack_Hover.T_UI_CardBack_Hover"))
+		: ShiftPixelStyle::LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_CardFront_Hover.T_UI_CardFront_Hover"));
+	UTexture2D* BaseCardTex = bIsFlipped ? Tex_UICardBack.Get() : Tex_UICardFront.Get();
+	UTexture2D* ActiveCardTex = (bHighlightFace && HoverCardTex) ? HoverCardTex : BaseCardTex;
 	const FLinearColor FallbackCardCol = bIsFlipped ? ShiftPixelStyle::CardBackBg() : ShiftPixelStyle::CardFrontBg();
 
 	if (ActiveCardTex && Border_CardBg)
@@ -604,16 +783,15 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			Border_HoverFrame->SetPadding(FMargin(0.0f));
 		}
 
-		const FLinearColor HoverWarmTint = bIsFlipped
-			? FLinearColor(1.18f, 1.08f, 1.15f, 1.0f)
-			: FLinearColor(1.08f, 1.05f, 0.92f, 1.0f);
 		ShiftPixelStyle::ApplyNineSliceBorder(
 			Border_CardBg,
 			ActiveCardTex,
-			FMargin(0.25f, 0.20f, 0.25f, 0.20f),
+			FMargin(0.20f, 0.17308f, 0.20f, 0.17308f),
 			FallbackCardCol,
-			bHighlightFace ? HoverWarmTint : FLinearColor::White);
-		Border_CardBg->SetPadding(FMargin(9.0f, 8.0f, 11.0f, 10.0f));
+			FLinearColor::White,
+			1.0f);
+		// 内边距精确对齐 2x 预烘焙 160x208 顶栏深蓝/暗红标题带（y=4..31，28px 高）与右侧/底部 6px 硬影
+		Border_CardBg->SetPadding(FMargin(10.0f, 6.0f, 16.0f, 16.0f));
 	}
 	else
 	{
@@ -633,7 +811,7 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 		ShiftPixelStyle::ApplyNineSliceBorder(Border_CardBg, nullptr, FMargin(0.0f), FallbackCardCol);
 	}
 
-	// 2. 漫画聊天气泡 9-Slice（48x48，Margin = 0.25，底部带像素气泡小尖角）
+	// 2. V2 漫画聊天气泡 9-Slice（64x64 @ 2x，Margin = 0.21875, 0.1875, 0.21875, 0.25，底部留出清晰气泡小尖角）
 	UTexture2D* ActiveBubbleTex = bIsFlipped ? Tex_UIBubbleDark.Get() : Tex_UIBubbleLight.Get();
 	const FLinearColor FallbackBubbleCol = bIsFlipped ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::BubbleFrontBg();
 	if (ActiveBubbleTex && Border_BubbleBg)
@@ -643,8 +821,14 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			ShiftPixelStyle::ApplyNineSliceBorder(Border_BubbleFrame, nullptr, FMargin(0.0f), FLinearColor::Transparent);
 			Border_BubbleFrame->SetPadding(FMargin(0.0f));
 		}
-		ShiftPixelStyle::ApplyNineSliceBorder(Border_BubbleBg, ActiveBubbleTex, FMargin(0.25f), FallbackBubbleCol);
-		Border_BubbleBg->SetPadding(FMargin(8.0f, 6.0f, 8.0f, 9.0f));
+		ShiftPixelStyle::ApplyNineSliceBorder(
+			Border_BubbleBg,
+			ActiveBubbleTex,
+			FMargin(0.21875f, 0.1875f, 0.21875f, 0.25f),
+			FallbackBubbleCol,
+			FLinearColor::White,
+			1.0f);
+		Border_BubbleBg->SetPadding(FMargin(10.0f, 8.0f, 10.0f, 20.0f));
 	}
 	else
 	{
@@ -656,7 +840,7 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 		ShiftPixelStyle::ApplyNineSliceBorder(Border_BubbleBg, nullptr, FMargin(0.0f), FallbackBubbleCol);
 	}
 
-	// 3. 右下角角色半身像网点凹槽框 9-Slice（48x48，Margin = 0.1875）
+	// 3. 右下角 32x32 清晰头像凹槽框（2x 预烘焙 128x128，8px 边框 -> 8+32+8=48px 严丝合缝！）
 	UTexture2D* ActivePortraitTex = bIsFlipped ? Tex_UIPortraitDark.Get() : Tex_UIPortraitNormal.Get();
 	if (ActivePortraitTex)
 	{
@@ -666,8 +850,10 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 				Border_CardAvatarFrame,
 				ActivePortraitTex,
 				FMargin(0.1875f),
-				ShiftPixelStyle::SlotDarkBg());
-			Border_CardAvatarFrame->SetPadding(FMargin(3.0f));
+				ShiftPixelStyle::SlotDarkBg(),
+				FLinearColor::White,
+				1.0f);
+			Border_CardAvatarFrame->SetPadding(FMargin(8.0f));
 			if (Border_CardAvatarBg)
 			{
 				ShiftPixelStyle::ApplyNineSliceBorder(Border_CardAvatarBg, nullptr, FMargin(0.0f), FLinearColor::Transparent);
@@ -680,8 +866,10 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 				Border_CardAvatarBg,
 				ActivePortraitTex,
 				FMargin(0.1875f),
-				ShiftPixelStyle::SlotDarkBg());
-			Border_CardAvatarBg->SetPadding(FMargin(3.0f));
+				ShiftPixelStyle::SlotDarkBg(),
+				FLinearColor::White,
+				1.0f);
+			Border_CardAvatarBg->SetPadding(FMargin(5.0f));
 		}
 	}
 	else
@@ -703,9 +891,19 @@ void UShiftCardWidget::ApplyHoverVisuals(bool bShowHoverVisual)
 {
 	RefreshCardFrameVisuals(bShowHoverVisual);
 
+	UImage* HoverArrowImg = WidgetTree
+		? Cast<UImage>(WidgetTree->FindWidget(TEXT("Img_HoverArrow")))
+		: nullptr;
+
 	if (bIsDragVisual)
 	{
+		SetRenderTransformAngle(0.0f);
 		SetRenderTranslation(FVector2D::ZeroVector);
+		SetRenderScale(FVector2D(1.04f, 1.04f));
+		if (HoverArrowImg)
+		{
+			HoverArrowImg->SetVisibility(ESlateVisibility::Collapsed);
+		}
 		if (Txt_HoverArrow)
 		{
 			Txt_HoverArrow->SetVisibility(ESlateVisibility::Collapsed);
@@ -713,8 +911,41 @@ void UShiftCardWidget::ApplyHoverVisuals(bool bShowHoverVisual)
 		return;
 	}
 
-	SetRenderTranslation(bShowHoverVisual ? FVector2D(0.0f, -14.0f) : FVector2D::ZeroVector);
-	if (Txt_HoverArrow)
+	// 计算当前手牌轻量扇形微倾基准姿态（悬停时瞬间回正 0° + 上浮 -22px + 微放大 1.06x！）
+	int32 TotalHandCount = 4;
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
+		{
+			TotalHandCount = FMath::Max(1, Subsystem->GetHandCards().Num());
+		}
+	}
+	const FVector2D FanPose = ShiftCardUIInternal::ComputeCardFanPose(HandIndex, TotalHandCount);
+
+	if (bShowHoverVisual)
+	{
+		SetRenderTransformAngle(0.0f);
+		SetRenderTranslation(FVector2D(0.0f, -22.0f));
+		SetRenderScale(FVector2D(1.06f, 1.06f));
+	}
+	else
+	{
+		SetRenderTransformAngle(FanPose.X);
+		SetRenderTranslation(FVector2D(0.0f, FanPose.Y));
+		SetRenderScale(FVector2D(1.0f, 1.0f));
+	}
+
+	if (HoverArrowImg)
+	{
+		HoverArrowImg->SetVisibility(bShowHoverVisual
+			? ESlateVisibility::SelfHitTestInvisible
+			: ESlateVisibility::Collapsed);
+		if (Txt_HoverArrow)
+		{
+			Txt_HoverArrow->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	else if (Txt_HoverArrow)
 	{
 		Txt_HoverArrow->SetVisibility(bShowHoverVisual
 			? ESlateVisibility::SelfHitTestInvisible
@@ -735,25 +966,22 @@ void UShiftCardWidget::SetTargetHighlightActive(bool bActive)
 
 void UShiftCardWidget::ApplyCardTypography(UObject* InPixelFont)
 {
-	const FVector2D CrispDarkShadow(1.5f, 1.5f);
-	const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.85f);
+	const FVector2D SmShadow(1.0f, 1.0f);
+	const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
 
-	// 正面浅底（#D9E0EA / #FFFFFF）深色字禁用阴影保持锐利；反面暗紫底与深色标签启用 (1.5, 1.5) 硬像素阴影
-	const FVector2D BodyShadow = bIsFlipped ? CrispDarkShadow : FVector2D::ZeroVector;
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_CardTitle, InPixelFont, 11.0f, BodyShadow, ShadowCol);
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Quote, InPixelFont, 10.5f, BodyShadow, ShadowCol);
+	// 严格对齐 Zpix 清晰字号栅格：标题 12pt，台词 12pt，小标签 9pt！
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_CardTitle, InPixelFont, 12.0f, SmShadow, ShadowCol);
+
+	const FVector2D BodyShadow = bIsFlipped ? SmShadow : FVector2D::ZeroVector;
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_Quote, InPixelFont, 12.0f, BodyShadow, ShadowCol);
 	if (Txt_Quote)
 	{
-		Txt_Quote->SetLineHeightPercentage(1.25f);
+		Txt_Quote->SetLineHeightPercentage(1.28f);
 	}
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EffectLine, InPixelFont, 9.5f, BodyShadow, ShadowCol);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_EffectLine, InPixelFont, 9.0f, BodyShadow, ShadowCol);
 	ShiftPixelStyle::ApplyPixelTextStyle(Txt_TargetName, InPixelFont, 9.0f, BodyShadow, ShadowCol);
 
-	const FVector2D SideShadow = (Border_SideChip != nullptr || bIsFlipped) ? CrispDarkShadow : FVector2D::ZeroVector;
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_SideTag, InPixelFont, 9.0f, SideShadow, ShadowCol);
-
-	const FVector2D FitShadow = (Border_FitChip != nullptr || bIsFlipped) ? CrispDarkShadow : FVector2D::ZeroVector;
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_FitTag, InPixelFont, 8.5f, FitShadow, ShadowCol);
-
-	ShiftPixelStyle::ApplyPixelTextStyle(Txt_HoverArrow, InPixelFont, 12.0f, CrispDarkShadow, ShadowCol);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_SideTag, InPixelFont, 9.0f, SmShadow, ShadowCol);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_FitTag, InPixelFont, 9.0f, SmShadow, ShadowCol);
+	ShiftPixelStyle::ApplyPixelTextStyle(Txt_HoverArrow, InPixelFont, 12.0f, SmShadow, ShadowCol);
 }
