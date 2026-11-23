@@ -29,6 +29,9 @@ public:
 	FOnShiftFeedbackTriggered OnFeedbackTriggered;
 
 	UPROPERTY(BlueprintAssignable)
+	FOnShiftFeedbackCleared OnFeedbackCleared;
+
+	UPROPERTY(BlueprintAssignable)
 	FOnShiftColleagueUpdated OnColleagueUpdated;
 private:
 	// 当前的配置表资产
@@ -70,6 +73,13 @@ private:
 	FText EventReactionText;
 	// 反馈文字是否正面，EventReactionText的配套
 	bool bEventReactionBad = false;
+	// 每次写入新的 EventReactionText 时自增，供 UI 精确区分全新不匹配反问与无关刷新
+	int32 EventReactionRevision = 0;
+	// 进入 ShiftResult 的实时时间戳（防止连续按键误跳过反转台词与结算展示）
+	double ShiftResultEnteredRealTime = -100.0;
+	// 最近一次二段结算回显摘要（确认继续后延续在 3D 白板保留显示）
+	FText LastResolvedResultBanner;
+	bool bLastResolvedWasShift = false;
 protected:
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -171,6 +181,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Shift|Query")
 	bool IsEventReactionBad() const { return bEventReactionBad; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	int32 GetEventReactionRevision() const { return EventReactionRevision; }
 
 	UFUNCTION(BlueprintPure, Category = "Shift|Query")
 	FText GetDayNameText() const;

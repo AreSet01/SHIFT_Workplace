@@ -1,41 +1,34 @@
-# 04 · API 文档：`Stage3D/` 3D 工位舞台与表现层 [Step 11]
+# 04 · API 文档：`Stage3D/` 2.5D 像素立牌、正中白板与 3D 工位舞台表现层 [V3]
 
-> **覆盖文件及推荐编写顺序**：
-> 1. `Source/shift/Stage3D/ShiftOfficeStageActor.h/.cpp`（**Step 11A** · 工位相机、变脸红白灯光、震屏）
-> 2. `Source/shift/Stage3D/ShiftColleagueSpotActor.h/.cpp`（**Step 11B** · 同事 3D 白盒占位与头顶锅块）
+> **覆盖文件**：
+> 1. `Source/shift/Stage3D/ShiftOfficeStageActor.h/.cpp`（固定工位相机、前景键鼠/左偏前显示器与 `MonitorPopupAnchor`、正中 3D 白板 `WhiteboardWidgetComp`、冷白/暗红双光源、FOV 推近、时段日光与相机震屏）
+> 2. `Source/shift/Stage3D/ShiftColleagueSpotActor.h/.cpp`（2.5D 像素立牌同事、`NameplateAnchor` / `SpeechBubbleAnchor` 投影锚点、接锅漫画挤压弹跳、爆煲倒伏离场、头顶 0~4 颗悬浮 3D 黑锅与预警晃动）
 >
-> **设计定位**：实现 **“2D + 些许 3D”** 中的 3D 白盒部分。本目录全部类都是**“哑巴观众”**——只读订阅 `UShiftGameSubsystem` 的委托广播，绝不修改玩法数值。可以在 Day 5 纯 2D 闭环跑通后再于 Day 6 接入，以后也能直接替换为精模场景和角色模型。
+> **演进说明**：基础 2.5D 立牌与双光源/天光系统已在现行源码实现；标记为 **`[V3 增量]`** 的白板看板挂载、桌面显示器/键鼠重排与 3D 投影锚点将在 UI V3 场景融合重构（Step R0）中落地。
 
 ---
 
-## 一、 【设计思路（新手必看：2D 和 3D 怎么合到一起？）】
+## 一、 设计思路（V3 场景融合：2D 与 3D 如何融为一体？）
 
-1. **为什么 2D 界面后能看到 3D 场景？**  
-   在 UE5 里，屏幕上画出的画面 = **当前相机拍到的 3D 世界** + **叠加在最顶层的 2D UMG 控件**。只要 `WBP_MainHUD` 中间留空透明，玩家就能直接看到后面 3D 世界里的办公桌和同事！
-2. **相机怎么对准工位？**  
-   不需要给玩家生成第三人称走路小人，也不需要写 WASD 移动。我们在关卡里摆一个 `AShiftOfficeStageActor`，它自带一台固定机位的 `UCameraComponent`。开局时 `ShiftGameMode` 调一句 `PlayerController->SetViewTarget(StageActor)`，屏幕视角就稳稳坐在工位上了。
-3. **3D 怎么跟 `Shift` 变脸同步？**  
-   `ShiftOfficeStageActor` 在 `BeginPlay()` 里向 `UShiftGameSubsystem` 订阅 `OnFaceModeChanged` 和 `OnFeedbackTriggered`。以后每次你按 `Shift` 键或扣血时，大脑一广播，3D 灯光立刻变暗红、相机立刻抖一下。
+1. **前景工位桌面重新分工（贴合玩家第一人称坐姿）**：
+   - **近景下沿（`键鼠等` 区）**：机械键盘、鼠标、桌垫与咖啡杯移至更靠玩家身前的桌面近端，自然衬在屏幕底部 `WBP_HandTray` 手牌后方。
+   - **左偏前抬高位（`屏幕` 区）**：玩家自己的 3D 显示器（`MonitorMesh`）移至桌面**左侧中前区**并适当垫高至底部手牌顶沿之上，微微朝向镜头；既不遮挡正中后景白板，又成为不在座角色（总监/主管/老板/HR）发来职聊消息的天然物理载体（通过 `MonitorPopupAnchor` 弹出锐利 2D `WBP_DesktopIM` 弹窗，平时屏幕表面也可通过 `MonitorScreenWidgetComp` 展示待机桌面）。
+2. **中后景正中央：3D 白板看板（`SM_Whiteboard` + `WhiteboardWidgetComp`）**：
+   - 白板挪至镜头**正中央后景**，正对摄像机；其表面紧贴一个 `Space = World` 的 `UWidgetComponent`，直接渲染 `WBP_WhiteboardSchedule`（**星期/打卡时间 + 6 格班次进度灯 + 当日 KPI 目标进度条 + 表/里态磁贴**），自然享有 3D 景深透视与办公室氛围光影。
+3. **两翼错开的 2.5D 同事立牌 + 3D 锚点投影**：
+   - 3 个 `AShiftColleagueSpotActor` 围绕正中白板错开摆放于左右两翼（保证白板主书写区 0 遮挡）。
+   - 每个工位提供两个 `USceneComponent` 锚点：**`NameplateAnchor`**（底座前，锚定紧凑无头像铭牌 `WBP_ColleagueBadge`）与 **`SpeechBubbleAnchor`**（头侧嘴边，锚定漫画气泡 `WBP_WorldSpeechBubble`），由 2D HUD 每帧 `ProjectWorldToScreen` 精准贴合，实现“长在角色身上 + 100% 锐利像素字体 + 0 穿模”。
 
 ---
 
-## 二、 `Stage3D/ShiftOfficeStageActor.h / .cpp` [Step 11A]
+## 二、 `Stage3D/ShiftOfficeStageActor.h / .cpp` [Step 11A + V3 增量]
 
-放置在关卡 `ShiftMap` 中的工位主控舞台 Actor（全关卡只放 1 个）。
+放置在关卡 `ShiftMap` 中的工位主控舞台 Actor（全关卡只放 1 个，`UCLASS(Blueprintable)`）。
 
 ### 2.1 完整类声明（Properties + Functions）
+
 ```cpp
-#pragma once
-
-#include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
-#include "ShiftOfficeStageActor.generated.h"
-
-class UCameraComponent;
-class UStaticMeshComponent;
-class UPointLightComponent;
-
-UCLASS()
+UCLASS(Blueprintable)
 class SHIFT_API AShiftOfficeStageActor : public AActor
 {
     GENERATED_BODY()
@@ -44,112 +37,121 @@ public:
     AShiftOfficeStageActor();
 
     // =========================================================================
-    // 1. Properties：3D 组件指针、视觉可调参数与内部震屏状态
+    // 1. Properties：3D 组件树、V3 白板/电脑挂载与视觉可调参数
     // =========================================================================
 
-    // --- 3D 舞台组件 (VisibleAnywhere 只读组件树，可在蓝图微调位置) ---
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
     TObjectPtr<USceneComponent> StageRoot;
 
-    /** 玩家工位固定第一人称摄像机 */
+    /** 玩家工位固定第一人称摄像机（相对位置 0,0,134，俯角 -6.5°） */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
     TObjectPtr<UCameraComponent> DeskCamera;
 
-    /** 办公桌白盒几何体（默认加载引擎 Cube 缩放成桌面） */
+    /** 玩家前景办公桌几何体（近端承托键鼠区，衬于底部手牌后方） */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
     TObjectPtr<UStaticMeshComponent> DeskMesh;
 
-    /** 桌面显示屏白盒占位（正对镜头，位于 2D 事件框后方景深处） */
+    /** 玩家桌面显示器（V3 移至左偏前抬高位，高于手牌顶沿、避开正中白板，作为远端职聊载体） */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
     TObjectPtr<UStaticMeshComponent> MonitorMesh;
 
-    /** 主氛围点光源：随 Shift 变脸在冷白与暗红之间切换 */
+    /** [V3 增量] 电脑职聊弹窗投影锚点（位于左偏前显示器屏幕上方，供 UShiftMainWidget 对齐 WBP_DesktopIM） */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+    TObjectPtr<USceneComponent> MonitorPopupAnchor;
+
+    /** [V3.1 增量] 玩家 3D 电脑显示器 World-Space 状态屏组件（承载精力/黑锅仪表 WBP_StatusBar，紧贴 MonitorMesh 玻璃面） */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Monitor")
+    TObjectPtr<UWidgetComponent> MonitorStatusWidgetComp;
+
+    /** [V3.1 增量] 电脑状态屏控件蓝图类（指定 WBP_StatusBar） */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Monitor")
+    TSubclassOf<UShiftStatusBarWidget> MonitorStatusWidgetClass;
+
+    /** [V3 增量] 正中后景 3D 白板 World-Space 日程/KPI 看板组件（紧贴关卡正中 SM_Whiteboard 书写面） */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+    TObjectPtr<UWidgetComponent> WhiteboardWidgetComp;
+
+    /** [V3 增量] 白板看板控件蓝图类（指定 WBP_WhiteboardSchedule） */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+    TSubclassOf<UShiftWhiteboardWidget> WhiteboardWidgetClass;
+
+    /** [V3 增量] 白板看板主题资产（指定 DA_ShiftUITheme，为空时自动回退加载） */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+    TObjectPtr<UShiftUIThemeDataAsset> UIThemeAsset;
+
+    /** [V3.2 增量] 白板操作回显横幅持续显示时长（秒，C++ 默认 6.5s，ShiftMap 实例配为 8.0s） */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Whiteboard", meta = (ClampMin = "1.5", ClampMax = "20.0"))
+    float WhiteboardEchoDuration = 6.5f;
+
+    /** 主氛围点光源（Unitless）：随 Shift 变脸在冷白日常光与高对比暗红之间平滑插值 */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
     TObjectPtr<UPointLightComponent> OfficeMainLight;
 
-    // --- 灯光与震屏可调参数 (EditAnywhere 关卡实例可直接调整) ---
-    /** 老实认怂态灯光颜色（冷白日常光） */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-    FLinearColor NormalLightColor = FLinearColor(0.85f, 0.92f, 1.0f, 1.0f);
+    /** 中后场漫画轮廓补光（Unitless）：腹黑态亮起暗紫边光强化舞台戏剧感 */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
+    TObjectPtr<UPointLightComponent> DarkFaceRimLight;
 
-    /** 腹黑/变脸态灯光颜色（高对比警示暗红） */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-    FLinearColor DarkFaceLightColor = FLinearColor(1.0f, 0.16f, 0.24f, 1.0f);
+    // --- 灯光可调参数 ---
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") FLinearColor NormalLightColor = FLinearColor(0.86f, 0.93f, 1.0f, 1.0f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") FLinearColor DarkFaceLightColor = FLinearColor(1.0f, 0.14f, 0.24f, 1.0f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") FLinearColor DarkRimLightColor = FLinearColor(0.66f, 0.14f, 0.96f, 1.0f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") float NormalLightIntensity = 3200.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") float DarkLightIntensity = 5800.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") float NormalRimIntensity = 600.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting") float DarkRimIntensity = 5200.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting", meta = (ClampMin = "1.0")) float VisualBlendSpeed = 12.0f;
 
-    /** 常态光强 */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-    float NormalLightIntensity = 3000.0f;
+    // --- 时段天光联动（清晨冷光 -> 午间亮白 -> 傍晚橘黄斜阳 -> 加班深蓝夜色） ---
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TimeOfDay") TObjectPtr<ADirectionalLight> SunDirectionalLight;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TimeOfDay") bool bDriveSunByShiftPhase = true;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TimeOfDay", meta = (ClampMin = "0.05", ClampMax = "1.0")) float DarkModeSunDimMultiplier = 0.35f;
 
-    /** 腹黑态光强 */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-    float DarkLightIntensity = 5000.0f;
-
-    /** 相机震屏持续时间（秒） */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake")
-    float ShakeDuration = 0.25f;
-
-    /** 相机震屏最大位移幅度（cm） */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake")
-    float ShakeAmplitude = 3.5f;
+    // --- 相机 FOV 与震屏参数 ---
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Camera", meta = (ClampMin = "35.0", ClampMax = "95.0")) float NormalCameraFOV = 62.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Camera", meta = (ClampMin = "35.0", ClampMax = "95.0")) float DarkFaceCameraFOV = 58.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake", meta = (ClampMin = "0.05")) float ShakeDuration = 0.25f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake", meta = (ClampMin = "0.0")) float ShakeAmplitude = 3.5f;
 
     // =========================================================================
-    // 2. Functions：生命周期、灯光与震屏控制
+    // 2. Functions：生命周期、白板刷新、锚点查询与蓝图扩展钩子
     // =========================================================================
 
     virtual void Tick(float DeltaTime) override;
 
-    /** 切换 3D 工位光照（冷白老实态 <-> 暗红腹黑态） */
-    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
-    void SetDarkFaceLighting(bool bIsDarkMode);
+    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D") void SetDarkFaceLighting(bool bIsDarkMode);
+    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D") void ApplyPhaseLighting(int32 PhaseIndex, int32 MaxPhases);
+    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D") void TriggerStageCameraShake();
+    UFUNCTION(BlueprintPure, Category = "Shift|Stage3D") UCameraComponent* GetDeskCamera() const { return DeskCamera; }
 
-    /** 触发一次工位相机抖动 */
-    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
-    void TriggerStageCameraShake();
+    /** [V3 增量] 获取左偏前显示器职聊弹窗锚点世界坐标，供 UShiftMainWidget 屏幕投影对齐 WBP_DesktopIM */
+    UFUNCTION(BlueprintPure, Category = "Shift|Stage3D") FVector GetMonitorPopupWorldLocation() const;
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D") void BP_OnFaceModeVisualUpdated(bool bIsDarkMode, bool bIsInstantShift);
+    UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D") void BP_OnPhaseLightingUpdated(int32 PhaseIndex, float NormalizedDayProgress);
+    UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D") void BP_OnStageFeedbackTriggered(bool bTriggerShake, const FText& EchoText);
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-private:
-    // --- 内部状态属性 ---
-    /** 记录相机初始相对位置，震屏结束后精确复位 */
-    FVector InitialCameraRelativeLocation = FVector::ZeroVector;
-    /** 剩余震屏时间（<= 0 时停止抖动） */
-    float RemainingShakeTime = 0.0f;
-
-    // --- Subsystem 委托回调 ---
-    UFUNCTION()
-    void OnFaceModeChangedHandler(bool bIsDarkMode, bool bIsInstantShift);
-
-    UFUNCTION()
-    void OnFeedbackTriggeredHandler(bool bTriggerShake, const FText& EchoText);
 };
 ```
 
-### 2.2 `.cpp` 编写顺序
-1. **构造函数 `AShiftOfficeStageActor()`**：开启 `PrimaryActorTick.bCanEverTick = true;`，创建 5 个组件并挂接层级（`StageRoot` $\rightarrow$ `DeskCamera`, `DeskMesh`, `MonitorMesh`, `OfficeMainLight`），用 `ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube"))` 给桌面和显示器挂上基础 Cube 占位。
-2. **`BeginPlay()` & `EndPlay()`**：记录 `InitialCameraRelativeLocation = DeskCamera->GetRelativeLocation();`；订阅 `UShiftGameSubsystem` 的 `OnFaceModeChanged` 和 `OnFeedbackTriggered` 并同步一次初始灯光；`EndPlay()` 中解绑委托。
-3. **`SetDarkFaceLighting` & `TriggerStageCameraShake`**：设置光源颜色与强度，或重置 `RemainingShakeTime = ShakeDuration;`。
-4. **`Tick(float DeltaTime)`**：若 `RemainingShakeTime > 0`，`RemainingShakeTime -= DeltaTime;` 并对 `DeskCamera` 施加随机小偏移；归零后还原 `InitialCameraRelativeLocation`。
+### 2.2 核心行为说明
+1. **委托订阅（`BeginPlay` / `EndPlay`）**：订阅 `OnFaceModeChanged`、`OnFeedbackTriggered` 与 `OnStateChanged`（三者均在 `EndPlay` 解绑）；初始化 `WhiteboardWidgetComp` 的 `UShiftWhiteboardWidget` 实例并注入 `UIThemeAsset`。
+2. **白板实时同步与醒目回显（V3 / V3.2）**：每次 `SyncAllFromSubsystem()` 同步刷新 `WhiteboardWidget->RefreshFromSubsystem(GS)`（更新星期、时钟、6 格阶段灯、当日 KPI 进度，且不覆盖正在停留的回显横幅）；`OnFeedbackTriggeredHandler()` 收到非空 `EchoText` 时调用 `WhiteboardWidget->ShowActionEcho(EchoText, bTriggerShake)` 并重置 `WhiteboardEchoTimerHandle`（`ShiftMap` 实例配置 `8.0s`），到期自动隐藏。
+3. **双模式灯光平滑插值与瞬间变脸冲击**：常态按 `Shift` 在 `Tick` 中用 `FInterpTo` 平滑过渡主光、暗紫轮廓光、日光压暗倍率与相机 FOV（`62°` $\leftrightarrow$ `58°`）；二段交锋当场变脸（`bIsInstantShift == true`）时瞬间置位并触发一次阻尼震屏。
+4. **随班次推进的天光曲线（`ApplyPhaseLighting`）**：按 `PhaseIndex / (MaxPhases - 1)` 从清晨冷光 $\rightarrow$ 午间亮白 $\rightarrow$ 下午茶橘黄斜阳 $\rightarrow$ 加班深蓝夜色平滑推进。
 
 ---
 
-## 三、 `Stage3D/ShiftColleagueSpotActor.h / .cpp` [Step 11B]
+## 三、 `Stage3D/ShiftColleagueSpotActor.h / .cpp` [Step 11B + V3 增量]
 
-场景中放置 **3 个实例**，在 Details 面板中将 `BoundColleagueId` 分别设为 `Li`（左前工位）、`Zhang`（右前工位）、`Chen`（中远工位）。
+关卡中放置 **3 个实例**，分别绑定 `Li`、`Zhang`、`Chen`，围绕正中 3D 白板错开摆放在两侧工位，确保正中白板书写面无遮挡。
 
 ### 3.1 完整类声明（Properties + Functions）
+
 ```cpp
-#pragma once
-
-#include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
-#include "Core/ShiftTypes.h"
-#include "ShiftColleagueSpotActor.generated.h"
-
-class UStaticMeshComponent;
-
-UCLASS()
+UCLASS(Blueprintable)
 class SHIFT_API AShiftColleagueSpotActor : public AActor
 {
     GENERATED_BODY()
@@ -157,61 +159,79 @@ class SHIFT_API AShiftColleagueSpotActor : public AActor
 public:
     AShiftColleagueSpotActor();
 
+    static constexpr int32 MaxPotSlotCount = 4;
+
     // =========================================================================
-    // 1. Properties：工位绑定标识与 3D 白盒组件
+    // 1. Properties：工位绑定、2.5D 立牌配置、V3 投影锚点与组件树
     // =========================================================================
 
-    /** 该工位绑定的替罪羊同事（在关卡细节面板分别设为 Li / Zhang / Chen） */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Config")
     EShiftColleagueId BoundColleagueId = EShiftColleagueId::Li;
 
-    /** 根节点 */
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
-    TObjectPtr<USceneComponent> SpotRoot;
+    /** [V3 增量] 气泡延展偏好方向：true 表示位于舞台左侧（漫画气泡向右上方延展、左尖角），false 表示右侧（向左上方延展、右尖角） */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Config")
+    bool bBubbleExtendsRight = true;
 
-    /** 同事工位桌面几何体占位 */
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
-    TObjectPtr<UStaticMeshComponent> SpotDeskMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals") TObjectPtr<UTexture2D> ColleagueSpriteTexture;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals") TObjectPtr<UMaterialInterface> StandeeBaseMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals") TObjectPtr<UMaterialInterface> PotBaseMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Debug", meta = (ClampMin = "0", ClampMax = "4")) int32 EditorPreviewBlame = 0;
 
-    /** 同事身体占位白盒（默认使用引擎 Cylinder，发火离场时隐藏） */
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
-    TObjectPtr<UStaticMeshComponent> ColleagueBodyMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals") FLinearColor PotNormalColor = FLinearColor(0.08f, 0.09f, 0.14f, 1.0f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals") FLinearColor PotWarningColor = FLinearColor(0.92f, 0.18f, 0.28f, 1.0f);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Layout", meta = (ClampMin = "10.0")) float PotSpacing = 30.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Layout", meta = (ClampMin = "80.0")) float PotBaseHeight = 172.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Layout") FVector PotBaseScale = FVector(0.22f, 0.22f, 0.16f);
 
-    /** 同事头顶悬浮的 3 颗 3D 锅块白盒（长度固定为 3，按 CurrentBlame 显隐） */
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
-    TArray<TObjectPtr<UStaticMeshComponent>> PotPipMeshes;
+    // --- 3D 组件树 ---
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<USceneComponent> SpotRoot;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<UStaticMeshComponent> SpotDeskMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<UStaticMeshComponent> SpotMonitorMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<UStaticMeshComponent> SpotChairMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<UStaticMeshComponent> StandeeBaseMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TObjectPtr<UStaticMeshComponent> ColleagueBodyMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components") TArray<TObjectPtr<UStaticMeshComponent>> PotPipMeshes;
+
+    // --- [V3 增量] 2D HUD 投影锚点（可在关卡细节面板微调相对偏移） ---
+    /** 角色随身铭牌锚点（默认置于立牌底座前/胸口下方，承载 WBP_ColleagueBadge） */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+    TObjectPtr<USceneComponent> NameplateAnchor;
+
+    /** 在座同事漫画气泡锚点（默认置于立牌头部嘴侧，承载 WBP_WorldSpeechBubble） */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+    TObjectPtr<USceneComponent> SpeechBubbleAnchor;
 
     // =========================================================================
-    // 2. Functions：视觉刷新与委托监听
+    // 2. Functions：视觉刷新、锚点查询与蓝图钩子
     // =========================================================================
 
-    /** 刷新当前工位的 3D 表现（同事在岗显隐 + 头顶 0~3 颗锅块显隐） */
-    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
-    void RefreshSpotVisual(int32 CurrentBlame, bool bIsLeaves);
+    virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void Tick(float DeltaTime) override;
 
-    /** 蓝图扩展钩子（后续可在此挂载受惊动画、材质变红警告或爆煲粒子） */
-    UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D")
-    void BP_OnSpotVisualRefreshed(int32 CurrentBlame, bool bIsLeaves);
+    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D") void RefreshSpotVisual(int32 CurrentBlame, bool bIsLeaves);
+    UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D") void ApplyStandeeMaterial();
+
+    /** [V3 增量] 供 UShiftMainWidget 获取铭牌与气泡的世界坐标锚点 */
+    UFUNCTION(BlueprintPure, Category = "Shift|Stage3D") FVector GetNameplateWorldLocation() const;
+    UFUNCTION(BlueprintPure, Category = "Shift|Stage3D") FVector GetSpeechBubbleWorldLocation() const;
+    UFUNCTION(BlueprintPure, Category = "Shift|Stage3D") bool ShouldBubbleExtendRight() const { return bBubbleExtendsRight; }
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D") void BP_OnSpotVisualRefreshed(int32 CurrentBlame, bool bIsLeaves);
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-private:
-    UFUNCTION()
-    void OnColleagueUpdatedHandler(EShiftColleagueId ColleagueId, int32 NewBlame, bool bIsLeave);
-
-    UFUNCTION()
-    void OnStateChangedHandler();
 };
 ```
 
-### 3.2 `.cpp` 编写顺序与镜头摆放建议
-1. **构造函数 `AShiftColleagueSpotActor()`**：创建 `SpotRoot`、`SpotDeskMesh`、`ColleagueBodyMesh`（加载 `/Engine/BasicShapes/Cylinder`），并用循环创建 3 个 `PotPipMeshes[0..2]`（加载 `/Engine/BasicShapes/Cube`，缩放 `0.25`，沿 Y 轴居中横排在身体上方 `Z = 140` 处），默认 `SetVisibility(false)`。
-2. **`BeginPlay()` & `EndPlay()`**：订阅 `OnColleagueUpdated` 和 `OnStateChanged`（保证开局重开或跨天消锅时也能同步），并立即调用一次 `OnStateChangedHandler()` 初始化当前显隐；`EndPlay()` 中解绑。
-3. **`RefreshSpotVisual(int32 CurrentBlame, bool bIsLeaves)`**：
-   - `ColleagueBodyMesh->SetVisibility(!bIsLeaves);`
-   - 对 `i = 0..2`：`PotPipMeshes[i]->SetVisibility(!bIsLeaves && i < CurrentBlame);`
-   - 调用 `BP_OnSpotVisualRefreshed(CurrentBlame, bIsLeaves);`。
-4. **关卡摆放构图建议 (`ShiftMap.umap`)**：
-   - `DeskCamera` 略微向下俯角约 `-8°`：3D 办公桌贴屏幕下沿（刚好衬在底部手牌背后）；3 个 `ShiftColleagueSpotActor` 分别摆放在相机前方 **左侧（小李）、右侧（老张）、中远偏左或偏右（陈哥）**，避开屏幕正中央 `Panel_EventBox` 的遮挡区。
+### 3.2 核心行为与 V3 构图规范
+1. **编辑期所见即所得（`OnConstruction`）**：在编辑器视口即可直接预览 2.5D 立牌材质、4 槽锅块高度（`EditorPreviewBlame`）以及两个 V3 投影锚点位置。
+2. **动态表现（`Tick` + `RefreshSpotVisual`）**：
+   - 待机严格锁定 `1.0` 比例杜绝 `TF_Nearest` 像素纹理锯齿闪烁；
+   - 接锅瞬间触发 `0.35s` 漫画挤压弹跳 + 新增锅块 `0.30s` 弹性过冲弹出（`0 -> 1.28 -> 1.0`）；
+   - 临近爆煲（`CurrentBlame >= CachedMaxBlame - 1`）时锅块切 `PotWarningColor` 警示红并高频晃动；
+   - 爆煲离场（`bIsLeaves == true`）时隐藏底座与锅块，立牌本体前倾倒伏 `-88°` 后隐藏（此后若该同事再有事件台词，将自动路由至左偏前电脑显示器职聊窗）。
+3. **V3 关卡摆放构图规范 (`Content/ShiftMap.umap`)**：
+   - **正中后景**：`SM_Whiteboard` 正对 `DeskCamera` 居中，挂载 `WhiteboardWidgetComp`（建议 `DrawSize = 520×300`），上方留白透出窗外城市夜景与天光。
+   - **前景玩家桌面**：键鼠垫、机械键盘、鼠标、水杯移至靠玩家近端（`键鼠等` 红框区）；`MonitorMesh` 移至桌面左偏前抬高位（`屏幕` 红框区），确保底部高度略高于手牌顶沿、偏左不挡正中白板。
+   - **两翼 3 位同事**：小李（左翼，`bBubbleExtendsRight = true`）、老张（右前翼，`bBubbleExtendsRight = false`）、陈哥（右后/侧翼，`bBubbleExtendsRight = false`），保证正中白板书写区与左侧电脑显示器均完整露出、无遮挡。

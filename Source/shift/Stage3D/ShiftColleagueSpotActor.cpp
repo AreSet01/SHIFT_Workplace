@@ -2,10 +2,13 @@
 #include "Core/ShiftGameSubsystem.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "shift.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -29,6 +32,7 @@ namespace ShiftSpotInternal
 AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 
 	SpotRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SpotRoot"));
 	SetRootComponent(SpotRoot);
@@ -120,6 +124,15 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		}
 		PotPipMeshes.Add(Pip);
 	}
+
+	// [V3 增量] 2D HUD 投影锚点：铭牌锚定在立牌底座前/胸口下方，漫画气泡锚定在头部嘴侧（均可按关卡实例微调）
+	NameplateAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("NameplateAnchor"));
+	NameplateAnchor->SetupAttachment(SpotRoot);
+	NameplateAnchor->SetRelativeLocation(FVector(-14.0f, 0.0f, 84.0f));
+
+	SpeechBubbleAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("SpeechBubbleAnchor"));
+	SpeechBubbleAnchor->SetupAttachment(SpotRoot);
+	SpeechBubbleAnchor->SetRelativeLocation(FVector(18.0f, 0.0f, 152.0f));
 }
 
 void AShiftColleagueSpotActor::OnConstruction(const FTransform& Transform)
@@ -185,16 +198,39 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 
 	AnimElapsed += DeltaTime;
 
-	// 1. 2.5D 像素立牌呼吸起伏 / 接锅受惊弹跳 / 爆煲离场倒伏
+	// 1. 2.5D 像素立牌呼吸起伏 / 接锅受惊弹跳 / 爆煲离场倒伏（运行时水平对齐相机平面，移动视角始终保持正向不歪斜）
+	float ActiveCameraYaw = 0.0f;
+	bool bUseCameraFacing = false;
+	if (bBillboardFaceCamera && HasActorBegunPlay())
+	{
+		if (const APlayerCameraManager* CamMgr = UGameplayStatics::GetPlayerCameraManager(this, 0))
+		{
+			ActiveCameraYaw = CamMgr->GetCameraRotation().Yaw;
+			bUseCameraFacing = true;
+		}
+	}
+
+	if (StandeeBaseMesh && bUseCameraFacing)
+	{
+		StandeeBaseMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw, 0.0f));
+	}
+
 	if (ColleagueBodyMesh)
 	{
 		if (bDisplayedLeaves)
 		{
 			LeaveFallAlpha = FMath::Min(1.0f, LeaveFallAlpha + DeltaTime * 5.0f);
 			const float FallRollOffset = FMath::Lerp(0.0f, -88.0f, LeaveFallAlpha * LeaveFallAlpha);
-			FRotator FallRot = InitialStandeeRotation;
-			FallRot.Roll += FallRollOffset;
-			ColleagueBodyMesh->SetRelativeRotation(FallRot);
+			if (bUseCameraFacing)
+			{
+				ColleagueBodyMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw + 90.0f, 90.0f + FallRollOffset));
+			}
+			else
+			{
+				FRotator FallRot = InitialStandeeRotation;
+				FallRot.Roll += FallRollOffset;
+				ColleagueBodyMesh->SetRelativeRotation(FallRot);
+			}
 			ColleagueBodyMesh->SetVisibility(LeaveFallAlpha < 0.99f);
 		}
 		else
@@ -218,7 +254,15 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 			}
 
 			ColleagueBodyMesh->SetRelativeLocation(InitialStandeeLocation + PosOffset);
-			ColleagueBodyMesh->SetRelativeRotation(InitialStandeeRotation);
+			if (bUseCameraFacing)
+			{
+				// 圆柱体水平屏幕对齐：平面法线严格反向于当前镜头水平前向，无论视角左右环顾多少度，立牌始终保持端正不歪斜
+				ColleagueBodyMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw + 90.0f, 90.0f));
+			}
+			else
+			{
+				ColleagueBodyMesh->SetRelativeRotation(InitialStandeeRotation);
+			}
 			ColleagueBodyMesh->SetRelativeScale3D(FVector(
 				InitialStandeeScale.X * ScaleXMul,
 				InitialStandeeScale.Y * ScaleYMul,
@@ -307,6 +351,24 @@ void AShiftColleagueSpotActor::ApplyStandeeMaterial()
 			}
 		}
 	}
+}
+
+FVector AShiftColleagueSpotActor::GetNameplateWorldLocation() const
+{
+	if (NameplateAnchor)
+	{
+		return NameplateAnchor->GetComponentLocation();
+	}
+	return GetActorTransform().TransformPosition(FVector(-14.0f, 0.0f, 84.0f));
+}
+
+FVector AShiftColleagueSpotActor::GetSpeechBubbleWorldLocation() const
+{
+	if (SpeechBubbleAnchor)
+	{
+		return SpeechBubbleAnchor->GetComponentLocation();
+	}
+	return GetActorTransform().TransformPosition(FVector(18.0f, 0.0f, 152.0f));
 }
 
 void AShiftColleagueSpotActor::EnsureDefaultVisualAssets()

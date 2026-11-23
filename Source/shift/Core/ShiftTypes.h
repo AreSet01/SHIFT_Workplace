@@ -336,3 +336,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnShiftColleagueUpdated, EShiftC
 
 // 震屏与操作回显
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShiftFeedbackTriggered, bool, bTriggerShake, const FText&, EchoText);
+
+// 清空当前白板操作回显与临时反问弹窗（打出下张牌 / 推进下阶段 / 跨天 / 新开局时立即清空）
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnShiftFeedbackCleared);

@@ -656,64 +656,82 @@ end)
 -- ============================================================================
 
 -- Helper for Retro Stationery Card Front (80x104, center 16,18,48,68)
+-- Upgraded V2.1: Layered navy-steel outer casing + tactile cream stationery sheet + brass pins + clean header margin
 local function drawCardFrontBase(shd, fill, bev, brd, isHover)
   drawHardShadow(shd, 0, 0, 76, 100, 3, 3, 3, C_BLK)
-  local outerBorderCol = isHover and C_BLK or C_BLK
-  local tlBevelCol = isHover and C_BRASS_HI or C_PAPER_HI
-  local brBevelCol = isHover and C_BRASS_M or C_PAPER_D
+  local casingTL = isHover and C_BRASS_HI or C_STEEL2
+  local casingBR = isHover and C_BRASS_M  or C_NAVY1
+  local casingFill = isHover and C_BRASS_L or C_NAVY2
 
-  drawChamferBox(fill, bev, brd, 0, 0, 76, 100, 3, 2, 2, C_PAPER_L, tlBevelCol, brBevelCol, outerBorderCol)
+  -- Outer dark-steel (or glowing brass on hover) protective card casing
+  drawChamferBox(fill, bev, brd, 0, 0, 76, 100, 3, 2, 1, casingFill, casingTL, casingBR, C_BLK)
 
-  -- Hover glowing gold outer ring just inside 2px black border!
+  -- Inner warm cream stationery card body [4..72, 17..96] with crisp hollow 1px ink outline & paper bevel
+  hline(brd, 3, 73, 16, C_BLK)
+  hline(brd, 3, 73, 97, C_BLK)
+  vline(brd, 3, 16, 97, C_BLK)
+  vline(brd, 73, 16, 97, C_BLK)
+  fillRect(fill, 4, 17, 72, 96, C_PAPER_L)
+  -- Paper top-left bright highlight & bottom-right parchment thickness bevel
+  hline(bev, 4, 72, 17, C_PAPER_HI)
+  vline(bev, 4, 17, 95, C_PAPER_HI)
+  hline(bev, 4, 72, 95, C_PAPER_M)
+  hline(bev, 4, 72, 96, C_PAPER_D)
+  vline(bev, 72, 18, 96, C_PAPER_M)
+
+  -- Delicate stationery inner rule frame strictly hugging borders (clean, airy, tactile!)
+  hline(fill, 6, 70, 92, C_PAPER_M)
+  for x = 6, 14, 2 do put(fill, x, 93, C_PAPER_D) end
+  for x = 62, 70, 2 do put(fill, x, 93, C_PAPER_D) end
+
+  -- Subtle warm halftone depth strictly inside bottom corners (unstretched margins)
+  for y = 90, 94 do
+    for x = 5, 13 do
+      if bayer(x, y) < 0.25 then put(fill, x, y, C_PAPER_M) end
+    end
+    for x = 63, 71 do
+      if bayer(x, y) < 0.25 then put(fill, x, y, C_PAPER_M) end
+    end
+  end
+
+  -- TOP DARK-NAVY CORPORATE IM / WORK-ORDER TITLE BAND [3..73, 3..15]
+  fillRect(fill, 3, 3, 73, 15, C_NAVY1)
+  hline(bev, 4, 72, 3,  isHover and C_BRASS_HI or C_STEEL2)
+  hline(bev, 3, 73, 4,  isHover and C_BRASS_L  or C_NAVY3)
+  hline(bev, 3, 73, 15, C_NAVY0)
+  hline(brd, 2, 74, 16, C_BLK)
+
+  -- Compact left brass index tab strictly at x=5..6 (2x = x=10..13px, cleanly left of title text!)
+  fillRect(bev, 5, 6, 6, 12, C_BRASS_L)
+  put(bev, 5, 6, C_BRASS_HI)
+  put(bev, 6, 12, C_BRASS_M)
+
+  -- Right 3 crisp retro OS window status dots strictly inside right 16px corner (x=63..71)
+  fillRect(bev, 63, 8, 64, 9, C_CORAL)
+  fillRect(bev, 66, 8, 67, 9, C_BRASS_L)
+  fillRect(bev, 69, 8, 70, 9, C_GRN_M)
+
+  -- Tactile corner brass micro-rivets on card casing (strictly inside unstretched corners)
+  put(bev, 5,  95, C_BRASS_M); put(bev, 5,  94, C_BRASS_HI)
+  put(bev, 71, 95, C_BRASS_M); put(bev, 71, 94, C_BRASS_HI)
+
   if isHover then
+    -- Blazing golden outer highlight ring inside 2px black border
     for y = 2, 98 do
       for x = 2, 74 do
         if insideChamfer(x, y, 2, 2, 74, 98, 2) then
           local dx = math.min(x - 2, 74 - x)
           local dy = math.min(y - 2, 98 - y)
-          if dx < 2 or dy < 2 or (dx + dy) <= 2 then
-            put(bev, x, y, (dx == 0 or dy == 0) and C_BRASS_HI or C_BRASS_L)
+          if dx == 0 or dy == 0 or (dx + dy) == 2 then
+            put(bev, x, y, C_BRASS_HI)
+          elseif dx == 1 or dy == 1 then
+            put(bev, x, y, C_BRASS_L)
           end
         end
       end
     end
-  end
-
-  -- TOP DARK-NAVY CORPORATE IM / WORK-ORDER TITLE BAND (strictly inside y=2..17 top unstretched margin!)
-  local xL = isHover and 4 or 2
-  local xR = isHover and 72 or 74
-  local yTop = isHover and 4 or 2
-  fillRect(fill, xL, yTop, xR, 15, C_NAVY1)
-  hline(bev, xL + 1, xR - 1, yTop,     isHover and C_BRASS_HI or C_STEEL1)
-  hline(bev, xL,     xR,     yTop + 1, C_NAVY2)
-  -- Bottom divider groove under header bar
-  hline(brd, 2, 74, 16, C_BLK)
-  hline(bev, xL, xR, 17, isHover and C_BRASS_L or C_PAPER_HI)
-
-  -- Left brass tab bar inside left margin (x=4..6)
-  fillRect(bev, 5, 6, 6, 13, C_BRASS_L)
-  put(bev, 5, 6, C_BRASS_HI)
-
-  -- Right 3 tiny pixel window status dots strictly inside right 16px corner (x=64..72)!
-  fillRect(bev, 64, 8, 65, 9, C_CORAL)
-  fillRect(bev, 67, 8, 68, 9, C_BRASS_L)
-  fillRect(bev, 70, 8, 71, 9, C_GRN_M)
-
-  -- Warm stationery bottom shading & paper thickness detail (strictly inside bottom 18px)
-  hline(fill, 4, 72, 94, C_PAPER_M)
-  hline(fill, 4, 72, 95, C_PAPER_M)
-  hline(fill, 4, 72, 96, C_PAPER_M)
-  -- Subtle stationery perforation / corner crease marks strictly inside bottom corners
-  for x = 6, 13, 2 do put(fill, x, 93, C_PAPER_D) end
-  for x = 63, 70, 2 do put(fill, x, 93, C_PAPER_D) end
-
-  -- Tactile tiny paper corner dots
-  put(bev, 5,  96, C_PAPER_D); put(bev, 6,  95, C_PAPER_HI)
-  put(bev, 71, 96, C_PAPER_D); put(bev, 70, 95, C_PAPER_HI)
-
-  if isHover then
-    drawPixelSparkle(bev, 11, 7,  C_WHT, C_BRASS_HI)
-    drawPixelSparkle(bev, 68, 94, C_WHT, C_BRASS_HI)
+    drawPixelSparkle(bev, 10, 7,  C_WHT, C_BRASS_HI)
+    drawPixelSparkle(bev, 67, 93, C_WHT, C_BRASS_HI)
   end
 end
 
@@ -786,6 +804,7 @@ buildNineSlice("T_UI_CardBack",       80, 104, 16, 18, 48, 68, function(s,f,v,b)
 buildNineSlice("T_UI_CardBack_Hover", 80, 104, 16, 18, 48, 68, function(s,f,v,b) drawCardBackBase(s,f,v,b,true)  end)
 
 -- (13) T_UI_BubbleLight (64x64, center 14,12,36,36 -> bottom 16px holds crisp tail!)
+-- Upgraded V2.1: Refined warm ivory ink border (#161B2E) + soft parchment inner shading
 buildNineSlice("T_UI_BubbleLight", 64, 64, 14, 12, 36, 36, function(shd, fill, bev, brd)
   -- Main rounded bubble [0..63, 0..56] leaving y=57..63 for crisp diagonal tail!
   for y = 0, 56 do
@@ -793,14 +812,18 @@ buildNineSlice("T_UI_BubbleLight", 64, 64, 14, 12, 36, 36, function(shd, fill, b
       if insideChamfer(x, y, 0, 0, 63, 56, 3) then
         local dx = math.min(x, 63 - x)
         local dy = math.min(y, 56 - y)
-        if dx < 2 or dy < 2 or (dx + dy) <= 4 then
-          put(brd, x, y, C_BLK)
+        if dx == 0 or dy == 0 or (dx + dy) == 3 then
+          put(brd, x, y, C_NAVY1)
+        elseif dx == 1 or dy == 1 or (dx + dy) == 4 then
+          put(brd, x, y, C_NAVY2)
         else
           put(fill, x, y, C_PAPER_HI)
           if y == 2 or x == 2 then
             put(bev, x, y, C_WHT)
           elseif y >= 53 or x == 61 or ((63 - x) + (56 - y) <= 6) then
             put(bev, x, y, C_PAPER_M)
+          elseif y == 52 or x == 60 then
+            put(bev, x, y, C_PAPER_L)
           end
         end
       end
@@ -818,13 +841,13 @@ buildNineSlice("T_UI_BubbleLight", 64, 64, 14, 12, 36, 36, function(shd, fill, b
   for x = 53, 54 do put(fill, x, 59, C_PAPER_HI); put(bev, x, 59, C_PAPER_M) end
   put(fill, 54, 60, C_PAPER_HI); put(bev, 54, 60, C_PAPER_M)
 
-  -- Crisp 2px #000000 tail outline
+  -- Crisp dark-navy comic tail outline
   local tailBrd = {
     {49,57},{50,57},{50,58},{51,58},{51,59},{52,59},{52,60},{53,60},{53,61},{54,61},
     {55,57},{56,57},{55,58},{56,58},{55,59},{56,59},{55,60},{56,60},{55,61},{56,61},
     {54,62},{55,62},{56,62},{55,63},{56,63},
   }
-  for _, p in ipairs(tailBrd) do put(brd, p[1], p[2], C_BLK) end
+  for _, p in ipairs(tailBrd) do put(brd, p[1], p[2], C_NAVY1) end
 end)
 
 -- (14) T_UI_BubbleDark (64x64, center 14,12,36,36) - Villain Neon-Crimson Jagged Bubble
@@ -969,23 +992,54 @@ end)
 --    Confirm Button, Gauge Track, Beveled Chip Pill, Dashed Divider
 -- ============================================================================
 
--- Helper for Notched Punch-Ticket End-Phase Action Card (80x104, center 16,18,48,68)
-local function drawPunchTicket(shd, fill, bev, brd, isSafe)
+-- Helper for High-Visibility Notched Punch-Ticket End-Phase Action Card (80x104, center 16,18,48,68)
+-- Upgraded V2.1: Bright Golden-Amber Slacking Pass (normal) & Luminous Emerald Clock-Out Pass (safe)
+-- Pops boldly off the dark 3D office background with unmistakably interactive ticket presence!
+local function drawPunchTicket(shd, fill, bev, brd, isSafe, isHover)
   drawHardShadow(shd, 0, 0, 76, 100, 3, 3, 3, C_BLK)
-  local bodyCol   = isSafe and C_GRN_D   or C_NAVY2
-  local hdrCol    = isSafe and C_GRN_M   or C_BRASS_M
-  local hdrHi     = isSafe and C_GRN_HI  or C_BRASS_HI
-  local bevTL     = isSafe and C_GRN_HI  or C_BRASS_L
-  local bevBR     = isSafe and C_NAVY0   or C_NAVY0
-  local screenCol = isSafe and px("#0D261C") or C_NAVY0
 
-  drawChamferBox(fill, bev, brd, 0, 0, 76, 100, 3, 2, 2, bodyCol, bevTL, bevBR, C_BLK)
+  local outerFrame = isSafe and (isHover and C_GRN_HI or C_GRN_M)    or (isHover and C_BRASS_HI or C_BRASS_L)
+  local bevTL      = isSafe and (isHover and C_WHT    or C_GRN_HI)   or (isHover and C_WHT      or C_BRASS_HI)
+  local bevBR      = isSafe and C_GRN_D                              or C_BRASS_D
+  local hdrCol     = isSafe and C_GRN_M                              or C_ORG_M
+  local hdrHi      = isSafe and C_GRN_HI                             or C_ORG_HI
+  local ticketBody = isSafe and (isHover and C_PAPER_HI or C_MINT)   or (isHover and C_PAPER_HI or C_BRASS_HI)
+  local ticketEdge = isSafe and C_GRN_HI                             or C_BRASS_L
+  local stubCol    = isSafe and C_GRN_M                              or C_BRASS_L
+  local stubDark   = isSafe and C_GRN_D                              or C_BRASS_M
 
-  -- Top Ticket Header Strip (strictly inside y=2..16!)
+  -- Bold outer metallic-amber / emerald ticket casing
+  drawChamferBox(fill, bev, brd, 0, 0, 76, 100, 3, 2, 2, outerFrame, bevTL, bevBR, C_BLK)
+
+  -- Top Ticket Header Ribbon (strictly inside y=2..15!)
   fillRect(fill, 2, 2, 74, 14, hdrCol)
   hline(bev, 4, 72, 2, hdrHi)
   hline(bev, 3, 73, 3, hdrHi)
+  hline(bev, 3, 73, 14, isSafe and C_GRN_D or C_ORG_D)
   hline(brd, 2, 74, 15, C_BLK)
+
+  -- Bright luminous inner punch-ticket face [5..71, 18..87] (HIGH CONTRAST vs dark office!)
+  hline(brd, 4, 72, 17, C_BLK)
+  hline(brd, 4, 72, 88, C_BLK)
+  vline(brd, 4, 17, 88, C_BLK)
+  vline(brd, 72, 17, 88, C_BLK)
+  fillRect(fill, 5, 18, 71, 87, ticketBody)
+  -- Inner warm highlight & crisp ticket bevel
+  hline(bev, 5, 71, 18, C_WHT)
+  vline(bev, 5, 18, 86, C_PAPER_HI)
+  hline(bev, 5, 71, 86, ticketEdge)
+  hline(bev, 5, 71, 87, stubDark)
+  vline(bev, 71, 19, 87, ticketEdge)
+
+  -- Subtle comic Bayer halftone glow along top/bottom edge of inner ticket (never obscures text!)
+  for y = 19, 85 do
+    for x = 6, 70 do
+      local nearEdge = (y <= 22 or y >= 82 or x <= 8 or x >= 68)
+      if nearEdge and bayer(x, y) < 0.35 then
+        put(fill, x, y, ticketEdge)
+      end
+    end
+  end
 
   -- Ticket side punch-notches on left/right at y=13..16 (strictly inside top 18px corners!)
   for y = 13, 16 do
@@ -996,32 +1050,45 @@ local function drawPunchTicket(shd, fill, bev, brd, isSafe)
     end
     put(brd, inner + 1, y, C_BLK); put(brd, inner + 2, y, C_BLK)
     put(brd, 76 - inner - 1, y, C_BLK); put(brd, 76 - inner - 2, y, C_BLK)
-    -- Cleanly step drop shadow around right notch
     put(shd, 77, y + 3, 0); put(shd, 78, y + 3, 0); put(shd, 79, y + 3, 0)
   end
 
-  -- Recessed ticket display screen [9..67, 20..88]
-  fillRect(fill, 9, 20, 67, 88, screenCol)
-  hline(bev, 8, 68, 19, C_BLK)
-  vline(bev, 8, 19, 89, C_BLK)
-  hline(bev, 9, 68, 89, isSafe and C_GRN_M or C_STEEL1)
-  vline(bev, 68, 20, 89, isSafe and C_GRN_M or C_STEEL1)
-
-  -- Dotted tear perforation line near bottom (y=93, strictly inside bottom 18px!)
-  for x = 6, 70, 3 do
-    put(bev, x, 93, isSafe and C_GRN_HI or C_BRASS_L)
+  -- Bottom perforated tear-off stub band [4..72, 89..97] (strictly inside bottom 18px!)
+  fillRect(fill, 4, 89, 72, 97, stubCol)
+  hline(bev, 4, 72, 97, stubDark)
+  -- Crisp dark tear perforation holes along y=90
+  for x = 7, 69, 4 do
+    put(brd, x, 90, C_BLK)
+    put(brd, x + 1, 90, C_BLK)
+    put(bev, x, 91, C_WHT)
+  end
+  -- Diagonal caution/ticket accents strictly inside bottom-left & bottom-right corners (x=6..14 & x=62..70)
+  for y = 93, 96 do
+    for x = 6, 13 do
+      if ((x + y) % 4) < 2 then put(bev, x, y, stubDark) end
+    end
+    for x = 63, 70 do
+      if ((x - y) % 4 + 4) % 4 < 2 then put(bev, x, y, stubDark) end
+    end
   end
 
-  -- Corner brass rivets
-  drawBolt2x2(bev, 6,  6,  C_BRASS_HI, C_BRASS_L, C_BLK)
-  drawBolt2x2(bev, 69, 6,  C_BRASS_HI, C_BRASS_L, C_BLK)
-  drawBolt2x2(bev, 6,  95, C_BRASS_HI, C_BRASS_L, C_BLK)
-  drawBolt2x2(bev, 69, 95, C_BRASS_HI, C_BRASS_L, C_BLK)
+  -- Corner brass rivets inside top & bottom corners
+  drawBolt2x2(bev, 6,  6,  C_WHT, C_BRASS_HI, C_BLK)
+  drawBolt2x2(bev, 69, 6,  C_WHT, C_BRASS_HI, C_BLK)
+
+  if isHover then
+    drawPixelSparkle(bev, 10, 22, C_WHT, isSafe and C_GRN_HI or C_BRASS_L)
+    drawPixelSparkle(bev, 66, 22, C_WHT, isSafe and C_GRN_HI or C_BRASS_L)
+    drawPixelSparkle(bev, 10, 82, C_WHT, isSafe and C_GRN_HI or C_BRASS_L)
+    drawPixelSparkle(bev, 66, 82, C_WHT, isSafe and C_GRN_HI or C_BRASS_L)
+  end
 end
 
--- (18) T_UI_EndCard & (19) T_UI_EndCardSafe
-buildNineSlice("T_UI_EndCard",     80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,false) end)
-buildNineSlice("T_UI_EndCardSafe", 80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,true)  end)
+-- (18) T_UI_EndCard & Hover / (19) T_UI_EndCardSafe & Hover
+buildNineSlice("T_UI_EndCard",           80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,false,false) end)
+buildNineSlice("T_UI_EndCard_Hover",     80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,false,true)  end)
+buildNineSlice("T_UI_EndCardSafe",       80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,true, false) end)
+buildNineSlice("T_UI_EndCardSafe_Hover", 80, 104, 16, 18, 48, 68, function(s,f,v,b) drawPunchTicket(s,f,v,b,true, true)  end)
 
 -- (20) T_UI_KeycapNormal (88x40, center 16,10,56,16 -> margin 0.1818, 0.25, 0.1818, 0.35)
 buildNineSlice("T_UI_KeycapNormal", 88, 40, 16, 10, 56, 16, function(shd, fill, bev, brd)

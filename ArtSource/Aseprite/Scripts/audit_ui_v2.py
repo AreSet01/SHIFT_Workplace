@@ -27,7 +27,7 @@ NINE_SLICE_ASSETS = [
     "T_UI_CardBack", "T_UI_CardBack_Hover",
     "T_UI_BubbleLight", "T_UI_BubbleDark",
     "T_UI_PortraitBox_Normal", "T_UI_PortraitBox_Boss", "T_UI_PortraitBox_Dark",
-    "T_UI_EndCard", "T_UI_EndCardSafe",
+    "T_UI_EndCard", "T_UI_EndCard_Hover", "T_UI_EndCardSafe", "T_UI_EndCardSafe_Hover",
     "T_UI_KeycapNormal", "T_UI_KeycapDark",
     "T_UI_BadgeNormal", "T_UI_BadgeTarget",
     "T_UI_ChoiceKeep", "T_UI_ChoiceShift",

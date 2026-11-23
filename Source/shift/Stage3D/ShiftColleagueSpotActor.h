@@ -33,6 +33,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Config")
 	EShiftColleagueId BoundColleagueId = EShiftColleagueId::Li;
 
+	/** [V3 增量] 气泡延展偏好方向：true 表示位于舞台左侧（漫画气泡向右上方延展、左尖角），false 表示右侧（向左上方延展、右尖角） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Config")
+	bool bBubbleExtendsRight = true;
+
 	/** 可选：自定义像素立牌贴图；为空时按 BoundColleagueId 自动回退加载 /Game/UI/PixelArt/T_Spr_Li|Zhang|Chen */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
 	TObjectPtr<UTexture2D> ColleagueSpriteTexture;
@@ -69,6 +73,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Layout")
 	FVector PotBaseScale = FVector(0.22f, 0.22f, 0.16f);
 
+	/** 是否让 2.5D 像素立牌始终沿水平面正对玩家镜头（避免左右环顾时立牌出现斜切透视变形） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
+	bool bBillboardFaceCamera = true;
+
 	/** 根节点 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<USceneComponent> SpotRoot;
@@ -97,8 +105,17 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TArray<TObjectPtr<UStaticMeshComponent>> PotPipMeshes;
 
+	// --- [V3 增量] 2D HUD 投影锚点（可在关卡细节面板微调相对偏移） ---
+	/** 角色随身铭牌锚点（默认置于立牌底座前/胸口下方，承载 WBP_ColleagueBadge） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+	TObjectPtr<USceneComponent> NameplateAnchor;
+
+	/** 在座同事漫画气泡锚点（默认置于立牌头部嘴侧，承载 WBP_WorldSpeechBubble） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+	TObjectPtr<USceneComponent> SpeechBubbleAnchor;
+
 	// =========================================================================
-	// 2. Functions：视觉刷新与委托监听
+	// 2. Functions：视觉刷新、锚点查询与委托监听
 	// =========================================================================
 
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -111,6 +128,18 @@ public:
 	/** 应用或重新解析像素立牌材质与角色贴图 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void ApplyStandeeMaterial();
+
+	/** [V3 增量] 获取角色随身铭牌锚点的世界坐标（供 UShiftMainWidget 投影定位 WBP_ColleagueBadge） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
+	FVector GetNameplateWorldLocation() const;
+
+	/** [V3 增量] 获取在座同事漫画气泡锚点的世界坐标（供 UShiftMainWidget 投影定位 WBP_WorldSpeechBubble） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
+	FVector GetSpeechBubbleWorldLocation() const;
+
+	/** [V3 增量] 查询该工位的漫画气泡是否偏好向右上方延展（true=左尖角向右延展，false=右尖角向左延展） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
+	bool ShouldBubbleExtendRight() const { return bBubbleExtendsRight; }
 
 	/** 蓝图扩展钩子（后续可在此挂载受惊音效、爆煲粒子等） */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D")

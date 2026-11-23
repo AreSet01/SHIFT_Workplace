@@ -1,22 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/Border.h"
-#include "Components/Button.h"
-#include "Components/Image.h"
-#include "Components/TextBlock.h"
-#include "Engine/Font.h"
-#include "Engine/FontFace.h"
-#include "Engine/Texture2D.h"
-#include "Fonts/CompositeFont.h"
-#include "Fonts/SlateFontInfo.h"
-#include "Styling/SlateBrush.h"
-#include "Styling/SlateTypes.h"
+#include "Layout/Margin.h"
 
 /**
- * 《Shift Happens》 V2 复古职场文具 × 像素漫画（Retro Corporate Stationery x Comic Pixel）
- * 统一 48 色色板、2x 统一像素网格九宫格画刷与 Zpix 清晰字号样式工具。
- * 注意：仅在 .cpp 实现文件中包含本头文件，避免在公开头文件中暴露 SlateCore 私有模块依赖。
+ * 《Shift Happens》 V3 复古职场文具 × 像素漫画（Retro Corporate Stationery x Comic Pixel）
+ * 零状态纯样式常量头：仅含 48 色色板、4 档 Zpix 清晰字号与标准 9-Slice 归一化边距常量。
+ * 不含任何贴图加载、UMG 控件操作或重型 Slate 头文件依赖。
  */
 namespace ShiftPixelStyle
 {
@@ -27,11 +17,20 @@ namespace ShiftPixelStyle
 	}
 
 	// =========================================================================
-	// 1. V2 复古职场文具 48 色主色板（与 ArtSource/Aseprite/Palette/shift_comic48.pal 1:1 同步）
+	// 1. Zpix 像素字体 4 档清晰字号栅格（全站严格对齐 9 / 12 / 15 / 18pt）
+	// =========================================================================
+	inline constexpr float FontSizeXS = 9.0f;
+	inline constexpr float FontSizeSM = 12.0f;
+	inline constexpr float FontSizeMD = 15.0f;
+	inline constexpr float FontSizeLG = 18.0f;
+
+	// =========================================================================
+	// 2. V2/V3 复古职场文具 48 色主色板（与 ArtSource/Aseprite/Palette/shift_comic48.pal 1:1 同步）
 	// =========================================================================
 	inline FLinearColor BgDark()          { return FromHex(TEXT("#0B0E1A")); }
 	inline FLinearColor PanelBg()         { return FromHex(TEXT("#161B2E")); }
 	inline FLinearColor PanelMid()        { return FromHex(TEXT("#222B45")); }
+	inline FLinearColor PanelLight()      { return FromHex(TEXT("#344269")); }
 	inline FLinearColor SlotDarkBg()      { return FromHex(TEXT("#0B0E1A")); }
 	inline FLinearColor BarTrackBg()      { return FromHex(TEXT("#0B0E1A")); }
 	inline FLinearColor Black()           { return FromHex(TEXT("#000000")); }
@@ -39,7 +38,9 @@ namespace ShiftPixelStyle
 	inline FLinearColor BubbleInk()       { return FromHex(TEXT("#161B2E")); }
 	inline FLinearColor White()           { return FromHex(TEXT("#F5EFE0")); }
 	inline FLinearColor PureWhite()       { return FromHex(TEXT("#FFFDF7")); }
+	inline FLinearColor TrueWhite()       { return FromHex(TEXT("#FFFFFF")); }
 	inline FLinearColor Muted()           { return FromHex(TEXT("#8B9BB4")); }
+	inline FLinearColor SlateLight()      { return FromHex(TEXT("#CBD5E1")); }
 	inline FLinearColor Dim()             { return FromHex(TEXT("#475569")); }
 	inline FLinearColor SteelLight()      { return FromHex(TEXT("#5A78A8")); }
 	inline FLinearColor SteelHighlight()  { return FromHex(TEXT("#8AB4E8")); }
@@ -55,18 +56,33 @@ namespace ShiftPixelStyle
 	inline FLinearColor BrassDark()       { return FromHex(TEXT("#7C4308")); }
 
 	// =========================================================================
-	// 2. 高饱和像素功能语义色
+	// 3. 高饱和像素功能语义色
 	// =========================================================================
 	inline FLinearColor Yellow()          { return FromHex(TEXT("#FFCA47")); }
 	inline FLinearColor Green()           { return FromHex(TEXT("#38B764")); }
+	inline FLinearColor GreenDark()       { return FromHex(TEXT("#14532D")); }
 	inline FLinearColor Lime()            { return FromHex(TEXT("#A7F070")); }
 	inline FLinearColor Red()             { return FromHex(TEXT("#FF3B5C")); }
 	inline FLinearColor CrimsonTag()      { return FromHex(TEXT("#C91F37")); }
+	inline FLinearColor CrimsonDark()     { return FromHex(TEXT("#8A1428")); }
 	inline FLinearColor Orange()          { return FromHex(TEXT("#F76707")); }
+	inline FLinearColor OrangeLight()     { return FromHex(TEXT("#FFC078")); }
+	inline FLinearColor OrangeDark()      { return FromHex(TEXT("#7C2D12")); }
 	inline FLinearColor Sky()             { return FromHex(TEXT("#22B8CF")); }
+	inline FLinearColor SkyLight()        { return FromHex(TEXT("#99E9F2")); }
+	inline FLinearColor SkyDark()         { return FromHex(TEXT("#164E63")); }
+	inline FLinearColor OceanDark()       { return FromHex(TEXT("#183153")); }
 	inline FLinearColor OceanBlue()       { return FromHex(TEXT("#2E6A96")); }
+	inline FLinearColor OceanHighlight()  { return FromHex(TEXT("#48A9E6")); }
 	inline FLinearColor Purple()          { return FromHex(TEXT("#9B5DE5")); }
 	inline FLinearColor VioletHi()        { return FromHex(TEXT("#C77DFF")); }
+	inline FLinearColor VioletDark()      { return FromHex(TEXT("#5E189C")); }
+	inline FLinearColor PlumDeep()        { return FromHex(TEXT("#14071F")); }
+	inline FLinearColor CoffeeDark()      { return FromHex(TEXT("#4A2C1D")); }
+	inline FLinearColor CoffeeMid()       { return FromHex(TEXT("#8C5A3C")); }
+	inline FLinearColor CoffeeLight()     { return FromHex(TEXT("#D9A773")); }
+	inline FLinearColor Coral()           { return FromHex(TEXT("#FF7F50")); }
+	inline FLinearColor Mint()            { return FromHex(TEXT("#5EEAD4")); }
 
 	// 高对比像素胶囊专用深色底（保证白字 9pt 在任意浅/深背景上均锐利醒目）
 	inline FLinearColor PillGreen()       { return FromHex(TEXT("#1E7E45")); }
@@ -77,7 +93,7 @@ namespace ShiftPixelStyle
 	inline FLinearColor PillSlate()       { return FromHex(TEXT("#374663")); }
 
 	// =========================================================================
-	// 3. 卡牌、气泡、二段抉择与行动卡专属色板
+	// 4. 卡牌、气泡、二段抉择与行动卡专属色板
 	// =========================================================================
 	inline FLinearColor CardFrontBg()     { return FromHex(TEXT("#F5EFE0")); }
 	inline FLinearColor CardBackBg()      { return FromHex(TEXT("#241034")); }
@@ -92,237 +108,61 @@ namespace ShiftPixelStyle
 	inline FLinearColor EndCardBg()       { return FromHex(TEXT("#222B45")); }
 	inline FLinearColor EndCardSafeBg()   { return FromHex(TEXT("#14532D")); }
 	inline FLinearColor TargetedBadgeBg() { return FromHex(TEXT("#450B16")); }
+}
 
-	// =========================================================================
-	// 4. 轻量 V2 贴图懒加载缓存（弱引用缓存，零 GC 泄漏，完全兼容 UE5 Live Coding）
-	// =========================================================================
-	inline UTexture2D* LoadPixelTex(const TCHAR* AssetPath)
-	{
-		if (!AssetPath || AssetPath[0] == TEXT('\0'))
-		{
-			return nullptr;
-		}
+/**
+ * 标准 2x 统一像素网格 9-Slice 归一化边距常量（与 Aseprite NineSlice 切片中心严格对应）
+ */
+namespace ShiftSliceMargins
+{
+	/** T_UI_DialogFrame / _Dark / _Drop (96x96, center 20,20,56,56) */
+	inline const FMargin DialogFrame(0.20833f);
 
-		static TMap<FName, TWeakObjectPtr<UTexture2D>> GTexCache;
-		const FName Key(AssetPath);
-		if (const TWeakObjectPtr<UTexture2D>* Found = GTexCache.Find(Key))
-		{
-			if (Found->IsValid())
-			{
-				return Found->Get();
-			}
-		}
+	/** T_UI_DesktopIMFrame (96x96, center 18,18,48,66 -> 2x = 36/36/60/24px，保护右上 3 颗窗口按钮不被拉伸) */
+	inline const FMargin DesktopIMFrame(0.1875f, 0.1875f, 0.3125f, 0.1250f);
 
-		UTexture2D* Loaded = LoadObject<UTexture2D>(nullptr, AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (Loaded)
-		{
-			GTexCache.Add(Key, Loaded);
-		}
-		return Loaded;
-	}
+	/** T_UI_PortraitBox_Normal / _Boss / _Dark (64x64, center 8,8,48,48 -> V4 4px 精致细框，40x40 卡片头像零压缩) */
+	inline const FMargin PortraitBox(0.125f);
 
-	// =========================================================================
-	// 5. Zpix 像素字体与整数硬边投影注入工具（全站对齐 9 / 12 / 15 / 18pt 清晰栅格）
-	// =========================================================================
-	inline void ApplyPixelTextStyle(
-		UTextBlock* TextWidget,
-		UObject* FontAsset,
-		float SizePt,
-		const FVector2D& ShadowOffset = FVector2D(2.0f, 2.0f),
-		const FLinearColor& ShadowColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.88f))
-	{
-		if (!TextWidget)
-		{
-			return;
-		}
+	/** T_UI_BubbleLight / T_UI_BubbleDark (64x64, center 14,12,36,36，自带右下角小尖角，专用于卡牌内部对话泡) */
+	inline const FMargin SpeechBubble(0.21875f, 0.1875f, 0.21875f, 0.25f);
 
-		FSlateFontInfo FontInfo = TextWidget->GetFont();
-		if (const UFont* FontObj = Cast<UFont>(FontAsset))
-		{
-			FontInfo.FontObject = FontObj;
-			FontInfo.CompositeFont.Reset();
-		}
-		else if (const UFontFace* FaceObj = Cast<UFontFace>(FontAsset))
-		{
-			FontInfo.FontObject = nullptr;
-			const bool bAlreadyBoundToFace =
-				FontInfo.CompositeFont.IsValid() &&
-				FontInfo.CompositeFont->DefaultTypeface.Fonts.Num() == 1 &&
-				FontInfo.CompositeFont->DefaultTypeface.Fonts[0].Font.GetFontFaceAsset() == FaceObj;
-			if (!bAlreadyBoundToFace)
-			{
-				TSharedRef<FStandaloneCompositeFont> StandaloneFont = MakeShared<FStandaloneCompositeFont>();
-				FTypefaceEntry& Entry = StandaloneFont->DefaultTypeface.Fonts.AddDefaulted_GetRef();
-				Entry.Name = NAME_None;
-				Entry.Font = FFontData(FaceObj);
-				FontInfo.CompositeFont = StandaloneFont;
-			}
-			FontInfo.TypefaceFontName = NAME_None;
-		}
+	/** T_UI_BubbleBoxLight / T_UI_BubbleBoxDark (64x64, center 12,12,40,40，无内置尾巴，配合独立指向尖角零双尾) */
+	inline const FMargin BubbleBox(0.1875f);
 
-		FontInfo.Size = SizePt;
-		TextWidget->SetFont(FontInfo);
-		TextWidget->SetShadowOffset(ShadowOffset);
-		TextWidget->SetShadowColorAndOpacity(ShadowOffset.IsNearlyZero() ? FLinearColor::Transparent : ShadowColor);
-	}
+	/** T_UI_CardFront / _Hover / Back / _Hover / EndCard / _Hover / EndCardSafe / _Hover (80x104, center 16,18,48,68) */
+	inline const FMargin CardFrame(0.20f, 0.17308f, 0.20f, 0.17308f);
 
-	// =========================================================================
-	// 6. Aseprite 2x 统一像素网格 9-Slice 画刷工具（九宫格拉伸保角不糊边）
-	// =========================================================================
+	/** T_UI_ChipPill (32x20, center 8,6,16,8) */
+	inline const FMargin ChipPill(0.25f, 0.30f, 0.25f, 0.30f);
 
-	/**
-	 * 构建带精确像素尺寸与九宫格边距的 Box 9-Slice 画刷：
-	 * 导出的 V2 9-Slice 贴图已按严格 2x NEAREST 预烘焙（原生 .aseprite 保持 1x 便于手绘），
-	 * 使 UE5 Slate Box 切角直接以 1:1 纹理像素精确锁定全屏 2x 漫画颗粒网格！
-	 */
-	inline FSlateBrush MakeNineSliceBrush(
-		UTexture2D* Tex,
-		const FMargin& Margin,
-		const FLinearColor& Tint = FLinearColor::White,
-		float PixelScale = 1.0f)
-	{
-		FSlateBrush Brush;
-		if (Tex)
-		{
-			const float EffectiveScale = FMath::Max(0.5f, PixelScale);
-			Brush.SetResourceObject(Tex);
-			Brush.ImageSize = FVector2D(
-				static_cast<float>(FMath::Max(1, Tex->GetSizeX())) * EffectiveScale,
-				static_cast<float>(FMath::Max(1, Tex->GetSizeY())) * EffectiveScale);
-			Brush.DrawAs = ESlateBrushDrawType::Box;
-			Brush.Margin = Margin;
-			Brush.TintColor = FSlateColor(Tint);
-		}
-		else
-		{
-			Brush.DrawAs = ESlateBrushDrawType::Box;
-			Brush.TintColor = FSlateColor(Tint);
-		}
-		return Brush;
-	}
+	/** T_UI_BtnConfirm (64x32, center 14,8,36,14) */
+	inline const FMargin ConfirmBtn(0.21875f, 0.25f, 0.21875f, 0.3125f);
 
-	/**
-	 * 为 UBorder 应用 9-Slice 像素贴图：
-	 * 贴图有效时同步将 BrushColor 设为纯白 (1,1,1,1)，防止旧纯色底板把像素高光/黄铜角标乘暗。
-	 */
-	inline void ApplyNineSliceBorder(
-		UBorder* Border,
-		UTexture2D* Tex,
-		const FMargin& Margin,
-		const FLinearColor& FallbackSolidColor,
-		const FLinearColor& Tint = FLinearColor::White,
-		float PixelScale = 1.0f)
-	{
-		if (!Border)
-		{
-			return;
-		}
+	/** T_UI_KeycapNormal / T_UI_KeycapDark (88x22 -> 176x44 @ 2x, center 16,12,56,2 -> LED 锁死右上未拉伸区，零纵向挤压) */
+	inline const FMargin Keycap(0.18182f, 0.54545f, 0.18182f, 0.36364f);
 
-		if (Tex)
-		{
-			Border->SetBrush(MakeNineSliceBrush(Tex, Margin, Tint, PixelScale));
-			Border->SetBrushColor(FLinearColor::White);
-		}
-		else
-		{
-			FSlateBrush SolidBrush;
-			SolidBrush.DrawAs = ESlateBrushDrawType::Box;
-			SolidBrush.TintColor = FSlateColor(FLinearColor::White);
-			Border->SetBrush(SolidBrush);
-			Border->SetBrushColor(FallbackSolidColor);
-		}
-	}
+	/** T_UI_BadgeNormal / T_UI_BadgeTarget (64x32 -> 128x64 @ 2x, center 12,8,40,16 -> 纤薄桌牌零压缩) */
+	inline const FMargin Badge(0.1875f, 0.25f, 0.1875f, 0.25f);
 
-	/** 为小标签 / 数值胶囊应用 T_UI_ChipPill（32x20，1x 清晰切角像素胶囊 + 语义着色） */
-	inline void ApplyChipPill(
-		UBorder* PillBorder,
-		const FLinearColor& PillTint,
-		const FMargin& ContentPadding = FMargin(7.0f, 2.0f, 7.0f, 2.0f))
-	{
-		if (!PillBorder)
-		{
-			return;
-		}
+	/** T_UI_GaugeTrack (48x24, center 8,6,32,12) */
+	inline const FMargin GaugeTrack(0.16667f, 0.25f, 0.16667f, 0.25f);
 
-		UTexture2D* PillTex = LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_ChipPill.T_UI_ChipPill"));
-		if (PillTex)
-		{
-			ApplyNineSliceBorder(PillBorder, PillTex, FMargin(0.25f, 0.30f, 0.25f, 0.30f), PillTint, PillTint, 1.0f);
-		}
-		else
-		{
-			ApplyNineSliceBorder(PillBorder, nullptr, FMargin(0.0f), PillTint);
-		}
-		PillBorder->SetPadding(ContentPadding);
-	}
+	/** T_UI_HUDStripTop (64x48, center 14,12,36,24) */
+	inline const FMargin HUDStripTop(0.21875f, 0.25f, 0.21875f, 0.25f);
 
-	/** 为水平分隔线应用 2x 复古黄铜双线分隔条（T_UI_DividerDashed，64x6 @ 2x = 12px 高） */
-	inline void ApplyBrassDivider(UBorder* DividerBorder)
-	{
-		if (!DividerBorder)
-		{
-			return;
-		}
+	/** T_UI_ClockHousing (96x48, center 18,12,60,24) */
+	inline const FMargin ClockHousing(0.1875f, 0.25f, 0.1875f, 0.25f);
 
-		UTexture2D* DivTex = LoadPixelTex(TEXT("/Game/UI/PixelArt/T_UI_DividerDashed.T_UI_DividerDashed"));
-		if (DivTex)
-		{
-			ApplyNineSliceBorder(
-				DividerBorder,
-				DivTex,
-				FMargin(0.1875f, 0.16667f, 0.1875f, 0.16667f),
-				BrassDark(),
-				FLinearColor::White,
-				1.0f);
-		}
-		else
-		{
-			ApplyNineSliceBorder(DividerBorder, nullptr, FMargin(0.0f), Dim());
-		}
-	}
+	/** T_UI_ModalHeader / T_UI_ModalHeader_Danger (96x32, center 18,8,60,16) */
+	inline const FMargin ModalHeader(0.1875f, 0.25f, 0.1875f, 0.25f);
 
-	/**
-	 * 为 UButton 应用 9-Slice 像素按钮四态样式（带悬停提亮、按下深压与纯白 BackgroundColor 复位）。
-	 */
-	inline void ApplyNineSliceButton(
-		UButton* Button,
-		UTexture2D* Tex,
-		const FMargin& Margin,
-		const FLinearColor& FallbackNormal,
-		const FLinearColor& FallbackHover,
-		const FLinearColor& FallbackPress,
-		float PixelScale = 1.0f)
-	{
-		if (!Button)
-		{
-			return;
-		}
+	/** T_UI_DividerDashed (64x6, center 12,2,40,1) */
+	inline const FMargin DividerDashed(0.1875f, 0.33333f, 0.1875f, 0.50f);
 
-		FButtonStyle Style = Button->GetStyle();
-		if (Tex)
-		{
-			Style.SetNormal(MakeNineSliceBrush(Tex, Margin, FLinearColor::White, PixelScale));
-			Style.SetHovered(MakeNineSliceBrush(Tex, Margin, FLinearColor(1.10f, 1.08f, 1.04f, 1.0f), PixelScale));
-			Style.SetPressed(MakeNineSliceBrush(Tex, Margin, FLinearColor(0.84f, 0.84f, 0.86f, 1.0f), PixelScale));
-			Style.SetDisabled(MakeNineSliceBrush(Tex, Margin, FLinearColor(0.48f, 0.48f, 0.52f, 0.72f), PixelScale));
-		}
-		else
-		{
-			auto MakeSolidBrush = [](const FLinearColor& Col)
-			{
-				FSlateBrush SolidBrush;
-				SolidBrush.DrawAs = ESlateBrushDrawType::Box;
-				SolidBrush.TintColor = FSlateColor(Col);
-				return SolidBrush;
-			};
+	/** T_UI_ChoiceKeep / T_UI_ChoiceShift (96x48, center 16,12,64,24) */
+	inline const FMargin ChoiceBtn(0.16667f, 0.25f, 0.16667f, 0.25f);
 
-			Style.SetNormal(MakeSolidBrush(FallbackNormal));
-			Style.SetHovered(MakeSolidBrush(FallbackHover));
-			Style.SetPressed(MakeSolidBrush(FallbackPress));
-			Style.SetDisabled(MakeSolidBrush(FallbackNormal * FLinearColor(0.5f, 0.5f, 0.5f, 0.75f)));
-		}
-
-		Button->SetStyle(Style);
-		Button->SetBackgroundColor(FLinearColor::White);
-	}
+	/** T_UI_DarkVignetteCorner (64x64, center 24,24,16,16) */
+	inline const FMargin DarkVignette(0.375f);
 }

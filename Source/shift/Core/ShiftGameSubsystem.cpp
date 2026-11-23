@@ -145,7 +145,8 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	{
 		EventReactionText = FailReason.IsEmpty() ? FText::FromString(TEXT("当前无法打出该卡牌！")) : FailReason;
 		bEventReactionBad = true;
-		OnFeedbackTriggered.Broadcast(true, EventReactionText);
+		++EventReactionRevision;
+		OnFeedbackTriggered.Broadcast(true, FText::GetEmpty());
 		OnStateChanged.Broadcast();
 		return false;
 	}
@@ -159,7 +160,8 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	}
 	const bool bIsRelevant = IsCardRelevantToCurrentEvent(HandIndex);
 
-	// 从手牌移除并标记本阶段已出牌
+	// 从手牌移除并标记本阶段已出牌；打出新牌前先立即清空上一条白板回显与旧反问
+	OnFeedbackCleared.Broadcast();
 	HandCards.RemoveAt(HandIndex);
 	bPhaseResolved = true;
 
@@ -170,7 +172,11 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		ApplyAttributes(ActiveDataAsset->ReplyTypeErrorPunish);
 		EventReactionText = FText::FromString(TEXT("你究竟有没有听我说话啊？！"));
 		bEventReactionBad = true;
-		OnFeedbackTriggered.Broadcast(true, EventReactionText);
+		++EventReactionRevision;
+		const FText PunishEcho = FText::FromString(FString::Printf(
+			TEXT("答非所问，卡牌作废：%s"),
+			*ShiftSubsystemInternal::FormatAttrDelta(ActiveDataAsset->ReplyTypeErrorPunish)));
+		OnFeedbackTriggered.Broadcast(true, PunishEcho);
 		CheckGameOver();
 		OnStateChanged.Broadcast();
 		return true;
@@ -233,6 +239,10 @@ void UShiftGameSubsystem::EndCurrentPhase()
 		return;
 	}
 
+	// 推进下一阶段前先立即清空上一条白板回显（若本阶段未出牌将由下方硬扛回显重新写入）
+	OnFeedbackCleared.Broadcast();
+	LastResolvedResultBanner = FText::GetEmpty();
+
 	// 本阶段未出牌：直接按事件表 RawPunish 硬扛结算，并额外补 1 张牌作为摸鱼补偿
 	if (!bPhaseResolved)
 	{
@@ -294,12 +304,23 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 		}
 	}
 
+	FString SummaryStr = Choice.ResultSummary.ToString().TrimStartAndEnd();
+	if (SummaryStr.IsEmpty())
+	{
+		SummaryStr = ShiftSubsystemInternal::FormatAttrDelta(Choice.ChoiceAttribute);
+	}
+	LastResolvedResultBanner = FText::FromString(bIsShift
+		? FString::Printf(TEXT("当场变脸！%s"), *SummaryStr)
+		: SummaryStr);
+	bLastResolvedWasShift = bIsShift;
+
 	if (bIsShift)
 	{
 		OnFaceModeChanged.Broadcast(true, true);
-		OnFeedbackTriggered.Broadcast(true, FText::FromString(TEXT("直接变脸！")));
 	}
+	OnFeedbackTriggered.Broadcast(bIsShift, LastResolvedResultBanner);
 
+	ShiftResultEnteredRealTime = FPlatformTime::Seconds();
 	FlowState = EShiftFlowState::ShiftResult;
 	OnStateChanged.Broadcast();
 	
@@ -318,6 +339,11 @@ void UShiftGameSubsystem::ConfirmDialogueResult()
 	if (FlowState != EShiftFlowState::ModalPopup)
 	{
 		FlowState = EShiftFlowState::HandReady;
+		if (!LastResolvedResultBanner.IsEmpty())
+		{
+			// 确认返回后刷新白板回显倒计时，让结算反馈持续更久且清晰可见
+			OnFeedbackTriggered.Broadcast(false, LastResolvedResultBanner);
+		}
 	}
 	OnStateChanged.Broadcast();
 }
@@ -336,6 +362,7 @@ void UShiftGameSubsystem::ConfirmModal()
 	switch (CurrentModalType)
 	{
 	case EShiftModalType::GameIntro:
+		OnFeedbackCleared.Broadcast();
 		FlowState = EShiftFlowState::HandReady;
 		break;
 
@@ -355,7 +382,7 @@ void UShiftGameSubsystem::ConfirmModal()
 	case EShiftModalType::Victory:
 	case EShiftModalType::GameOver_Dismissal:
 	case EShiftModalType::GameOver_Overwork:
-		// StartNewGame(false) 内部会自行广播 OnFaceModeChanged 与 OnStateChanged，直接返回避免重复刷新 UI
+		// StartNewGame(false) 内部会自行广播 OnFeedbackCleared / OnFaceModeChanged / OnStateChanged，直接返回避免重复刷新 UI
 		StartNewGame(false);
 		return;
 
@@ -369,6 +396,7 @@ void UShiftGameSubsystem::ConfirmModal()
 
 void UShiftGameSubsystem::HandleSmartShiftInput()
 {
+	constexpr double ResultConfirmGuardSec = 0.55;
 	switch (FlowState)
 	{
 	case EShiftFlowState::ModalPopup:
@@ -380,7 +408,10 @@ void UShiftGameSubsystem::HandleSmartShiftInput()
 		break;
 
 	case EShiftFlowState::ShiftResult:
-		ConfirmDialogueResult();
+		if ((FPlatformTime::Seconds() - ShiftResultEnteredRealTime) >= ResultConfirmGuardSec)
+		{
+			ConfirmDialogueResult();
+		}
 		break;
 
 	case EShiftFlowState::HandReady:
@@ -394,6 +425,7 @@ void UShiftGameSubsystem::HandleSmartShiftInput()
 
 void UShiftGameSubsystem::HandleSmartConfirmInput()
 {
+	constexpr double ResultConfirmGuardSec = 0.55;
 	switch (FlowState)
 	{
 	case EShiftFlowState::ModalPopup:
@@ -405,7 +437,10 @@ void UShiftGameSubsystem::HandleSmartConfirmInput()
 		break;
 
 	case EShiftFlowState::ShiftResult:
-		ConfirmDialogueResult();
+		if ((FPlatformTime::Seconds() - ShiftResultEnteredRealTime) >= ResultConfirmGuardSec)
+		{
+			ConfirmDialogueResult();
+		}
 		break;
 
 	case EShiftFlowState::HandReady:
@@ -837,6 +872,10 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 		return;
 	}
 
+	// 进入新一天前先彻底清空前一天的白板残留提示（如日终濒死锁血/结算文案）
+	OnFeedbackCleared.Broadcast();
+	LastResolvedResultBanner = FText::GetEmpty();
+
 	DayIndex++;
 	PhaseIndex = 0;
 	PlayerAttributes.KPI = 0;
@@ -874,6 +913,9 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 	bSecondWindAvailable = true;
 	bIsDarkFaceMode = false;
 	bPhaseResolved = false;
+	ShiftResultEnteredRealTime = -100.0;
+	LastResolvedResultBanner = FText::GetEmpty();
+	bLastResolvedWasShift = false;
 	NextCardInstanceId = 1;
 
 	ColleagueStates.Empty();
@@ -902,6 +944,7 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 		FlowState = EShiftFlowState::HandReady;
 	}
 
+	OnFeedbackCleared.Broadcast();
 	OnFaceModeChanged.Broadcast(bIsDarkFaceMode, false);
 	OnStateChanged.Broadcast();
 }

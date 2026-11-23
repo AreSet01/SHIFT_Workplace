@@ -1,12 +1,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
 #include "ShiftOfficeStageActor.generated.h"
 
 class UCameraComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
+class URectLightComponent;
+class USpotLightComponent;
+class UWidgetComponent;
+class UShiftStatusBarWidget;
+class UShiftWhiteboardWidget;
+class UShiftUIThemeDataAsset;
 class ADirectionalLight;
 
 /**
@@ -37,9 +44,37 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<UStaticMeshComponent> DeskMesh;
 
-	/** 玩家桌面显示器占位（偏侧摆放，避开屏幕中央事件框） */
+	/** 玩家桌面显示器占位（V3 移至左偏前抬高位，高于手牌顶沿、避开正中白板，作为远端职聊载体） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<UStaticMeshComponent> MonitorMesh;
+
+	/** [V3 增量] 电脑职聊弹窗投影锚点（位于左偏前显示器屏幕中心偏上方，供 UShiftMainWidget 对齐 WBP_DesktopIM） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Anchors")
+	TObjectPtr<USceneComponent> MonitorPopupAnchor;
+
+	/** [V3.1 增量] 玩家 3D 电脑显示器 World-Space 状态屏组件（承载精力/黑锅仪表 WBP_StatusBar，紧贴 MonitorMesh 屏幕面） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Monitor")
+	TObjectPtr<UWidgetComponent> MonitorStatusWidgetComp;
+
+	/** [V3.1 增量] 电脑状态屏控件蓝图类（指定 WBP_StatusBar；为空时自动回退加载） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Monitor")
+	TSubclassOf<UShiftStatusBarWidget> MonitorStatusWidgetClass;
+
+	/** [V3 增量] 正中后景 3D 白板 World-Space 日程/KPI 看板组件（紧贴关卡正中 SM_Whiteboard 书写面，可在细节面板微调） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+	TObjectPtr<UWidgetComponent> WhiteboardWidgetComp;
+
+	/** [V3 增量] 白板看板控件蓝图类（指定 WBP_WhiteboardSchedule；为空时运行时自动回退加载） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+	TSubclassOf<UShiftWhiteboardWidget> WhiteboardWidgetClass;
+
+	/** [V3 增量] 白板看板主题资产（指定 DA_ShiftUITheme；为空时自动回退加载或构造临时默认主题） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Whiteboard")
+	TObjectPtr<UShiftUIThemeDataAsset> UIThemeAsset;
+
+	/** [V3.2 增量] 白板操作回显横幅持续显示时长（秒），醒目停留便于玩家阅读结算反馈 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Whiteboard", meta = (ClampMin = "1.5", ClampMax = "20.0"))
+	float WhiteboardEchoDuration = 6.5f;
 
 	/** 主氛围点光源：随 Shift 变脸在冷白日常光与高对比暗红之间切换 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
@@ -48,6 +83,18 @@ public:
 	/** 后侧漫画轮廓补光：腹黑态亮起暗紫/深红边光强化舞台戏剧感 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<UPointLightComponent> DarkFaceRimLight;
+
+	/** 前排天花板条形灯盘向下矩形面光（唯一主投阴影光源，彻底避免点光源反照天花板光斑与双影） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
+	TObjectPtr<URectLightComponent> CeilingLightFront;
+
+	/** 后排天花板条形灯盘向下矩形面光（无阴影均匀补亮后场工位、白板与绿植） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
+	TObjectPtr<URectLightComponent> CeilingLightBack;
+
+	/** 玩家桌面左侧台灯暖光聚光灯（柔和照亮左侧文件与键盘，不产生竞态双重阴影） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
+	TObjectPtr<USpotLightComponent> DeskLampLight;
 
 	// --- 灯光可调参数 ---
 	/** 老实认怂态灯光颜色（冷白日常光） */
@@ -62,21 +109,41 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
 	FLinearColor DarkRimLightColor = FLinearColor(0.66f, 0.14f, 0.96f, 1.0f);
 
-	/** 常态主光强（Unitless） */
+	/** 常态室内环境漫反射补光强（Unitless，不投阴影且远离天花板防止光斑） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-	float NormalLightIntensity = 3200.0f;
+	float NormalLightIntensity = 360.0f;
 
-	/** 腹黑态主光强（Unitless） */
+	/** 腹黑态主补光强（Unitless） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-	float DarkLightIntensity = 5800.0f;
+	float DarkLightIntensity = 1800.0f;
 
 	/** 常态后侧补光强 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-	float NormalRimIntensity = 600.0f;
+	float NormalRimIntensity = 160.0f;
 
 	/** 腹黑态后侧边光强 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
-	float DarkRimIntensity = 5200.0f;
+	float DarkRimIntensity = 3600.0f;
+
+	/** 天花板矩形灯盘常态强度（Unitless，单灯向下照亮办公室） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
+	float CeilingRectNormalIntensity = 2600.0f;
+
+	/** 天花板矩形灯盘腹黑态强度（Unitless） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
+	float CeilingRectDarkIntensity = 1900.0f;
+
+	/** 玩家台灯暖白光色（约 3000K） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
+	FLinearColor DeskLampColor = FLinearColor(1.0f, 0.84f, 0.58f, 1.0f);
+
+	/** 玩家台灯常态亮度（Unitless） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
+	float DeskLampNormalIntensity = 1600.0f;
+
+	/** 玩家台灯腹黑态压暗亮度（Unitless） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting")
+	float DeskLampDarkIntensity = 650.0f;
 
 	/** 灯光与视角过渡速度 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Lighting", meta = (ClampMin = "1.0"))
@@ -110,10 +177,72 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake", meta = (ClampMin = "0.0"))
 	float ShakeAmplitude = 3.5f;
 
+	// --- RTS 式边缘巡视环顾参数（左右环顾 + 抬头低头，限定在工位室内安全视野内） ---
+	/** 是否启用鼠标贴边 RTS 式场景巡视环顾 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround")
+	bool bEnableEdgeLookAround = true;
+
+	/** 向左环顾最大偏航角（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "60.0"))
+	float MaxLookYawLeft = 30.0f;
+
+	/** 向右环顾最大偏航角（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "60.0"))
+	float MaxLookYawRight = 30.0f;
+
+	/** 抬头最大仰角增量（度，叠加在基础俯角之上） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "40.0"))
+	float MaxLookPitchUp = 22.0f;
+
+	/** 低头最大俯角增量（度，叠加在基础俯角之上） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "30.0"))
+	float MaxLookPitchDown = 16.0f;
+
+	/** 左右屏幕边缘触发巡视的热区占比（0.02 ~ 0.20） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.02", ClampMax = "0.20"))
+	float EdgePanZoneX = 0.065f;
+
+	/** 上下屏幕边缘触发抬头/低头的热区占比（0.02 ~ 0.20） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.02", ClampMax = "0.20"))
+	float EdgePanZoneY = 0.075f;
+
+	/** 边缘最外侧时的水平环顾转速（度/秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "5.0", ClampMax = "180.0"))
+	float EdgePanYawSpeed = 52.0f;
+
+	/** 边缘最外侧时的抬头/低头转速（度/秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "5.0", ClampMax = "120.0"))
+	float EdgePanPitchSpeed = 40.0f;
+
+	/** 巡视视角平滑插值速度 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "1.0", ClampMax = "30.0"))
+	float LookInterpSpeed = 8.5f;
+
+	/** 触发一键回正时的归位速度 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "1.0", ClampMax = "30.0"))
+	float LookRecenterInterpSpeed = 11.0f;
+
+	/** 回滑至中心附近且鼠标离开边缘时的磁吸归零阈值（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "10.0"))
+	float CenterSnapAngleDeg = 2.5f;
+
+	/** UI 开始隐去/虚化的视角偏离起始角（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.2", ClampMax = "15.0"))
+	float UIFadeStartAngleDeg = 1.5f;
+
+	/** UI 完全隐藏对话并满虚化卡牌的视角偏离角（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "1.0", ClampMax = "30.0"))
+	float UIFadeFullAngleDeg = 7.5f;
+
+	/** 左右环顾时附带的轻微探身横向视差（cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "25.0"))
+	float LookParallaxShiftY = 8.0f;
+
 	// =========================================================================
 	// 2. Functions：生命周期、光照与震屏控制
 	// =========================================================================
 
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
 
 	/** 切换 3D 工位光照（冷白老实态 <-> 暗红腹黑态） */
@@ -128,9 +257,35 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void TriggerStageCameraShake();
 
+	/** 平滑回正工位巡视视角至默认正前方 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D|LookAround")
+	void ResetLookAround(bool bInstant = false);
+
+	/** 由 UI 告知当前鼠标是否悬停在交互控件上（仅在中心视角生效，防止选牌/点摸鱼时误触边缘巡视） */
+	void SetEdgePanBlockedByUI(bool bBlocked) { bEdgePanBlockedByUI = bBlocked; }
+
+	/** 由 UI 告知当前是否正在拖拽手牌（拖拽期间锁定正视角防止误触边缘巡视） */
+	void SetDraggingCard(bool bDragging) { bExternalDraggingCard = bDragging; }
+
+	/** 当前巡视偏离度（0 = 正对工位，1 = 已移开视角应隐藏中央对话并虚化底部卡牌/摸鱼卡） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D|LookAround")
+	float GetLookAroundAlpha() const { return CurrentLookAwayAlpha; }
+
+	/** 当前是否处于偏离中心的场景巡视状态 */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D|LookAround")
+	bool IsLookingAround() const { return CurrentLookAwayAlpha > 0.05f; }
+
+	/** 获取当前视角偏移量（X = Yaw 偏移度，Y = Pitch 偏移度） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D|LookAround")
+	FVector2D GetCurrentLookOffset() const { return FVector2D(CurrentLookYawOffset, CurrentLookPitchOffset); }
+
 	/** 获取固定工位相机组件 */
 	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
 	UCameraComponent* GetDeskCamera() const { return DeskCamera; }
+
+	/** [V3 增量] 获取左偏前显示器职聊弹窗锚点世界坐标，供 UShiftMainWidget 屏幕投影对齐 WBP_DesktopIM */
+	UFUNCTION(BlueprintPure, Category = "Shift|Stage3D")
+	FVector GetMonitorPopupWorldLocation() const;
 
 	/** 蓝图扩展钩子：变脸态切换 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|Stage3D")
@@ -150,7 +305,17 @@ protected:
 
 private:
 	FVector InitialCameraRelativeLocation = FVector::ZeroVector;
+	FRotator InitialCameraRelativeRotation = FRotator(-6.5f, 0.0f, 0.0f);
 	float RemainingShakeTime = 0.0f;
+
+	float TargetLookYawOffset = 0.0f;
+	float TargetLookPitchOffset = 0.0f;
+	float CurrentLookYawOffset = 0.0f;
+	float CurrentLookPitchOffset = 0.0f;
+	float CurrentLookAwayAlpha = 0.0f;
+	bool bRecenteringLook = false;
+	bool bEdgePanBlockedByUI = false;
+	bool bExternalDraggingCard = false;
 
 	bool bTargetDarkMode = false;
 	float CurrentDarkAlpha = 0.0f;
@@ -160,6 +325,18 @@ private:
 	FLinearColor TargetSunColor = FLinearColor(0.95f, 0.96f, 1.0f, 1.0f);
 	FRotator TargetSunRotation = FRotator(-24.0f, -25.0f, 0.0f);
 
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftUIThemeDataAsset> RuntimeUITheme;
+
+	TWeakObjectPtr<UShiftWhiteboardWidget> CachedWhiteboardWidget;
+	TWeakObjectPtr<UShiftStatusBarWidget> CachedMonitorStatusWidget;
+	FTimerHandle WhiteboardEchoTimerHandle;
+
+	UShiftUIThemeDataAsset* ResolveUITheme();
+	UShiftWhiteboardWidget* EnsureWhiteboardWidgetReady();
+	UShiftStatusBarWidget* EnsureMonitorStatusWidgetReady();
+	void ClearWhiteboardEcho();
+	void UpdateEdgeLookAround(float DeltaTime);
 	void ApplyBlendedStageVisuals(float DarkAlpha);
 	void SyncAllFromSubsystem(bool bSnapLighting);
 
@@ -168,6 +345,9 @@ private:
 
 	UFUNCTION()
 	void OnFeedbackTriggeredHandler(bool bTriggerShake, const FText& EchoText);
+
+	UFUNCTION()
+	void OnFeedbackClearedHandler();
 
 	UFUNCTION()
 	void OnStateChangedHandler();
