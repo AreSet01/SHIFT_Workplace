@@ -51,6 +51,7 @@ void UShiftBottomDockWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 
 	const bool bKeyActive = Size_ShiftKeycap && Size_ShiftKeycap->IsVisible()
 		&& Btn_ShiftToggle && Btn_ShiftToggle->GetIsEnabled();
+	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ShiftToggle, bKeyActive, 1.04f);
 	const bool bKeyPressed = bKeyActive && Btn_ShiftToggle->IsPressed();
 	const float TargetHover = (bKeyActive && Btn_ShiftToggle->IsHovered() && !bKeyPressed) ? 1.0f : 0.0f;
 
@@ -96,8 +97,8 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 
 	if (Size_ShiftKeycap)
 	{
-		Size_ShiftKeycap->SetWidthOverride(bConfrontationFlipMode ? 236.0f : 216.0f);
-		Size_ShiftKeycap->SetHeightOverride(48.0f);
+		Size_ShiftKeycap->SetWidthOverride(bConfrontationFlipMode ? 256.0f : 224.0f);
+		Size_ShiftKeycap->SetHeightOverride(bConfrontationFlipMode ? 50.0f : 48.0f);
 		Size_ShiftKeycap->SetVisibility(bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 		Size_ShiftKeycap->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 	}
@@ -134,8 +135,8 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 		}
 
 		FButtonStyle KeyStyle = Btn_ShiftToggle->GetStyle();
-		KeyStyle.SetNormalPadding(FMargin(14.0f, bUseDarkVisual ? 8.0f : 6.0f, 26.0f, bUseDarkVisual ? 8.0f : 10.0f));
-		KeyStyle.SetPressedPadding(FMargin(14.0f, 10.0f, 26.0f, 6.0f));
+		KeyStyle.SetNormalPadding(FMargin(16.0f, bUseDarkVisual ? 7.0f : 6.0f, 30.0f, bUseDarkVisual ? 9.0f : 10.0f));
+		KeyStyle.SetPressedPadding(FMargin(16.0f, bUseDarkVisual ? 9.0f : 8.0f, 30.0f, bUseDarkVisual ? 7.0f : 8.0f));
 		Btn_ShiftToggle->SetStyle(KeyStyle);
 
 		if (UButtonSlot* KeyBtnSlot = Cast<UButtonSlot>(Btn_ShiftToggle->GetContentSlot()))
@@ -153,17 +154,19 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 	}
 	UpdateShiftKeyHoverVisuals();
 
-	// 2. 键帽内嵌像素箭头与标签
+	// 2. 键帽内嵌像素箭头与标签（按字号等比匹配图标尺寸：15pt 变脸用 22x22，12pt 常规用 18x18，并对齐同一水平中轴线）
 	if (Img_ShiftArrow)
 	{
+		const float ArrowPx = bConfrontationFlipMode ? 22.0f : 18.0f;
 		ShiftPixelWidgetUtils::ApplyCrispImage(
 			Img_ShiftArrow,
 			ThemeAsset ? ThemeAsset->Icon_ShiftArrow.Get() : nullptr,
-			FVector2D(16.0f, 16.0f));
+			FVector2D(ArrowPx, ArrowPx));
 		if (UHorizontalBoxSlot* ArrowSlot = Cast<UHorizontalBoxSlot>(Img_ShiftArrow->Slot))
 		{
 			ArrowSlot->SetVerticalAlignment(VAlign_Center);
-			ArrowSlot->SetPadding(FMargin(0.0f));
+			// 实测线性插值：15pt 态 Top=1.0f / 12pt 态 Top=0.5f，令图标与文字中轴线误差 <= 0.3px
+			ArrowSlot->SetPadding(FMargin(0.0f, bConfrontationFlipMode ? 1.0f : 0.5f, 0.0f, 0.0f));
 		}
 	}
 
@@ -183,7 +186,7 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 		if (UHorizontalBoxSlot* KeyTxtSlot = Cast<UHorizontalBoxSlot>(Txt_ShiftKeycap->Slot))
 		{
 			KeyTxtSlot->SetVerticalAlignment(VAlign_Center);
-			KeyTxtSlot->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 2.0f));
+			KeyTxtSlot->SetPadding(FMargin(bConfrontationFlipMode ? 6.0f : 6.0f, 0.0f, 0.0f, 0.0f));
 		}
 	}
 
@@ -248,14 +251,14 @@ void UShiftBottomDockWidget::ApplyStaticChromeAndTypography()
 
 	if (Size_ShiftKeycap)
 	{
-		Size_ShiftKeycap->SetWidthOverride(216.0f);
+		Size_ShiftKeycap->SetWidthOverride(224.0f);
 		Size_ShiftKeycap->SetHeightOverride(48.0f);
 	}
 
 	ShiftPixelWidgetUtils::ApplyCrispImage(
 		Img_ShiftArrow,
 		ThemeAsset ? ThemeAsset->Icon_ShiftArrow.Get() : nullptr,
-		FVector2D(16.0f, 16.0f));
+		FVector2D(18.0f, 18.0f));
 
 	// V3.2 精简：去除底部常驻教学提示胶囊，后续由独立新手教程系统承接
 	if (Border_TipsPill)

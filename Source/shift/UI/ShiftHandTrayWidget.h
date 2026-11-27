@@ -88,6 +88,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|HandTray")
 	void SetInspectBlurAlpha(float InAlpha);
 
+	/** [V3.6] 全局 SHIFT 翻面时对所有手牌施加从左到右 36ms 错峰波浪翻牌动效 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|HandTray")
+	void TriggerWaveFlipRipple();
+
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|HandTray")
 	bool IsAnyInteractiveControlHovered() const;
 
@@ -96,6 +100,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|HandTray")
 	UShiftCardWidget* FindCardWidgetByInstanceId(int32 InstanceId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|UI|HandTray")
+	UShiftCardWidget* FindCardWidgetByCardId(FName CardId) const;
 
 protected:
 	virtual void NativeConstruct() override;
@@ -110,11 +117,17 @@ protected:
 
 private:
 	void EnsureCardWidgetClassResolved();
-	void RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFinalPhase, bool bHandInteractive);
+	void RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFinalPhase, bool bHandInteractive, int32 ExtraSlackBlame = 0);
 	void UpdateEndCardAnimatedTransform();
 	void HandleChildCardHoverTargetChanged(EShiftColleagueId TargetColleague, bool bIsHovered);
 	void HandleChildCardBlurredClicked();
 	void ClearAllActiveCards();
+	void SyncHandWidgetsNow(
+		const UShiftGameSubsystem* Subsystem,
+		bool bAnimateSingleDraw,
+		bool bAnimateFullRedraw,
+		bool bClearExistingNewBadges);
+	void PlayDealAudioCue(bool bIsFullShuffle);
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
@@ -122,6 +135,15 @@ private:
 	/** 按 CardInstanceId 索引的存活手牌实例缓存，实现零闪烁差量复用 */
 	UPROPERTY(Transient)
 	TMap<int32, TObjectPtr<UShiftCardWidget>> ActiveCardWidgets;
+
+	/** [V4.2] 上次在 HandReady 可见时的手牌槽位映射（用于计算留存牌平滑左移像素差） */
+	TMap<int32, int32> PreviousSlotIndexByInstanceId;
+
+	int32 LastObservedHandRefreshRevision = INDEX_NONE;
+	EShiftFlowState LastObservedFlowState = EShiftFlowState::ModalPopup;
+	bool bPendingFullShuffleSwap = false;
+	float FullShuffleExitRemaining = 0.0f;
+	bool bPendingOpeningDealWhenReady = false;
 
 	bool bTriedResolveCardClass = false;
 	float CurrentInspectBlurAlpha = 0.0f;

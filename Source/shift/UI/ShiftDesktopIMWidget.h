@@ -6,11 +6,14 @@
 #include "ShiftDesktopIMWidget.generated.h"
 
 class UBorder;
+class UDataTable;
 class UHorizontalBox;
 class UImage;
+class URichTextBlock;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
+class UVerticalBox;
 
 /**
  * 通道 B：玩家桌面电脑像素职聊弹窗基类（对应 WBP_DesktopIM，宽约 380px）：
@@ -90,6 +93,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void ShowInteractionMessage(const UShiftGameSubsystem* Subsystem);
 
+	/** 控制玩家发出回复气泡是否已送达显露（配合发送短信飞行过渡动效） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
+	void SetPlayerReplyRevealed(bool bRevealed);
+
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void SetDropHighlight(bool bIsHovered);
 
@@ -98,6 +105,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|DesktopIM")
 	void BP_OnMessageArrived(bool bIsUrgentReply);
@@ -109,9 +117,35 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	/** [V4 D+B方案] 富文本关键词高亮来信主体与「全文 ▾」展开切换 */
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> DynamicIncomingVBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> Rich_IncomingMsg;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_ExpandToggleHint;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> CachedRichStyleTable;
+
+	TWeakObjectPtr<const UObject> CachedRichFontAsset;
+	bool bCachedRichMismatchAngry = false;
+	FName LastDisplayedEventId = NAME_None;
+	FString CachedConciseIncomingText;
+	FString CachedFullIncomingText;
+	bool bHasExpandableFullText = false;
+	bool bExpandedFullText = false;
+
 	bool bDropHighlighted = false;
 	bool bUrgentMode = false;
+	bool bMismatchAngryMode = false;
+	bool bHasPendingResultReply = false;
+	bool bPlayerReplyRevealed = true;
 
+	void EnsureRichIncomingWidgets();
+	void RefreshIncomingRichText();
 	void ApplyWindowChrome();
 	void ApplySenderHeader(
 		const UShiftGameSubsystem* Subsystem,

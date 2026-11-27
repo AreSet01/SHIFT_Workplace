@@ -65,11 +65,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Badge")
 	void RefreshBadge(const UShiftGameSubsystem* Subsystem, bool bInIsTargeted);
 
+	/** [V3.6] 甩锅命中时触发同事铭牌与黑锅槽的弹性弹跳高亮 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Badge")
+	void TriggerBlamePop();
+
+	/** [V4 B方案] 选卡聚光态控制：闲置无锅同事自动隐去铭牌，被瞄准/有锅/发言/巡视时立即亮起 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Badge")
+	void SetSpotlightContext(bool bInSpotlightActive, bool bInIsCurrentSpeaker);
+
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|Badge")
 	EShiftColleagueId GetColleagueId() const { return ColleagueId; }
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|Badge")
 	void BP_OnBadgeRefreshed(int32 CurrentBlame, bool bIsLeaves, bool bIsTargeted, bool bIsBoomWarn);
@@ -78,5 +87,20 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	bool bLastTargeted = false;
+	bool bLastHasActiveDebuff = false;
+	bool bLastIsGone = false;
+	int32 LastCurrentBlame = 0;
+	bool bSpotlightFocusActive = false;
+	bool bIsCurrentSpeaker = false;
+	float CurrentSpotlightVisAlpha = 1.0f;
+	float BlamePopRemaining = 0.0f;
+	float BlameHighlightRemaining = 0.0f;
+	static constexpr float BlamePopDuration = 0.36f;
+	static constexpr float BlameHighlightDuration = 2.2f;
+
 	void ApplyTypography();
+	void UpdateBlamePopTransform();
+	float ComputeDesiredBadgeOpacity() const;
+	FString GetCompactDebuffTagText(bool bJustBlamed) const;
 };

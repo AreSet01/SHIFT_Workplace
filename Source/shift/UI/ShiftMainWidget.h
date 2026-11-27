@@ -9,16 +9,24 @@
 class AShiftColleagueSpotActor;
 class AShiftOfficeStageActor;
 class UBorder;
+class UButton;
 class UDragDropOperation;
+class UHorizontalBox;
 class UShiftBottomDockWidget;
 class UShiftChoicePanelWidget;
 class UShiftColleagueBadgeWidget;
+class UShiftCutInWidget;
+class UShiftDailyDraftWidget;
 class UShiftDesktopIMWidget;
 class UShiftGameSubsystem;
 class UShiftHandTrayWidget;
 class UShiftModalOverlayWidget;
+class UShiftMorningStoryWidget;
 class UShiftSpeechBubbleWidget;
 class UShiftStatusBarWidget;
+class UShiftSystemOverlayWidget;
+class UShiftTitleOverlayWidget;
+class UShiftTutorialOverlayWidget;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
 
@@ -86,6 +94,14 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
 	TObjectPtr<UShiftModalOverlayWidget> Panel_ModalOverlay;
 
+	/** 每日下班 3 选 1 锦囊弹窗（未在蓝图绑定时由 C++ 自动创建并挂入根画布） */
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
+	TObjectPtr<UShiftDailyDraftWidget> Panel_DailyDraft;
+
+	/** [V3.6] 顶层轻量漫画爆发特效层（WBP_ShiftCutIn，ZOrder=40，HitTestInvisible） */
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
+	TObjectPtr<UShiftCutInWidget> Panel_CutIn;
+
 	// --- 3D 投影锚定层槽位（挂在主 CanvasPanel 内，NativeTick 动态对齐 3D 坐标） ---
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|WorldAnchored")
 	TObjectPtr<UShiftColleagueBadgeWidget> Badge_Li;
@@ -149,9 +165,105 @@ private:
 
 	float CurrentInspectUIAlpha = 0.0f;
 	int32 ActiveShakeStep = 0;
+	EShiftFeedbackCue ActiveShakeCue = EShiftFeedbackCue::None;
 	int32 LastShownMismatchRevision = 0;
 	FTimerHandle StageShakeTimerHandle;
 	FTimerHandle MismatchClearTimerHandle;
+	FTimerHandle BackfireWobbleTimerHandle;
+
+	// [V3.6] 对话/结算气泡弹出弹性缩放动画
+	TWeakObjectPtr<UWidget> PopAnimWidget;
+	float PopAnimElapsed = 0.0f;
+	float PopAnimDuration = 0.0f;
+	float PopAnimStartScale = 0.90f;
+	float PopAnimPeakScale = 1.04f;
+
+	// [V4] 二段回复发送过渡动效（远程模拟发短信飞入左窗；在座将话语飞向同事气泡并触发立牌弹跳）
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> FlyingReplyBubble;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> FlyingReplyText;
+
+	EShiftFlowState LastObservedFlowState = EShiftFlowState::HandReady;
+	bool bAudioStateInitialized = false;
+	EShiftModalType LastAudioModalType = EShiftModalType::None;
+	FName LastNotifiedIMEventId;
+	bool bFlyingReplyActive = false;
+	bool bFlyingReplyTargetIsIM = false;
+	EShiftColleagueId FlyingReplyTargetColleague = EShiftColleagueId::None;
+	float FlyingReplyElapsed = 0.0f;
+	float FlyingReplyDuration = 0.28f;
+	FVector2D FlyingReplyStartPos = FVector2D::ZeroVector;
+	FVector2D FlyingReplyEndPos = FVector2D::ZeroVector;
+
+	// --- 每日锦囊 3 选 1 兜底实例、开始标题层、系统设置/手册/暂停层、右上角菜单键与左上角锦囊栏 ---
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftDailyDraftWidget> RuntimeDailyDraftWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftTitleOverlayWidget> RuntimeTitleOverlayWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftMorningStoryWidget> RuntimeMorningStoryWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftSystemOverlayWidget> RuntimeSystemOverlayWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftTutorialOverlayWidget> RuntimeTutorialOverlayWidget;
+
+	int32 LastMorningBounceDayIndex = INDEX_NONE;
+	int32 LastMorningBounceLineIndex = INDEX_NONE;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> Btn_TopMenuToggle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_TopMenuLabel;
+
+	bool bLogicalTopMenuVisible = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> ActivePerksBarContainer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHorizontalBox> ActivePerksRow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHorizontalBox> ActiveDebuffsRow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> ActivePerkTooltipBorder;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_PerkTooltipTitle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_PerkTooltipStatus;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_PerkTooltipDesc;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_PerkTooltipFlavor;
+
+	struct FActivePerkBadgeEntry
+	{
+		TWeakObjectPtr<UBorder> BadgeBorder;
+		FName PerkId;
+	};
+	struct FActiveDebuffBadgeEntry
+	{
+		TWeakObjectPtr<UBorder> BadgeBorder;
+		EShiftColleagueId SourceColleague = EShiftColleagueId::None;
+		EShiftColleagueDebuffType DebuffType = EShiftColleagueDebuffType::None;
+	};
+	TArray<FActivePerkBadgeEntry> ActivePerkBadgeEntries;
+	TArray<FActiveDebuffBadgeEntry> ActiveDebuffBadgeEntries;
+	FName HoveredActivePerkId;
+	EShiftColleagueDebuffType HoveredActiveDebuffType = EShiftColleagueDebuffType::None;
+	bool bLogicalActivePerksVisible = false;
 
 	UFUNCTION()
 	void HandleSubsystemStateChanged();
@@ -163,7 +275,25 @@ private:
 	void HandleSubsystemFeedback(bool bShake, const FText& EchoText);
 
 	UFUNCTION()
+	void HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& CueData);
+
+	UFUNCTION()
 	void HandleSubsystemFeedbackCleared();
+
+	UFUNCTION()
+	void HandleSubsystemPauseStateChanged(bool bIsPaused);
+
+	UFUNCTION()
+	void HandleSubsystemSettingsChanged();
+
+	UFUNCTION()
+	void HandleSubsystemTutorialNudge(const FText& NudgeText);
+
+	UFUNCTION()
+	void OnTopMenuToggleClicked();
+
+	void HandleTitleOpenManual();
+	void HandleTitleOpenSettings();
 
 	void HandleCardHoverTargetChanged(EShiftColleagueId TargetColleague, bool bIsHovered);
 	void RequestResetLookAround();
@@ -196,6 +326,28 @@ private:
 	void ShowMismatchPopup(const UShiftGameSubsystem* Subsystem);
 	void HideMismatchPopup();
 
-	void TriggerStageShake();
+	void TriggerStageShake(EShiftFeedbackCue ShakeCue = EShiftFeedbackCue::ConfrontationShift);
 	void StepStageShake();
+	void TriggerBackfireWobble();
+	void TriggerWidgetPop(UWidget* TargetWidget, float StartScale = 0.90f, float PeakScale = 1.04f, float Duration = 0.18f);
+	void UpdateWidgetPopAnim(float InDeltaTime);
+
+	void EnsureFlyingReplyBubbleCreated();
+	void StartFlyingReplyTransition(const UShiftGameSubsystem* Subsystem);
+	void UpdateFlyingReplyAnim(float InDeltaTime);
+	void RevealDeliveredPlayerReply();
+	void StopFlyingReplyImmediate(bool bRevealPending);
+
+	UShiftDailyDraftWidget* EnsureDailyDraftWidgetCreated();
+	UShiftTitleOverlayWidget* EnsureTitleOverlayWidgetCreated();
+	UShiftMorningStoryWidget* EnsureMorningStoryWidgetCreated();
+	UShiftSystemOverlayWidget* EnsureSystemOverlayWidgetCreated();
+	UShiftTutorialOverlayWidget* EnsureTutorialOverlayWidgetCreated();
+	void UpdateTutorialOverlay(float InDeltaTime);
+	void EnsureTopMenuButtonCreated();
+	void RefreshTopMenuButtonChrome(bool bDarkMode);
+	void EnsureActivePerksHudCreated();
+	void RefreshActivePerksBar(const UShiftGameSubsystem* Subsystem);
+	void UpdateActivePerkTooltipHover();
+	bool IsAnyActivePerkBadgeHovered() const;
 };

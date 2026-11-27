@@ -4,10 +4,18 @@
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
 #include "Core/ShiftTypes.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Image.h"
+#include "Components/PanelWidget.h"
+#include "Components/RichTextBlock.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
+#include "Framework/Text/TextLayout.h"
+#include "InputCoreTypes.h"
 #include "Layout/Geometry.h"
 #include "Styling/SlateColor.h"
 
@@ -15,9 +23,180 @@ void UShiftSpeechBubbleWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	EnsureRichDialogueWidgets();
 	ApplyBubbleChrome();
 	ApplyTypography();
 	ApplyTailDirection(bTailPointsLeft);
+}
+
+FReply UShiftSpeechBubbleWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && bHasExpandableFullText)
+	{
+		const bool bInsideBubble = Border_BubbleFrame
+			? Border_BubbleFrame->GetCachedGeometry().IsUnderLocation(InMouseEvent.GetScreenSpacePosition())
+			: true;
+		if (bInsideBubble)
+		{
+			bExpandedFullText = !bExpandedFullText;
+			ShiftPixelWidgetUtils::PlayUISound(
+				this,
+				ThemeAsset.Get(),
+				bExpandedFullText ? ShiftPixelWidgetUtils::EShiftUISoundKind::Click : ShiftPixelWidgetUtils::EShiftUISoundKind::Cancel,
+				0.76f,
+				bExpandedFullText ? 1.12f : 0.98f);
+			RefreshDialogueRichText();
+			ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
+			return FReply::Handled();
+		}
+	}
+	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+void UShiftSpeechBubbleWidget::EnsureRichDialogueWidgets()
+{
+	if (Rich_DialogueBody && Txt_ExpandToggleHint)
+	{
+		return;
+	}
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	UPanelWidget* ContainerPanel = nullptr;
+	if (Txt_DialogueBody)
+	{
+		ContainerPanel = Txt_DialogueBody->GetParent();
+	}
+	if (!ContainerPanel && Border_BubbleFrame)
+	{
+		ContainerPanel = Cast<UPanelWidget>(Border_BubbleFrame->GetContent());
+	}
+	if (!ContainerPanel)
+	{
+		return;
+	}
+
+	Rich_DialogueBody = WidgetTree->ConstructWidget<URichTextBlock>(URichTextBlock::StaticClass());
+	Txt_ExpandToggleHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	if (!Rich_DialogueBody || !Txt_ExpandToggleHint)
+	{
+		return;
+	}
+
+	Rich_DialogueBody->SetAutoWrapText(true);
+	Rich_DialogueBody->SetLineHeightPercentage(1.32f);
+	Rich_DialogueBody->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	Txt_ExpandToggleHint->SetJustification(ETextJustify::Right);
+	Txt_ExpandToggleHint->SetVisibility(ESlateVisibility::Collapsed);
+
+	if (UPanelSlot* RichSlot = ContainerPanel->AddChild(Rich_DialogueBody))
+	{
+		if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(RichSlot))
+		{
+			VSlot->SetHorizontalAlignment(HAlign_Fill);
+			VSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 0.0f));
+		}
+	}
+	if (UPanelSlot* HintSlot = ContainerPanel->AddChild(Txt_ExpandToggleHint))
+	{
+		if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(HintSlot))
+		{
+			VSlot->SetHorizontalAlignment(HAlign_Right);
+			VSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 0.0f));
+		}
+	}
+	if (Txt_DialogueBody)
+	{
+		Txt_DialogueBody->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UShiftSpeechBubbleWidget::RefreshDialogueRichText()
+{
+	EnsureRichDialogueWidgets();
+
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const bool bDarkSurface = bDropHighlighted || bInteractionVisualMode || bMismatchAngryMode;
+	if (!CachedRichStyleTable ||
+		CachedRichFontAsset.Get() != FontAsset ||
+		bCachedRichDarkSurface != bDarkSurface ||
+		bCachedRichDropHighlight != bDropHighlighted ||
+		bCachedRichMismatchAngry != bMismatchAngryMode)
+	{
+		const FLinearColor BodyColor = bMismatchAngryMode
+			? ShiftPixelStyle::BrassHighlight()
+			: (bDropHighlighted
+				? ShiftPixelStyle::PaperCream()
+				: (bInteractionVisualMode ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
+		const FVector2D BodyShadow = bDarkSurface ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector;
+		CachedRichStyleTable = ShiftPixelWidgetUtils::CreatePixelRichTextStyleSet(
+			this,
+			FontAsset,
+			ShiftPixelStyle::FontSizeMD,
+			BodyColor,
+			bDarkSurface,
+			BodyShadow);
+		CachedRichFontAsset = FontAsset;
+		bCachedRichDarkSurface = bDarkSurface;
+		bCachedRichDropHighlight = bDropHighlighted;
+		bCachedRichMismatchAngry = bMismatchAngryMode;
+		if (Rich_DialogueBody && CachedRichStyleTable)
+		{
+			Rich_DialogueBody->SetTextStyleSet(CachedRichStyleTable);
+		}
+	}
+
+	const FString& DisplayRaw = (!bHasExpandableFullText || bExpandedFullText)
+		? CachedFullDialogueText
+		: CachedConciseDialogueText;
+	const FString HighlightedMarkup = bMismatchAngryMode
+		? ShiftPixelWidgetUtils::EscapeRichTextMarkup(DisplayRaw)
+		: ShiftPixelWidgetUtils::FormatRichKeywords(DisplayRaw, 3);
+
+	if (Rich_DialogueBody)
+	{
+		if (CachedRichStyleTable && Rich_DialogueBody->GetTextStyleSet() != CachedRichStyleTable)
+		{
+			Rich_DialogueBody->SetTextStyleSet(CachedRichStyleTable);
+		}
+		Rich_DialogueBody->SetText(FText::FromString(HighlightedMarkup));
+		Rich_DialogueBody->SetLineHeightPercentage(1.32f);
+		Rich_DialogueBody->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+	if (Txt_DialogueBody)
+	{
+		Txt_DialogueBody->SetText(FText::FromString(DisplayRaw));
+		Txt_DialogueBody->SetVisibility(Rich_DialogueBody ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+	}
+
+	if (Txt_ExpandToggleHint)
+	{
+		if (bHasExpandableFullText)
+		{
+			Txt_ExpandToggleHint->SetText(FText::FromString(bExpandedFullText ? TEXT("收起 ▲") : TEXT("展开原文 ▼")));
+			Txt_ExpandToggleHint->SetColorAndOpacity(FSlateColor(
+				bDarkSurface ? ShiftPixelStyle::SteelHighlight() : ShiftPixelStyle::SteelLight()));
+			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+				Txt_ExpandToggleHint,
+				FontAsset,
+				ShiftPixelStyle::FontSizeXS,
+				bDarkSurface ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
+			Txt_ExpandToggleHint->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			Txt_ExpandToggleHint->SetText(FText::GetEmpty());
+			Txt_ExpandToggleHint->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	if (Border_BubbleFrame)
+	{
+		Border_BubbleFrame->SetCursor(bHasExpandableFullText ? EMouseCursor::Hand : EMouseCursor::Default);
+	}
 }
 
 void UShiftSpeechBubbleWidget::InitPanel(const UShiftUIThemeDataAsset* InTheme)
@@ -37,6 +216,13 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 	}
 
 	bInteractionVisualMode = false;
+	bMismatchAngryMode = Subsystem->IsMismatchBeatActive() && !Subsystem->GetEventReactionText().IsEmpty();
+	bSoftGraceMismatchMode = bMismatchAngryMode && Subsystem->IsSoftGraceMismatchActive();
+	if (bMismatchAngryMode && bDropHighlighted)
+	{
+		bDropHighlighted = false;
+		BP_OnDropZoneHoverChanged(false);
+	}
 	bTailPointsLeft = bPointTailLeft;
 	bLastPhaseResolved = Subsystem->IsPhaseResolved();
 	bLastReactionBad = Subsystem->IsEventReactionBad();
@@ -86,14 +272,38 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 		}
 	}
 
-	// 3. 主台词正文
-	if (Txt_DialogueBody)
+	// 3. [V4 B+D方案] 主台词正文：不切题 0.8s 顿挫期间就地替换为对方怒怼红框，常态展示 1 行精炼核心句 + 关键词高亮
+	if (bMismatchAngryMode)
 	{
-		Txt_DialogueBody->SetText(FText::FromString(
-			ShiftPixelWidgetUtils::SanitizePixelString(CurrentEvent.DialogueText.ToString())));
+		const FString AngryClean = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetEventReactionText().ToString());
+		const FString AngryLine = FString::Printf(TEXT("「%s」"), *AngryClean);
+		CachedFullDialogueText = AngryLine;
+		CachedConciseDialogueText = AngryLine;
+		bHasExpandableFullText = false;
+		bExpandedFullText = true;
 	}
+	else
+	{
+		const FString FullClean = ShiftPixelWidgetUtils::SanitizePixelString(CurrentEvent.DialogueText.ToString());
+		const FString ConciseClean = ShiftPixelWidgetUtils::GetConciseEventDialogue(CurrentEvent.EventId, FullClean);
+		if (LastDisplayedEventId != CurrentEvent.EventId)
+		{
+			LastDisplayedEventId = CurrentEvent.EventId;
+			bExpandedFullText = false;
+		}
+		CachedFullDialogueText = FullClean;
+		CachedConciseDialogueText = ConciseClean;
+		bHasExpandableFullText = (!ConciseClean.IsEmpty() && ConciseClean != FullClean);
+	}
+	RefreshDialogueRichText();
 
 	// 4. V3.2 独立拆出：不匹配反问由 UShiftMainWidget::Border_MismatchPopup 单独弹出，气泡内保持整洁
+	bHasPendingResultReply = false;
+	bPlayerReplyRevealed = true;
+	if (DynamicPlayerReplyBorder)
+	{
+		ShiftPixelWidgetUtils::TriggerSmoothReplyUnfold(WidgetTree, DynamicPlayerReplyBorder, false, false);
+	}
 	if (Txt_ReactionLine)
 	{
 		Txt_ReactionLine->SetText(FText::GetEmpty());
@@ -122,6 +332,8 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 	}
 
 	bInteractionVisualMode = true;
+	bMismatchAngryMode = false;
+	bSoftGraceMismatchMode = false;
 	bTailPointsLeft = bPointTailLeft;
 	bLastPhaseResolved = Subsystem->IsPhaseResolved();
 	bLastReactionBad = false;
@@ -137,6 +349,10 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 	const FShiftEventDefinition& CurrentEvent = Subsystem->GetCurrentEvent();
 	const FShiftChoiceTimeInteraction& Inter = Subsystem->GetActiveInteraction();
 	const bool bIsResult = (FlowState == EShiftFlowState::ShiftResult);
+	if (!bIsResult)
+	{
+		bPlayerReplyRevealed = true;
+	}
 
 	const FText& EffectiveSpeaker = !Inter.CurrentBranch.ResponderName.IsEmpty()
 		? Inter.CurrentBranch.ResponderName
@@ -195,14 +411,72 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 		}
 	}
 
-	// 3. 同事反驳 / 追问正文
-	if (Txt_DialogueBody)
+	// 3. 同事反驳 / 追问正文（完整展示全部线索 + 关键词高亮）
+	const FString ReplyFullClean = ShiftPixelWidgetUtils::SanitizePixelString(Inter.CurrentBranch.ReplyText.ToString());
+	CachedFullDialogueText = ReplyFullClean;
+	CachedConciseDialogueText = ReplyFullClean;
+	bHasExpandableFullText = false;
+	bExpandedFullText = true;
+	RefreshDialogueRichText();
+
+	// 4. ShiftResult 状态下在同事气泡下方挂载与左窗同款的玩家回话气泡（飞达工位后显露，与远程职聊完全对称）
+	const FString PlayerSayClean = bIsResult
+		? ShiftPixelWidgetUtils::SanitizePixelString(Inter.ChosenResult.PlayerSay.ToString())
+		: FString();
+	bHasPendingResultReply = (bIsResult && !PlayerSayClean.IsEmpty());
+	if (bHasPendingResultReply)
 	{
-		Txt_DialogueBody->SetText(FText::FromString(
-			ShiftPixelWidgetUtils::SanitizePixelString(Inter.CurrentBranch.ReplyText.ToString())));
+		EnsureDynamicPlayerReplyWidgets();
+		const bool bShifted = Inter.bChoseShiftFace;
+		if (DynamicPlayerReplyBorder)
+		{
+			ShiftPixelWidgetUtils::TriggerSmoothReplyUnfold(WidgetTree, DynamicPlayerReplyBorder, bPlayerReplyRevealed, false);
+			if (bShifted)
+			{
+				ShiftPixelWidgetUtils::ApplyNineSliceBorder(
+					DynamicPlayerReplyBorder,
+					ThemeAsset ? ThemeAsset->UI_BubbleBoxDark.Get() : nullptr,
+					ShiftSliceMargins::BubbleBox,
+					ShiftPixelStyle::FromHex(TEXT("#55122D")),
+					FLinearColor::White,
+					1.0f);
+			}
+			else
+			{
+				ShiftPixelWidgetUtils::ApplyNineSliceBorder(
+					DynamicPlayerReplyBorder,
+					ThemeAsset ? ThemeAsset->UI_BubbleBoxLight.Get() : nullptr,
+					ShiftSliceMargins::BubbleBox,
+					ShiftPixelStyle::SkyLight(),
+					ShiftPixelStyle::SkyLight(),
+					1.0f);
+			}
+			DynamicPlayerReplyBorder->SetPadding(FMargin(14.0f, 10.0f, 14.0f, 12.0f));
+		}
+
+		if (DynamicPlayerReplyText)
+		{
+			const FString ReplyLine = FString::Printf(
+				TEXT("我（%s）：「%s」"),
+				bShifted ? TEXT("当场变脸!") : TEXT("顺着说"),
+				*PlayerSayClean);
+			DynamicPlayerReplyText->SetText(FText::FromString(ReplyLine));
+			DynamicPlayerReplyText->SetColorAndOpacity(FSlateColor(
+				bShifted ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
+			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+				DynamicPlayerReplyText,
+				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+				ShiftPixelStyle::FontSizeSM,
+				bShifted ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
+			DynamicPlayerReplyText->SetAutoWrapText(true);
+			DynamicPlayerReplyText->SetLineHeightPercentage(1.30f);
+		}
+	}
+	else if (DynamicPlayerReplyBorder)
+	{
+		ShiftPixelWidgetUtils::TriggerSmoothReplyUnfold(WidgetTree, DynamicPlayerReplyBorder, false, false);
 	}
 
-	// 4. 玩家揭晓台词由下方 WBP_ChoiceDeckBar 集中展示，气泡内折叠反应行防重复
 	if (Txt_ReactionLine)
 	{
 		Txt_ReactionLine->SetText(FText::GetEmpty());
@@ -221,6 +495,68 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 	ApplyTailDirection(bPointTailLeft);
 
 	BP_OnBubblePopped(true);
+}
+
+void UShiftSpeechBubbleWidget::SetPlayerReplyRevealed(bool bRevealed)
+{
+	const bool bJustRevealing = (bRevealed && !bPlayerReplyRevealed && bHasPendingResultReply);
+	bPlayerReplyRevealed = bRevealed;
+	if (DynamicPlayerReplyBorder)
+	{
+		ShiftPixelWidgetUtils::TriggerSmoothReplyUnfold(
+			WidgetTree,
+			DynamicPlayerReplyBorder,
+			bHasPendingResultReply && bPlayerReplyRevealed,
+			bJustRevealing);
+	}
+}
+
+void UShiftSpeechBubbleWidget::EnsureDynamicPlayerReplyWidgets()
+{
+	if (DynamicPlayerReplyBorder && DynamicPlayerReplyText)
+	{
+		return;
+	}
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	UPanelWidget* ContainerPanel = nullptr;
+	if (Txt_ReactionLine)
+	{
+		ContainerPanel = Txt_ReactionLine->GetParent();
+	}
+	if (!ContainerPanel && Txt_DialogueBody)
+	{
+		ContainerPanel = Txt_DialogueBody->GetParent();
+	}
+	if (!ContainerPanel && Border_BubbleFrame)
+	{
+		ContainerPanel = Cast<UPanelWidget>(Border_BubbleFrame->GetContent());
+	}
+	if (!ContainerPanel)
+	{
+		return;
+	}
+
+	DynamicPlayerReplyBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	DynamicPlayerReplyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	if (!DynamicPlayerReplyBorder || !DynamicPlayerReplyText)
+	{
+		return;
+	}
+
+	DynamicPlayerReplyText->SetAutoWrapText(true);
+	DynamicPlayerReplyBorder->SetContent(DynamicPlayerReplyText);
+	DynamicPlayerReplyBorder->SetVisibility(ESlateVisibility::Collapsed);
+
+	UPanelSlot* AddedSlot = ContainerPanel->AddChild(DynamicPlayerReplyBorder);
+	if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(AddedSlot))
+	{
+		VSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
+		VSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
 }
 
 void UShiftSpeechBubbleWidget::SetDropHighlight(bool bIsHovered)
@@ -275,7 +611,24 @@ void UShiftSpeechBubbleWidget::ApplyBubbleChrome()
 		return;
 	}
 
-	if (bDropHighlighted)
+	if (bMismatchAngryMode)
+	{
+		FSlateBrush AngryBubbleBrush;
+		AngryBubbleBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+		AngryBubbleBrush.TintColor = FSlateColor(bSoftGraceMismatchMode
+			? ShiftPixelStyle::FromHex(TEXT("#4A2B0A"))
+			: ShiftPixelStyle::FromHex(TEXT("#5A0D1C")));
+		AngryBubbleBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+		AngryBubbleBrush.OutlineSettings.Color = FSlateColor(bSoftGraceMismatchMode
+			? ShiftPixelStyle::BrassGold()
+			: ShiftPixelStyle::Red());
+		AngryBubbleBrush.OutlineSettings.Width = 4.0f;
+		AngryBubbleBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+		AngryBubbleBrush.OutlineSettings.bUseBrushTransparency = false;
+		Border_BubbleFrame->SetBrush(AngryBubbleBrush);
+		Border_BubbleFrame->SetBrushColor(FLinearColor::White);
+	}
+	else if (bDropHighlighted)
 	{
 		UTexture2D* DropTex = ThemeAsset ? ThemeAsset->UI_DialogFrame_Drop.Get() : nullptr;
 		ShiftPixelWidgetUtils::ApplyNineSliceBorder(
@@ -319,8 +672,10 @@ void UShiftSpeechBubbleWidget::ApplyBubbleChrome()
 			1.0f);
 	}
 
-	// 三态保持一致内边距，使用无尾巴 9-Slice 气泡框后底部无需预留旧内置尾巴高度
-	Border_BubbleFrame->SetPadding(FMargin(12.0f, 10.0f, 12.0f, 10.0f));
+	// 常规/暗面留足 16/13 内边距避免文字紧贴气泡线；拖拽高亮使用 UI_DialogFrame_Drop 时避让四角金属角标
+	Border_BubbleFrame->SetPadding(bDropHighlighted
+		? FMargin(22.0f, 18.0f, 22.0f, 18.0f)
+		: FMargin(16.0f, 13.0f, 16.0f, 13.0f));
 }
 
 void UShiftSpeechBubbleWidget::ApplyTailDirection(bool bPointTailLeft)
@@ -329,7 +684,13 @@ void UShiftSpeechBubbleWidget::ApplyTailDirection(bool bPointTailLeft)
 
 	// 尖角贴图底色为纯白 #FFFFFF + 灰斜边 + 纯黑描边，通过 TintColor 与当前气泡底色严丝合缝匹配
 	FLinearColor TailTint = ShiftPixelStyle::BubbleFrontBg();
-	if (bDropHighlighted)
+	if (bMismatchAngryMode)
+	{
+		TailTint = bSoftGraceMismatchMode
+			? ShiftPixelStyle::FromHex(TEXT("#4A2B0A"))
+			: ShiftPixelStyle::FromHex(TEXT("#5A0D1C"));
+	}
+	else if (bDropHighlighted)
 	{
 		TailTint = ShiftPixelStyle::BrassGold();
 	}
@@ -376,8 +737,8 @@ void UShiftSpeechBubbleWidget::ApplyTailDirection(bool bPointTailLeft)
 void UShiftSpeechBubbleWidget::ApplyTypography()
 {
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
-	// 拖拽金框（内底 #222B45）与二段交锋（暗紫 #3B1533）均为深底；常态事件（暖米 #FFFDF7）为浅底
-	const bool bDarkSurface = bDropHighlighted || bInteractionVisualMode;
+	// 拖拽金框（内底 #222B45）、二段交锋（暗紫 #3B1533）与不切题怒怼（暗红 #5A0D1C）均为深底；常态事件为浅底
+	const bool bDarkSurface = bDropHighlighted || bInteractionVisualMode || bMismatchAngryMode;
 	const FVector2D BodyShadow = bDarkSurface ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector;
 	const FVector2D TitleShadow = bDarkSurface ? FVector2D(2.0f, 2.0f) : FVector2D::ZeroVector;
 
@@ -385,22 +746,26 @@ void UShiftSpeechBubbleWidget::ApplyTypography()
 	if (Txt_SpeakerName)
 	{
 		Txt_SpeakerName->SetColorAndOpacity(FSlateColor(
-			bDarkSurface ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::InkDark()));
+			bMismatchAngryMode ? ShiftPixelStyle::OrangeLight()
+			: (bDarkSurface ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::InkDark())));
 	}
 
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_SpeakerRole, FontAsset, ShiftPixelStyle::FontSizeXS, BodyShadow);
 	if (Txt_SpeakerRole)
 	{
 		Txt_SpeakerRole->SetColorAndOpacity(FSlateColor(
-			bDarkSurface ? ShiftPixelStyle::SteelHighlight() : ShiftPixelStyle::Dim()));
+			bMismatchAngryMode ? ShiftPixelStyle::QuotePink()
+			: (bDarkSurface ? ShiftPixelStyle::SteelHighlight() : ShiftPixelStyle::Dim())));
 	}
 
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_DialogueBody, FontAsset, ShiftPixelStyle::FontSizeMD, BodyShadow);
 	if (Txt_DialogueBody)
 	{
-		const FLinearColor BodyColor = bDropHighlighted
-			? ShiftPixelStyle::PaperCream()
-			: (bInteractionVisualMode ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk());
+		const FLinearColor BodyColor = bMismatchAngryMode
+			? ShiftPixelStyle::BrassHighlight()
+			: (bDropHighlighted
+				? ShiftPixelStyle::PaperCream()
+				: (bInteractionVisualMode ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
 		Txt_DialogueBody->SetColorAndOpacity(FSlateColor(BodyColor));
 		Txt_DialogueBody->SetLineHeightPercentage(1.30f);
 	}
@@ -436,5 +801,9 @@ void UShiftSpeechBubbleWidget::ApplyTypography()
 	{
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_DropBadge, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D::ZeroVector);
 		Txt_DropBadge->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
+	}
+	if (Rich_DialogueBody)
+	{
+		RefreshDialogueRichText();
 	}
 }

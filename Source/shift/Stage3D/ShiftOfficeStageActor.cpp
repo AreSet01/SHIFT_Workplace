@@ -75,6 +75,8 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	MonitorStatusWidgetComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	MonitorStatusWidgetComp->SetGenerateOverlapEvents(false);
 	MonitorStatusWidgetComp->SetCastShadow(false);
+	MonitorStatusWidgetComp->SetManuallyRedraw(true);
+	MonitorStatusWidgetComp->SetTickMode(ETickMode::Disabled);
 
 	// [V3 增量] 正中后景 3D 白板 World-Space 日程/KPI 看板组件（紧贴正中 SM_Whiteboard 书写面，面向 -X 玩家相机，可在细节面板微调）
 	WhiteboardWidgetComp = CreateDefaultSubobject<UWidgetComponent>(TEXT("WhiteboardWidgetComp"));
@@ -93,6 +95,8 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	WhiteboardWidgetComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WhiteboardWidgetComp->SetGenerateOverlapEvents(false);
 	WhiteboardWidgetComp->SetCastShadow(false);
+	WhiteboardWidgetComp->SetManuallyRedraw(true);
+	WhiteboardWidgetComp->SetTickMode(ETickMode::Disabled);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshFinder(TEXT("/Engine/BasicShapes/Cube"));
 	if (CubeMeshFinder.Succeeded())
@@ -244,8 +248,12 @@ void AShiftOfficeStageActor::BeginPlay()
 		{
 			GS->OnFaceModeChanged.AddDynamic(this, &AShiftOfficeStageActor::OnFaceModeChangedHandler);
 			GS->OnFeedbackTriggered.AddDynamic(this, &AShiftOfficeStageActor::OnFeedbackTriggeredHandler);
+			GS->OnFeedbackCueTriggered.AddDynamic(this, &AShiftOfficeStageActor::OnFeedbackCueTriggeredHandler);
 			GS->OnFeedbackCleared.AddDynamic(this, &AShiftOfficeStageActor::OnFeedbackClearedHandler);
 			GS->OnStateChanged.AddDynamic(this, &AShiftOfficeStageActor::OnStateChangedHandler);
+			GS->OnSettingsChanged.AddDynamic(this, &AShiftOfficeStageActor::OnSettingsChangedHandler);
+			TitleCameraBlendAlpha = (GS->GetFlowState() == EShiftFlowState::TitleScreen) ? 1.0f : 0.0f;
+			SyncUserSettingsFromSubsystem();
 			SyncAllFromSubsystem(true);
 		}
 	}
@@ -264,8 +272,10 @@ void AShiftOfficeStageActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		{
 			GS->OnFaceModeChanged.RemoveDynamic(this, &AShiftOfficeStageActor::OnFaceModeChangedHandler);
 			GS->OnFeedbackTriggered.RemoveDynamic(this, &AShiftOfficeStageActor::OnFeedbackTriggeredHandler);
+			GS->OnFeedbackCueTriggered.RemoveDynamic(this, &AShiftOfficeStageActor::OnFeedbackCueTriggeredHandler);
 			GS->OnFeedbackCleared.RemoveDynamic(this, &AShiftOfficeStageActor::OnFeedbackClearedHandler);
 			GS->OnStateChanged.RemoveDynamic(this, &AShiftOfficeStageActor::OnStateChangedHandler);
+			GS->OnSettingsChanged.RemoveDynamic(this, &AShiftOfficeStageActor::OnSettingsChangedHandler);
 		}
 	}
 
@@ -276,30 +286,108 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// 1. 平滑过渡灯光色温与腹黑 FOV 压迫推近
+	// 1. 平滑过渡灯光色温、爆灯脉冲与 FOV 冲击回弹
+	bool bNeedVisualRefresh = false;
 	const float TargetAlpha = bTargetDarkMode ? 1.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(CurrentDarkAlpha, TargetAlpha, 0.001f))
 	{
 		CurrentDarkAlpha = FMath::FInterpTo(CurrentDarkAlpha, TargetAlpha, DeltaTime, VisualBlendSpeed);
+		bNeedVisualRefresh = true;
+	}
+
+	if (FOVPunchHoldTime > 0.0f)
+	{
+		FOVPunchHoldTime = FMath::Max(0.0f, FOVPunchHoldTime - DeltaTime);
+		bNeedVisualRefresh = true;
+	}
+	else if (!FMath::IsNearlyZero(CurrentFOVPunch, 0.02f))
+	{
+		CurrentFOVPunch = FMath::FInterpTo(CurrentFOVPunch, 0.0f, DeltaTime, FOVPunchRecoverSpeed);
+		if (FMath::Abs(CurrentFOVPunch) < 0.03f) { CurrentFOVPunch = 0.0f; }
+		bNeedVisualRefresh = true;
+	}
+
+	if (LightFlashAlpha > 0.0f)
+	{
+		LightFlashAlpha = FMath::Max(0.0f, LightFlashAlpha - DeltaTime * LightFlashDecayRate);
+		bNeedVisualRefresh = true;
+	}
+
+	// 0. 开始标题大厅相机机位平滑过渡（TitleScreen <-> 第一人称工位落座约 0.55s）
+	{
+		const UGameInstance* GI = GetGameInstance();
+		const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
+		const float TargetTitleAlpha = (GS && GS->GetFlowState() == EShiftFlowState::TitleScreen) ? 1.0f : 0.0f;
+		if (!FMath::IsNearlyEqual(TitleCameraBlendAlpha, TargetTitleAlpha, 0.001f))
+		{
+			TitleCameraBlendAlpha = FMath::FInterpTo(TitleCameraBlendAlpha, TargetTitleAlpha, DeltaTime, TitleCameraBlendSpeed);
+			if (FMath::Abs(TitleCameraBlendAlpha - TargetTitleAlpha) < 0.002f)
+			{
+				TitleCameraBlendAlpha = TargetTitleAlpha;
+			}
+			bNeedVisualRefresh = true;
+		}
+		if (TitleCameraBlendAlpha > 0.001f)
+		{
+			TitleSwayElapsed += DeltaTime;
+		}
+	}
+
+	if (bNeedVisualRefresh)
+	{
 		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+	}
+
+	// Roll 倾斜 / Pitch 点头 / Yaw 偏头看同事 弹性回正
+	if (RollPunchHoldTime > 0.0f)
+	{
+		RollPunchHoldTime = FMath::Max(0.0f, RollPunchHoldTime - DeltaTime);
+	}
+	else if (!FMath::IsNearlyZero(CurrentRollPunch, 0.02f))
+	{
+		CurrentRollPunch = FMath::FInterpTo(CurrentRollPunch, 0.0f, DeltaTime, 10.0f);
+		if (FMath::Abs(CurrentRollPunch) < 0.03f) { CurrentRollPunch = 0.0f; }
+	}
+	if (!FMath::IsNearlyZero(CurrentPitchPunch, 0.02f))
+	{
+		CurrentPitchPunch = FMath::FInterpTo(CurrentPitchPunch, 0.0f, DeltaTime, 12.0f);
+		if (FMath::Abs(CurrentPitchPunch) < 0.03f) { CurrentPitchPunch = 0.0f; }
+	}
+	if (!FMath::IsNearlyZero(CurrentYawImpulse, 0.02f))
+	{
+		CurrentYawImpulse = FMath::FInterpTo(CurrentYawImpulse, 0.0f, DeltaTime, 4.2f);
+		if (FMath::Abs(CurrentYawImpulse) < 0.03f) { CurrentYawImpulse = 0.0f; }
 	}
 
 	// 2. RTS 式屏幕边缘巡视环顾（左右环顾 + 抬头低头）
 	UpdateEdgeLookAround(DeltaTime);
 
-	// 3. 阻尼相机震屏 + 探身横向视差 + 旋转统一写回 DeskCamera
+	// 3. 分级阻尼相机震屏（全向重击 vs 纯横向摇头抖）+ 探身横向视差 + 旋转统一写回 DeskCamera
 	FVector CurrentShakeOffset = FVector::ZeroVector;
+	float HorizontalHeadShakeYaw = 0.0f;
 	if (RemainingShakeTime > 0.0f)
 	{
 		RemainingShakeTime = FMath::Max(0.0f, RemainingShakeTime - DeltaTime);
 		if (RemainingShakeTime > 0.0f)
 		{
-			const float Decay = FMath::Clamp(RemainingShakeTime / FMath::Max(0.01f, ShakeDuration), 0.0f, 1.0f);
-			const float CurrentAmp = ShakeAmplitude * Decay;
-			CurrentShakeOffset = FVector(
-				0.0f,
-				FMath::FRandRange(-CurrentAmp, CurrentAmp),
-				FMath::FRandRange(-CurrentAmp * 0.75f, CurrentAmp * 0.75f));
+			const float SafeDur = FMath::Max(0.01f, ActiveShakeDuration);
+			const float Decay = FMath::Clamp(RemainingShakeTime / SafeDur, 0.0f, 1.0f);
+			if (bActiveShakeHorizontalOnly)
+			{
+				// 答非所问专用：清晰 3 拍横向摇头阻尼振荡（无上下乱跳）
+				const float Elapsed = SafeDur - RemainingShakeTime;
+				const float Wave = FMath::Sin(Elapsed * 56.0f);
+				HorizontalHeadShakeYaw = Wave * 1.9f * Decay;
+				CurrentShakeOffset = FVector(0.0f, Wave * ActiveShakeAmplitude * Decay, 0.0f);
+			}
+			else
+			{
+				const float CurrentAmp = ActiveShakeAmplitude * Decay * Decay;
+				CurrentShakeOffset = FVector(
+					0.0f,
+					FMath::FRandRange(-CurrentAmp, CurrentAmp),
+					FMath::FRandRange(-CurrentAmp * 0.75f, CurrentAmp * 0.75f));
+			}
 		}
 	}
 
@@ -309,11 +397,25 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		const float NormYaw = FMath::Clamp(CurrentLookYawOffset / MaxYawSpan, -1.0f, 1.0f);
 		const FVector LookParallaxOffset(0.0f, NormYaw * LookParallaxShiftY, 0.0f);
 
-		DeskCamera->SetRelativeLocation(InitialCameraRelativeLocation + LookParallaxOffset + CurrentShakeOffset);
-		DeskCamera->SetRelativeRotation(FRotator(
-			InitialCameraRelativeRotation.Pitch + CurrentLookPitchOffset,
-			InitialCameraRelativeRotation.Yaw + CurrentLookYawOffset,
-			InitialCameraRelativeRotation.Roll));
+		const float SmoothTitleAlpha = FMath::SmoothStep(0.0f, 1.0f, TitleCameraBlendAlpha);
+		const FVector TitlePosOffset = TitleCameraLocationOffset * SmoothTitleAlpha;
+		const float SwayYaw = FMath::Sin(TitleSwayElapsed * TitleCameraSwaySpeed) * TitleCameraSwayYawAmp * SmoothTitleAlpha;
+		const float SwayPitch = FMath::Cos(TitleSwayElapsed * TitleCameraSwaySpeed * 0.72f) * TitleCameraSwayPitchAmp * SmoothTitleAlpha;
+
+		const FVector TargetCamLoc = InitialCameraRelativeLocation + TitlePosOffset + LookParallaxOffset + CurrentShakeOffset;
+		const FRotator TargetCamRot(
+			InitialCameraRelativeRotation.Pitch + TitleCameraRotationOffset.Pitch * SmoothTitleAlpha + SwayPitch + CurrentLookPitchOffset + CurrentPitchPunch,
+			InitialCameraRelativeRotation.Yaw + TitleCameraRotationOffset.Yaw * SmoothTitleAlpha + SwayYaw + CurrentLookYawOffset + CurrentYawImpulse + HorizontalHeadShakeYaw,
+			InitialCameraRelativeRotation.Roll + TitleCameraRotationOffset.Roll * SmoothTitleAlpha + CurrentRollPunch);
+
+		if (!DeskCamera->GetRelativeLocation().Equals(TargetCamLoc, 0.01))
+		{
+			DeskCamera->SetRelativeLocation(TargetCamLoc);
+		}
+		if (!DeskCamera->GetRelativeRotation().Equals(TargetCamRot, 0.005))
+		{
+			DeskCamera->SetRelativeRotation(TargetCamRot);
+		}
 	}
 }
 
@@ -361,13 +463,200 @@ void AShiftOfficeStageActor::TriggerStageCameraShake()
 	{
 		return;
 	}
+	ActiveShakeDuration = ShakeDuration;
+	ActiveShakeAmplitude = ShakeAmplitude;
+	bActiveShakeHorizontalOnly = false;
 	RemainingShakeTime = ShakeDuration;
+}
+
+void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueData)
+{
+	switch (CueData.Cue)
+	{
+	case EShiftFeedbackCue::CardPlaySnap:
+		// 切题命中出牌：干脆推镜 + 轻量桌面闪光 + 轻敲震感，立刻建立“切中要害”的击打感
+		ResetLookAround(false);
+		CurrentFOVPunch = -3.8f;
+		FOVPunchHoldTime = 0.05f;
+		FOVPunchRecoverSpeed = 14.0f;
+		CurrentPitchPunch = -1.0f;
+		ActiveShakeDuration = 0.12f;
+		ActiveShakeAmplitude = 1.6f;
+		bActiveShakeHorizontalOnly = false;
+		RemainingShakeTime = ActiveShakeDuration;
+		LightFlashColor = CueData.bIsDarkTarget
+			? FLinearColor(0.95f, 0.32f, 0.65f, 1.0f)
+			: FLinearColor(0.38f, 0.86f, 1.0f, 1.0f);
+		LightFlashAlpha = 0.36f;
+		LightFlashDecayRate = 6.2f;
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+
+	case EShiftFeedbackCue::GlobalFaceFlip:
+	{
+		// 翻面洗牌：标题界面下触发戏剧化红紫爆灯 + FOV 冲刺微震，局内保持平滑切灯与轻量呼吸感
+		ResetLookAround(false);
+		const UGameInstance* GI = GetGameInstance();
+		const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
+		const bool bInTitle = (GS && GS->GetFlowState() == EShiftFlowState::TitleScreen);
+		if (bInTitle)
+		{
+			CurrentFOVPunch = CueData.bIsDarkTarget ? -4.2f : 2.6f;
+			FOVPunchHoldTime = 0.06f;
+			FOVPunchRecoverSpeed = 10.0f;
+			CurrentRollPunch = CueData.bIsDarkTarget ? -1.3f : 0.8f;
+			RollPunchHoldTime = 0.06f;
+			ActiveShakeDuration = 0.16f;
+			ActiveShakeAmplitude = CueData.bIsDarkTarget ? 2.6f : 1.4f;
+			bActiveShakeHorizontalOnly = false;
+			RemainingShakeTime = ActiveShakeDuration;
+			LightFlashColor = CueData.bIsDarkTarget
+				? FLinearColor(1.0f, 0.16f, 0.30f, 1.0f)
+				: FLinearColor(0.86f, 0.96f, 1.0f, 1.0f);
+			LightFlashAlpha = CueData.bIsDarkTarget ? 0.72f : 0.36f;
+			LightFlashDecayRate = 4.2f;
+		}
+		else
+		{
+			CurrentFOVPunch = CueData.bIsDarkTarget ? -1.8f : 1.5f;
+			FOVPunchHoldTime = 0.02f;
+			FOVPunchRecoverSpeed = 14.0f;
+		}
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+	}
+
+	case EShiftFeedbackCue::KeepReplyCommit:
+		// 事件回答结算：成功触发昂扬推镜 + 上扬微倾 + 暖金翠绿喜庆爆灯 + 利落冲击微震；踩坑则走回缩红闪摇头
+		ResetLookAround(false);
+		if (!CueData.bIsBackfire)
+		{
+			const bool bBigSuccess = CueData.bIsDarkTarget;
+			CurrentFOVPunch = bBigSuccess ? -10.0f : -7.2f;
+			FOVPunchHoldTime = bBigSuccess ? 0.42f : 0.32f;
+			FOVPunchRecoverSpeed = 5.5f;
+			CurrentPitchPunch = bBigSuccess ? -2.6f : -2.0f;
+			CurrentRollPunch = bBigSuccess ? 1.8f : 1.1f;
+			RollPunchHoldTime = bBigSuccess ? 0.42f : 0.32f;
+			ActiveShakeDuration = bBigSuccess ? 0.30f : 0.24f;
+			ActiveShakeAmplitude = bBigSuccess ? 4.4f : 3.0f;
+			bActiveShakeHorizontalOnly = false;
+			RemainingShakeTime = ActiveShakeDuration;
+			LightFlashColor = bBigSuccess
+				? FLinearColor(1.0f, 0.92f, 0.34f, 1.0f)
+				: FLinearColor(0.72f, 1.0f, 0.48f, 1.0f);
+			LightFlashAlpha = bBigSuccess ? 0.94f : 0.78f;
+			LightFlashDecayRate = 1.75f;
+		}
+		else
+		{
+			CurrentFOVPunch = 2.6f;
+			FOVPunchHoldTime = 0.05f;
+			FOVPunchRecoverSpeed = 10.0f;
+			CurrentPitchPunch = -2.4f;
+			ActiveShakeDuration = 0.24f;
+			ActiveShakeAmplitude = 2.6f;
+			bActiveShakeHorizontalOnly = true;
+			RemainingShakeTime = ActiveShakeDuration;
+			LightFlashColor = FLinearColor(1.0f, 0.16f, 0.24f, 1.0f);
+			LightFlashAlpha = 0.58f;
+			LightFlashDecayRate = 4.8f;
+		}
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+
+	case EShiftFeedbackCue::MismatchReject:
+		// 答非所问（bIsBackfire=true）：强横向摇头急抖 + 轻微镜头顿挫 + 强暗红爆灯；轻拦截保持短微抖
+		ResetLookAround(false);
+		if (CueData.bIsBackfire)
+		{
+			CurrentFOVPunch = -4.5f;
+			FOVPunchHoldTime = 0.10f;
+			FOVPunchRecoverSpeed = 8.0f;
+			ActiveShakeDuration = 0.34f;
+			ActiveShakeAmplitude = 4.2f;
+			bActiveShakeHorizontalOnly = true;
+			RemainingShakeTime = ActiveShakeDuration;
+			LightFlashColor = FLinearColor(1.0f, 0.10f, 0.20f, 1.0f);
+			LightFlashAlpha = 0.82f;
+			LightFlashDecayRate = 3.2f;
+		}
+		else
+		{
+			ActiveShakeDuration = 0.25f;
+			ActiveShakeAmplitude = 2.4f;
+			bActiveShakeHorizontalOnly = true;
+			RemainingShakeTime = ActiveShakeDuration;
+			LightFlashColor = FLinearColor(1.0f, 0.12f, 0.22f, 1.0f);
+			LightFlashAlpha = 0.55f;
+			LightFlashDecayRate = 4.8f;
+		}
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+
+	case EShiftFeedbackCue::ConfrontationShift:
+		// 二段 SHIFT 逆转裁判式高潮：自动回正巡视视角 + 强推镜 FOV -13° + 微倾 Roll -2.0° + 暗红爆灯持续余晖 + 6.2cm 重冲击震屏
+		ResetLookAround(false);
+		CurrentDarkAlpha = 1.0f;
+		bTargetDarkMode = true;
+		CurrentFOVPunch = -13.0f;
+		FOVPunchHoldTime = 0.42f;
+		FOVPunchRecoverSpeed = 5.5f;
+		CurrentRollPunch = -2.0f;
+		RollPunchHoldTime = 0.42f;
+		ActiveShakeDuration = 0.38f;
+		ActiveShakeAmplitude = 6.2f;
+		bActiveShakeHorizontalOnly = false;
+		RemainingShakeTime = ActiveShakeDuration;
+		LightFlashColor = FLinearColor(1.0f, 0.18f, 0.32f, 1.0f);
+		LightFlashAlpha = 1.0f;
+		LightFlashDecayRate = 2.0f;
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+
+	case EShiftFeedbackCue::BlameSpike:
+		// 甩锅命中：镜头更明显地瞥向目标同事工位并柔和停留回正（小李在左，陈哥/老张在右）
+		if (CueData.TargetColleague == EShiftColleagueId::Li)
+		{
+			CurrentYawImpulse = -4.2f;
+		}
+		else if (CueData.TargetColleague == EShiftColleagueId::Chen)
+		{
+			CurrentYawImpulse = 3.2f;
+		}
+		else if (CueData.TargetColleague == EShiftColleagueId::Zhang)
+		{
+			CurrentYawImpulse = 4.8f;
+		}
+		break;
+
+	case EShiftFeedbackCue::ColleagueBoom:
+		// 同事爆煲危机：低频重震 + 推镜 + 强红灯闪烁
+		CurrentFOVPunch = -6.5f;
+		FOVPunchHoldTime = 0.14f;
+		FOVPunchRecoverSpeed = 7.5f;
+		CurrentRollPunch = 1.6f;
+		RollPunchHoldTime = 0.14f;
+		ActiveShakeDuration = 0.42f;
+		ActiveShakeAmplitude = 7.5f;
+		bActiveShakeHorizontalOnly = false;
+		RemainingShakeTime = ActiveShakeDuration;
+		LightFlashColor = FLinearColor(1.0f, 0.08f, 0.14f, 1.0f);
+		LightFlashAlpha = 1.0f;
+		LightFlashDecayRate = 3.4f;
+		ApplyBlendedStageVisuals(CurrentDarkAlpha);
+		break;
+
+	default:
+		break;
+	}
 }
 
 void AShiftOfficeStageActor::ResetLookAround(bool bInstant)
 {
 	TargetLookYawOffset = 0.0f;
 	TargetLookPitchOffset = 0.0f;
+	EdgeHoverElapsed = 0.0f;
 	bRecenteringLook = !bInstant;
 
 	if (bInstant)
@@ -448,6 +737,7 @@ UShiftWhiteboardWidget* AShiftOfficeStageActor::EnsureWhiteboardWidgetReady()
 	{
 		Whiteboard->InitBoard(Theme);
 		CachedWhiteboardWidget = Whiteboard;
+		WhiteboardWidgetComp->RequestRenderUpdate();
 	}
 
 	return Whiteboard;
@@ -491,6 +781,7 @@ UShiftStatusBarWidget* AShiftOfficeStageActor::EnsureMonitorStatusWidgetReady()
 	{
 		StatusWidget->InitPanel(Theme);
 		CachedMonitorStatusWidget = StatusWidget;
+		MonitorStatusWidgetComp->RequestRenderUpdate();
 	}
 
 	return StatusWidget;
@@ -509,14 +800,16 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 
 	const UGameInstance* GI = GetGameInstance();
 	const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-	const bool bModalBlocking = (GS && GS->GetFlowState() == EShiftFlowState::ModalPopup);
+	// 仅在自由选牌态（HandReady）且未暂停时允许边缘环顾；进入标题/暂停/交锋/揭晓/弹窗/每日锦囊时自动平稳回正并锁定
+	const bool bFlowBlocking = (GS && (GS->GetFlowState() != EShiftFlowState::HandReady || GS->IsGamePaused()));
 	const bool bDraggingCard = bExternalDraggingCard || (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping());
 
-	if (bModalBlocking || bDraggingCard)
+	if (bFlowBlocking || bDraggingCard)
 	{
-		// 弹窗或拖牌出牌时自动平稳回正视角，确保事件投放区与弹窗立即可用
+		// 对话交锋、弹窗或拖牌出牌时自动平稳回正视角，确保事件投放区、SHIFT 按钮与弹窗立即可用
 		TargetLookYawOffset = 0.0f;
 		TargetLookPitchOffset = 0.0f;
+		EdgeHoverElapsed = 0.0f;
 		bRecenteringLook = true;
 	}
 	else if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
@@ -536,6 +829,8 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 		const bool bHasMouse = (ViewportW > 0 && ViewportH > 0) && PC->GetMousePosition(MouseX, MouseY);
 
 		bool bActiveEdgeInput = false;
+		bool bPointerInEdgeZone = false;
+		bool bPointerInBottomEdge = false;
 		if (bHasMouse)
 		{
 			const float NormX = MouseX / static_cast<float>(ViewportW);
@@ -544,12 +839,13 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 			// 仅当指针位于游戏视口内时响应边缘巡视（防止移出 PIE 窗口去点编辑器面板时镜头乱飞）
 			if (NormX >= 0.0f && NormX <= 1.0f && NormY >= 0.0f && NormY <= 1.0f)
 			{
-				const bool bAllowEdgePanNow = !bEdgePanBlockedByUI || (CurrentLookAwayAlpha >= 0.08f);
-				if (bAllowEdgePanNow)
-				{
-					const float SafeZoneX = FMath::Clamp(EdgePanZoneX, 0.01f, 0.25f);
-					const float SafeZoneY = FMath::Clamp(EdgePanZoneY, 0.01f, 0.25f);
+				const float SafeZoneX = FMath::Clamp(EdgePanZoneX, 0.01f, 0.25f);
+				const float SafeZoneY = FMath::Clamp(EdgePanZoneY, 0.01f, 0.25f);
+				bPointerInBottomEdge = (NormY > 1.0f - SafeZoneY);
 
+				// 悬停在底部按钮/手牌等交互控件上时始终屏蔽边缘巡视
+				if (!bEdgePanBlockedByUI)
+				{
 					float YawDir = 0.0f;
 					if (NormX < SafeZoneX)
 					{
@@ -568,31 +864,58 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 						const float Strength = FMath::Pow(FMath::Clamp((SafeZoneY - NormY) / SafeZoneY, 0.0f, 1.0f), 1.35f);
 						PitchDir = Strength; // 滑到顶部边缘 -> 抬头
 					}
-					else if (NormY > 1.0f - SafeZoneY)
+					else if (bPointerInBottomEdge)
 					{
 						const float Strength = FMath::Pow(FMath::Clamp((NormY - (1.0f - SafeZoneY)) / SafeZoneY, 0.0f, 1.0f), 1.35f);
 						PitchDir = -Strength; // 滑到底部边缘 -> 低头
 					}
 
-					// 正在一键回正途中若玩家主动把鼠标划回边缘，且离中心已够近或反向拖拽，允许立即接管巡视
+					// 回正过程中先平稳归零，防止点完底部 SHIFT 后指针仍在下缘立刻又把镜头拽下去
 					if (!FMath::IsNearlyZero(YawDir) || !FMath::IsNearlyZero(PitchDir))
 					{
-						if (!bRecenteringLook || (FMath::Abs(CurrentLookYawOffset) < 1.0f && FMath::Abs(CurrentLookPitchOffset) < 1.0f))
+						bPointerInEdgeZone = true;
+						if (!bRecenteringLook)
 						{
-							bRecenteringLook = false;
-							bActiveEdgeInput = true;
-							TargetLookYawOffset = FMath::Clamp(
-								TargetLookYawOffset + YawDir * EdgePanYawSpeed * DeltaTime,
-								-MaxLookYawLeft,
-								MaxLookYawRight);
-							TargetLookPitchOffset = FMath::Clamp(
-								TargetLookPitchOffset + PitchDir * EdgePanPitchSpeed * DeltaTime,
-								-MaxLookPitchDown,
-								MaxLookPitchUp);
+							// 正视工位起步需持续悬停满 EdgePanHoverDelay（默认 0.5s）才开始转动；已偏离中心环顾时反方向回看免等待
+							const bool bStartingFromCenter =
+								!IsLookingAround() &&
+								FMath::Abs(TargetLookYawOffset) <= 0.1f &&
+								FMath::Abs(TargetLookPitchOffset) <= 0.1f;
+
+							bool bCanPanNow = true;
+							if (bStartingFromCenter && EdgePanHoverDelay > KINDA_SMALL_NUMBER)
+							{
+								EdgeHoverElapsed += DeltaTime;
+								bCanPanNow = (EdgeHoverElapsed >= EdgePanHoverDelay);
+							}
+
+							if (bCanPanNow)
+							{
+								bActiveEdgeInput = true;
+								TargetLookYawOffset = FMath::Clamp(
+									TargetLookYawOffset + YawDir * EdgePanYawSpeed * DeltaTime,
+									-MaxLookYawLeft,
+									MaxLookYawRight);
+								TargetLookPitchOffset = FMath::Clamp(
+									TargetLookPitchOffset + PitchDir * EdgePanPitchSpeed * DeltaTime,
+									-MaxLookPitchDown,
+									MaxLookPitchUp);
+							}
 						}
 					}
 				}
 			}
+		}
+
+		if (!bPointerInEdgeZone || bRecenteringLook)
+		{
+			EdgeHoverElapsed = 0.0f;
+		}
+
+		// 低头防卡死：只要鼠标离开屏幕底缘（或悬停回交互控件），下移的俯角立即自动平滑归零，无需手动按中键
+		if ((!bPointerInBottomEdge || bEdgePanBlockedByUI) && TargetLookPitchOffset < 0.0f)
+		{
+			TargetLookPitchOffset = 0.0f;
 		}
 
 		// 磁吸回正死区：当玩家用 RTS 反向滑回中心附近且鼠标离开边缘时，自动温柔归零，不会卡在 1.8° 导致对话不出现
@@ -644,16 +967,22 @@ void AShiftOfficeStageActor::ApplyBlendedStageVisuals(float DarkAlpha)
 	const float ClampedAlpha = FMath::Clamp(DarkAlpha, 0.0f, 1.0f);
 	const FLinearColor BlendedMainColor = FMath::Lerp(NormalLightColor, DarkFaceLightColor, ClampedAlpha);
 
+	const float FlashBoost = FMath::Clamp(LightFlashAlpha, 0.0f, 1.0f);
+	const FLinearColor EffectiveMainColor = FMath::Lerp(BlendedMainColor, LightFlashColor, FlashBoost * 0.72f);
+
 	if (OfficeMainLight)
 	{
-		OfficeMainLight->SetLightColor(BlendedMainColor);
-		OfficeMainLight->SetIntensity(FMath::Lerp(NormalLightIntensity, DarkLightIntensity, ClampedAlpha));
+		OfficeMainLight->SetLightColor(EffectiveMainColor);
+		OfficeMainLight->SetIntensity(FMath::Lerp(NormalLightIntensity, DarkLightIntensity, ClampedAlpha) * (1.0f + FlashBoost * 1.45f));
 	}
 
 	if (DarkFaceRimLight)
 	{
-		DarkFaceRimLight->SetLightColor(FMath::Lerp(NormalLightColor, DarkRimLightColor, ClampedAlpha));
-		DarkFaceRimLight->SetIntensity(FMath::Lerp(NormalRimIntensity, DarkRimIntensity, ClampedAlpha));
+		DarkFaceRimLight->SetLightColor(FMath::Lerp(
+			FMath::Lerp(NormalLightColor, DarkRimLightColor, ClampedAlpha),
+			LightFlashColor,
+			FlashBoost * 0.60f));
+		DarkFaceRimLight->SetIntensity(FMath::Lerp(NormalRimIntensity, DarkRimIntensity, ClampedAlpha) * (1.0f + FlashBoost * 1.65f));
 	}
 
 	if (CeilingLightFront)
@@ -676,7 +1005,9 @@ void AShiftOfficeStageActor::ApplyBlendedStageVisuals(float DarkAlpha)
 
 	if (DeskCamera)
 	{
-		DeskCamera->SetFieldOfView(FMath::Lerp(NormalCameraFOV, DarkFaceCameraFOV, ClampedAlpha));
+		const float SmoothTitleAlpha = FMath::SmoothStep(0.0f, 1.0f, TitleCameraBlendAlpha);
+		const float BaseFOV = FMath::Lerp(NormalCameraFOV, DarkFaceCameraFOV, ClampedAlpha) + TitleCameraFOVOffset * SmoothTitleAlpha;
+		DeskCamera->SetFieldOfView(FMath::Clamp(BaseFOV + CurrentFOVPunch, 35.0f, 95.0f));
 	}
 
 	if (bDriveSunByShiftPhase && SunDirectionalLight)
@@ -702,7 +1033,8 @@ void AShiftOfficeStageActor::SyncAllFromSubsystem(bool bSnapLighting)
 		return;
 	}
 
-	bTargetDarkMode = GS->IsDarkFaceMode();
+	bTargetDarkMode = GS->IsDarkFaceMode() ||
+		(GS->GetFlowState() == EShiftFlowState::MorningStory && GS->IsMorningDarkThoughtActive());
 	if (bSnapLighting)
 	{
 		CurrentDarkAlpha = bTargetDarkMode ? 1.0f : 0.0f;
@@ -742,17 +1074,25 @@ void AShiftOfficeStageActor::SyncAllFromSubsystem(bool bSnapLighting)
 
 void AShiftOfficeStageActor::OnFaceModeChangedHandler(bool bIsDarkMode, bool bIsInstantShift)
 {
+	ResetLookAround(false);
 	bTargetDarkMode = bIsDarkMode;
 	if (bIsInstantShift)
 	{
-		// 二段交锋当场变脸时瞬间切换强冲击氛围光并触发震屏
+		// 二段交锋当场变脸时瞬间拉满暗黑态基色（强推镜与震屏统一由 OnFeedbackCueTriggeredHandler 精确编排）
 		CurrentDarkAlpha = bIsDarkMode ? 1.0f : 0.0f;
-		TriggerStageCameraShake();
 	}
 	ApplyBlendedStageVisuals(CurrentDarkAlpha);
 
 	if (UShiftWhiteboardWidget* Whiteboard = EnsureWhiteboardWidgetReady())
 	{
+		if (const UGameInstance* GI = GetGameInstance())
+		{
+			if (const UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>();
+				GS && GS->GetFlowState() == EShiftFlowState::TitleScreen)
+			{
+				Whiteboard->RefreshFromSubsystem(GS);
+			}
+		}
 		Whiteboard->RefreshDarkModeMagnet(bIsDarkMode);
 		if (WhiteboardWidgetComp)
 		{
@@ -761,6 +1101,32 @@ void AShiftOfficeStageActor::OnFaceModeChangedHandler(bool bIsDarkMode, bool bIs
 	}
 
 	BP_OnFaceModeVisualUpdated(bIsDarkMode, bIsInstantShift);
+}
+
+void AShiftOfficeStageActor::SyncUserSettingsFromSubsystem()
+{
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
+		{
+			const float DelaySetting = GS->GetUserSettings().EdgePanHoverDelay;
+			if (DelaySetting < 0.0f)
+			{
+				bEnableEdgeLookAround = false;
+				ResetLookAround(false);
+			}
+			else
+			{
+				bEnableEdgeLookAround = true;
+				EdgePanHoverDelay = FMath::Clamp(DelaySetting, 0.0f, 2.0f);
+			}
+		}
+	}
+}
+
+void AShiftOfficeStageActor::OnSettingsChangedHandler()
+{
+	SyncUserSettingsFromSubsystem();
 }
 
 void AShiftOfficeStageActor::ClearWhiteboardEcho()
@@ -782,11 +1148,7 @@ void AShiftOfficeStageActor::ClearWhiteboardEcho()
 
 void AShiftOfficeStageActor::OnFeedbackTriggeredHandler(bool bTriggerShake, const FText& EchoText)
 {
-	if (bTriggerShake)
-	{
-		TriggerStageCameraShake();
-	}
-
+	// [V3.6] 相机震屏已升级交由 OnFeedbackCueTriggeredHandler 分级执行，此处专职白板回显横幅与警示色
 	if (!EchoText.IsEmpty())
 	{
 		if (UShiftWhiteboardWidget* Whiteboard = EnsureWhiteboardWidgetReady())
@@ -801,16 +1163,28 @@ void AShiftOfficeStageActor::OnFeedbackTriggeredHandler(bool bTriggerShake, cons
 		if (UWorld* World = GetWorld())
 		{
 			World->GetTimerManager().ClearTimer(WhiteboardEchoTimerHandle);
-			World->GetTimerManager().SetTimer(
-				WhiteboardEchoTimerHandle,
-				this,
-				&AShiftOfficeStageActor::ClearWhiteboardEcho,
-				FMath::Max(1.5f, WhiteboardEchoDuration),
-				false);
+			const UGameInstance* GI = GetGameInstance();
+			const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
+			// 二段结果揭晓期间（ShiftResult）白板专职展示结果旁白，保持常亮直至玩家点击继续切阶段
+			const bool bHoldDuringShiftResult = (GS && GS->GetFlowState() == EShiftFlowState::ShiftResult);
+			if (!bHoldDuringShiftResult)
+			{
+				World->GetTimerManager().SetTimer(
+					WhiteboardEchoTimerHandle,
+					this,
+					&AShiftOfficeStageActor::ClearWhiteboardEcho,
+					FMath::Max(1.5f, WhiteboardEchoDuration),
+					false);
+			}
 		}
 	}
 
 	BP_OnStageFeedbackTriggered(bTriggerShake, EchoText);
+}
+
+void AShiftOfficeStageActor::OnFeedbackCueTriggeredHandler(const FShiftFeedbackCueData& CueData)
+{
+	TriggerCameraCue(CueData);
 }
 
 void AShiftOfficeStageActor::OnFeedbackClearedHandler()

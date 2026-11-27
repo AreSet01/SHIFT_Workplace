@@ -12,11 +12,15 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Framework/Text/TextLayout.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Widgets/SWidget.h"
 
 void UShiftHandTrayWidget::NativeConstruct()
@@ -51,7 +55,28 @@ void UShiftHandTrayWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	const float TargetEndHover = (Btn_EndPhase && Btn_EndPhase->IsHovered() && Btn_EndPhase->GetIsEnabled() && CurrentInspectBlurAlpha <= 0.05f)
+	// [V4.2] 整手重洗旧牌 0.14s 向下收走结束后，立刻替换为新手牌并触发左到右错峰发牌
+	if (bPendingFullShuffleSwap)
+	{
+		FullShuffleExitRemaining -= InDeltaTime;
+		if (FullShuffleExitRemaining <= 0.0f)
+		{
+			bPendingFullShuffleSwap = false;
+			FullShuffleExitRemaining = 0.0f;
+			if (UGameInstance* GI = GetGameInstance())
+			{
+				if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
+				{
+					const bool bPlayFullDeal = (Subsystem->GetFlowState() == EShiftFlowState::HandReady);
+					SyncHandWidgetsNow(Subsystem, false, bPlayFullDeal, true);
+				}
+			}
+		}
+	}
+
+	const bool bEndInteractable = IsVisible() && Btn_EndPhase && Btn_EndPhase->GetIsEnabled() && CurrentInspectBlurAlpha <= 0.05f;
+	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_EndPhase, bEndInteractable, 1.05f);
+	const float TargetEndHover = (bEndInteractable && Btn_EndPhase->IsHovered())
 		? 1.0f
 		: 0.0f;
 	if (!FMath::IsNearlyEqual(CurrentEndCardHoverAlpha, TargetEndHover, 0.002f))
@@ -94,24 +119,120 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
 	const EShiftFlowState FlowState = Subsystem->GetFlowState();
-	const bool bHandInteractive = (FlowState == EShiftFlowState::HandReady);
+	const bool bMismatchBeat = Subsystem->IsMismatchBeatActive();
+	const bool bHandInteractive = (FlowState == EShiftFlowState::HandReady) && !bMismatchBeat;
 	const bool bPhaseResolved = Subsystem->IsPhaseResolved();
 	const int32 MaxPhases = FMath::Max(1, GameData ? GameData->MaxPhaseOneDay : 6);
 	const bool bIsFinalPhase = (Subsystem->GetPhaseIndex() >= MaxPhases - 1);
+	const int32 ExtraSlackBlame = Subsystem->GetCurrentSlackExtraBlame();
 
-	// 1. 刷新右侧摸鱼 / 下一阶段打卡票行动卡（支持专属 Hover 贴图与 4 态按压手感）
-	RefreshEndPhaseTicket(bPhaseResolved, bIsFinalPhase, bHandInteractive);
+	// 1. 刷新右侧摸鱼 / 下一阶段打卡票行动卡（支持专属 Hover 贴图、4 态按压手感与高压期额外加锅预警）
+	RefreshEndPhaseTicket(bPhaseResolved, bIsFinalPhase, bHandInteractive, ExtraSlackBlame);
 
-	// 2. 刷新底部手牌区：按 CardInstanceId 差量复用 UShiftCardWidget
+	// 2. 刷新底部手牌区：按 CardInstanceId 差量复用 UShiftCardWidget，并编排补牌/整手重洗动效
 	if (!Box_HandArea)
 	{
 		return;
 	}
 
-	Box_HandArea->SetRenderOpacity(bHandInteractive ? 1.0f : 0.38f);
+	Box_HandArea->SetRenderOpacity(bHandInteractive ? 1.0f : (bMismatchBeat ? 0.52f : 0.38f));
 	Box_HandArea->SetVisibility(bHandInteractive
 		? ESlateVisibility::SelfHitTestInvisible
 		: ESlateVisibility::HitTestInvisible);
+
+	const int32 CurRefreshRev = Subsystem->GetHandRefreshRevision();
+	const EShiftHandRefreshKind RefreshKind = Subsystem->GetLastHandRefreshKind();
+	const bool bHasNewRefresh = (LastObservedHandRefreshRevision != CurRefreshRev);
+	const EShiftFlowState PrevFlowState = LastObservedFlowState;
+	LastObservedFlowState = FlowState;
+
+	if (FlowState != EShiftFlowState::HandReady)
+	{
+		// 非出牌态下取消进行中的收牌延迟，若发生整手重洗则预约回到 HandReady 时播错峰发牌
+		bPendingFullShuffleSwap = false;
+		FullShuffleExitRemaining = 0.0f;
+		if (bHasNewRefresh)
+		{
+			LastObservedHandRefreshRevision = CurRefreshRev;
+			if (RefreshKind == EShiftHandRefreshKind::FullRedraw)
+			{
+				bPendingOpeningDealWhenReady = true;
+			}
+		}
+		SyncHandWidgetsNow(Subsystem, false, false, bHasNewRefresh);
+		return;
+	}
+
+	// 若刚从引导弹窗 / 每日锦囊三选一进入 HandReady 且有预约的整手发牌，直接左到右错峰发牌
+	if (bPendingOpeningDealWhenReady && PrevFlowState != EShiftFlowState::HandReady && !bMismatchBeat)
+	{
+		bPendingOpeningDealWhenReady = false;
+		LastObservedHandRefreshRevision = CurRefreshRev;
+		bPendingFullShuffleSwap = false;
+		FullShuffleExitRemaining = 0.0f;
+		SyncHandWidgetsNow(Subsystem, false, true, true);
+		PlayDealAudioCue(true);
+		return;
+	}
+
+	// 正在等待摸鱼旧牌 0.14s 向下收走时：若没有新一轮刷新，让收走动画播完
+	if (bPendingFullShuffleSwap && !bHasNewRefresh)
+	{
+		return;
+	}
+
+	if (bHasNewRefresh)
+	{
+		LastObservedHandRefreshRevision = CurRefreshRev;
+
+		// 摸鱼整手重洗（且当前屏幕上已有旧手牌）：先 0.14s 旧牌统一向下收走，再错峰发出新手牌
+		if (RefreshKind == EShiftHandRefreshKind::FullRedraw &&
+			ActiveCardWidgets.Num() > 0 &&
+			!bPendingFullShuffleSwap &&
+			!bMismatchBeat)
+		{
+			for (TPair<int32, TObjectPtr<UShiftCardWidget>>& Pair : ActiveCardWidgets)
+			{
+				if (UShiftCardWidget* OldCard = Pair.Value.Get())
+				{
+					OldCard->PlayShuffleOut(0.14f);
+				}
+			}
+			bPendingFullShuffleSwap = true;
+			FullShuffleExitRemaining = 0.14f;
+			PlayDealAudioCue(true);
+			return;
+		}
+
+		bPendingFullShuffleSwap = false;
+		FullShuffleExitRemaining = 0.0f;
+		const bool bDoFullDeal = (RefreshKind == EShiftHandRefreshKind::FullRedraw);
+		const bool bDoSingleDraw = (RefreshKind == EShiftHandRefreshKind::SingleDraw);
+		SyncHandWidgetsNow(Subsystem, bDoSingleDraw, bDoFullDeal, true);
+		if (bDoFullDeal || bDoSingleDraw)
+		{
+			PlayDealAudioCue(bDoFullDeal);
+		}
+		return;
+	}
+
+	// 普通同阶段状态刷新（如翻面、不切题顿挫锁定、目标同事锅更新）
+	SyncHandWidgetsNow(Subsystem, false, false, false);
+}
+
+void UShiftHandTrayWidget::SyncHandWidgetsNow(
+	const UShiftGameSubsystem* Subsystem,
+	bool bAnimateSingleDraw,
+	bool bAnimateFullRedraw,
+	bool bClearExistingNewBadges)
+{
+	if (!Subsystem || !Box_HandArea)
+	{
+		return;
+	}
+
+	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
+	const EShiftFlowState FlowState = Subsystem->GetFlowState();
 
 	EnsureCardWidgetClassResolved();
 
@@ -206,8 +327,12 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 		Box_HandArea->ClearChildren();
 	}
 
-	// 步骤 C：原地更新存活卡（触发 BP_OnCardFlipped）或仅创建新抽手牌，并严格保持手牌顺序
+	// 步骤 C：原地更新存活卡或创建新抽手牌，并叠加平滑左滑补位 / 新牌弹入+NEW / 整手错峰发牌
 	APlayerController* OwningPC = GetOwningPlayer();
+	const float CardPadX = (TotalValidCount >= 5) ? 4.0f : 7.0f;
+	const float CardStepWidth = 184.0f + CardPadX * 2.0f;
+	int32 NewCardOrdinal = 0;
+
 	for (int32 SlotIdx = 0; SlotIdx < TotalValidCount; ++SlotIdx)
 	{
 		const int32 CardIdx = ValidIndices[SlotIdx];
@@ -223,6 +348,7 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 		const bool bRelevant = Subsystem->IsCardRelevantToCurrentEvent(CardIdx);
 
 		UShiftCardWidget* CardWidget = nullptr;
+		bool bNewlyCreated = false;
 		if (TObjectPtr<UShiftCardWidget>* FoundPtr = ActiveCardWidgets.Find(Instance.InstanceId))
 		{
 			CardWidget = FoundPtr->Get();
@@ -243,6 +369,7 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 			CardWidget->OnBlurredCardClicked.AddUObject(this, &UShiftHandTrayWidget::HandleChildCardBlurredClicked);
 			CardWidget->SetInspectBlurAlpha(CurrentInspectBlurAlpha);
 			ActiveCardWidgets.Add(Instance.InstanceId, CardWidget);
+			bNewlyCreated = true;
 		}
 
 		CardWidget->SetupCardView(CardIdx, TotalValidCount, Instance, CardDef, bCanPlay, bRelevant, false);
@@ -252,9 +379,104 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 			UPanelSlot* AddedSlot = Box_HandArea->AddChild(CardWidget);
 			if (UHorizontalBoxSlot* HSlot = Cast<UHorizontalBoxSlot>(AddedSlot))
 			{
-				HSlot->SetPadding(FMargin(7.0f, 0.0f));
+				HSlot->SetPadding(FMargin(CardPadX, 0.0f));
 				HSlot->SetVerticalAlignment(VAlign_Bottom);
 			}
+		}
+		else if (UHorizontalBoxSlot* ExistingSlot = Cast<UHorizontalBoxSlot>(CardWidget->Slot))
+		{
+			ExistingSlot->SetPadding(FMargin(CardPadX, 0.0f));
+		}
+
+		if (bAnimateFullRedraw)
+		{
+			// 摸鱼 / 新一天整手重洗：从左到右 60ms 错峰弹入 + 全员扫光，不刷满屏 NEW
+			CardWidget->PlayDealEntrance(
+				static_cast<float>(SlotIdx) * 0.060f,
+				FVector2D(44.0f, 108.0f),
+				6.0f,
+				false);
+		}
+		else if (bNewlyCreated)
+		{
+			if (bAnimateSingleDraw && FlowState == EShiftFlowState::HandReady)
+			{
+				// 常规阶段单补：从右下方带微倾弧线弹入 + 扫光 + 轻巧 NEW 像素角标
+				CardWidget->PlayDealEntrance(
+					static_cast<float>(NewCardOrdinal) * 0.065f,
+					FVector2D(150.0f, 92.0f),
+					9.0f,
+					true);
+				++NewCardOrdinal;
+			}
+		}
+		else
+		{
+			// 留存旧牌：进入新一轮补牌时先清掉上一阶段的 NEW 角标，并根据槽位变化平滑左滑补位
+			if (bClearExistingNewBadges)
+			{
+				CardWidget->SetNewBadgeVisible(false);
+			}
+			if (FlowState == EShiftFlowState::HandReady)
+			{
+				if (const int32* OldSlotPtr = PreviousSlotIndexByInstanceId.Find(Instance.InstanceId))
+				{
+					const int32 SlotDelta = (*OldSlotPtr) - SlotIdx;
+					if (SlotDelta != 0)
+					{
+						CardWidget->TriggerSlotSlideFromDeltaX(static_cast<float>(SlotDelta) * CardStepWidth);
+					}
+				}
+			}
+		}
+	}
+
+	// 仅在 HandReady 可见期更新槽位历史，这样经历二段交锋（手牌隐藏）回到 HandReady 时留存牌也能平滑左移补位
+	if (FlowState == EShiftFlowState::HandReady)
+	{
+		PreviousSlotIndexByInstanceId.Reset();
+		for (int32 SlotIdx = 0; SlotIdx < TotalValidCount; ++SlotIdx)
+		{
+			PreviousSlotIndexByInstanceId.Add(HandCards[ValidIndices[SlotIdx]].InstanceId, SlotIdx);
+		}
+	}
+}
+
+void UShiftHandTrayWidget::PlayDealAudioCue(bool bIsFullShuffle)
+{
+	if (ThemeAsset)
+	{
+		if (USoundBase* DealSFX = ThemeAsset->ResolveCardDealSFX(bIsFullShuffle))
+		{
+			float MasterVol = 1.0f;
+			if (UGameInstance* GI = GetGameInstance())
+			{
+				if (const UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
+				{
+					MasterVol = GS->GetSFXVolume();
+				}
+			}
+			if (MasterVol > KINDA_SMALL_NUMBER)
+			{
+				const float Pitch = bIsFullShuffle ? 1.0f : FMath::FRandRange(0.95f, 1.06f);
+				UGameplayStatics::PlaySound2D(this, DealSFX, (bIsFullShuffle ? 0.88f : 0.82f) * MasterVol, Pitch);
+			}
+		}
+	}
+}
+
+void UShiftHandTrayWidget::TriggerWaveFlipRipple()
+{
+	if (!Box_HandArea)
+	{
+		return;
+	}
+	const int32 ChildCount = Box_HandArea->GetChildrenCount();
+	for (int32 ChildIdx = 0; ChildIdx < ChildCount; ++ChildIdx)
+	{
+		if (UShiftCardWidget* Card = Cast<UShiftCardWidget>(Box_HandArea->GetChildAt(ChildIdx)))
+		{
+			Card->ApplyWaveFlipDelay(static_cast<float>(ChildIdx) * 0.036f);
 		}
 	}
 }
@@ -331,6 +553,26 @@ UShiftCardWidget* UShiftHandTrayWidget::FindCardWidgetByInstanceId(int32 Instanc
 	return nullptr;
 }
 
+UShiftCardWidget* UShiftHandTrayWidget::FindCardWidgetByCardId(FName CardId) const
+{
+	if (CardId.IsNone() || !Box_HandArea)
+	{
+		return nullptr;
+	}
+	const int32 ChildCount = Box_HandArea->GetChildrenCount();
+	for (int32 i = 0; i < ChildCount; ++i)
+	{
+		if (UShiftCardWidget* Card = Cast<UShiftCardWidget>(Box_HandArea->GetChildAt(i)))
+		{
+			if (Card->GetCardId() == CardId)
+			{
+				return Card;
+			}
+		}
+	}
+	return nullptr;
+}
+
 void UShiftHandTrayWidget::OnEndPhaseClicked()
 {
 	if (CurrentInspectBlurAlpha > 0.20f)
@@ -344,6 +586,10 @@ void UShiftHandTrayWidget::OnEndPhaseClicked()
 	{
 		if (UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
+			if (Subsystem->GetFlowState() == EShiftFlowState::HandReady && !Subsystem->IsMismatchBeatActive())
+			{
+				ShiftPixelWidgetUtils::PlayUISound(this, ThemeAsset.Get(), ShiftPixelWidgetUtils::EShiftUISoundKind::ClockPunch, 0.82f, 1.0f);
+			}
 			Subsystem->EndCurrentPhase();
 		}
 	}
@@ -365,7 +611,7 @@ void UShiftHandTrayWidget::EnsureCardWidgetClassResolved()
 		LOAD_NoWarn | LOAD_Quiet);
 }
 
-void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFinalPhase, bool bHandInteractive)
+void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFinalPhase, bool bHandInteractive, int32 ExtraSlackBlame)
 {
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
 
@@ -375,15 +621,11 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		Size_EndCard->SetHeightOverride(246.0f);
 	}
 
-	UTexture2D* EndBaseTex = ThemeAsset
-		? (bPhaseResolved ? ThemeAsset->UI_EndCardSafe.Get() : ThemeAsset->UI_EndCard.Get())
-		: nullptr;
-	UTexture2D* EndHoverTex = ThemeAsset
-		? (bPhaseResolved ? ThemeAsset->UI_EndCardSafe_Hover.Get() : ThemeAsset->UI_EndCard_Hover.Get())
-		: nullptr;
-	const FLinearColor FallbackNormal = bPhaseResolved ? ShiftPixelStyle::EndCardSafeBg() : ShiftPixelStyle::EndCardBg();
-	const FLinearColor FallbackHover = bPhaseResolved ? ShiftPixelStyle::Green() : ShiftPixelStyle::BrassMid();
-	const FLinearColor FallbackPress = bPhaseResolved ? ShiftPixelStyle::GreenDark() : ShiftPixelStyle::BrassDark();
+	UTexture2D* EndBaseTex = ThemeAsset ? ThemeAsset->UI_EndCard.Get() : nullptr;
+	UTexture2D* EndHoverTex = ThemeAsset ? ThemeAsset->UI_EndCard_Hover.Get() : nullptr;
+	const FLinearColor FallbackNormal = ShiftPixelStyle::EndCardBg();
+	const FLinearColor FallbackHover = ShiftPixelStyle::BrassMid();
+	const FLinearColor FallbackPress = ShiftPixelStyle::BrassDark();
 
 	// 1. Btn_EndPhase 直接承载单层 4 态 9-Slice（含 UI_EndCard_Hover / UI_EndCardSafe_Hover 悬停高光）
 	if (Btn_EndPhase)
@@ -400,8 +642,9 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 			1.0f,
 			EndHoverTex);
 
+		// T_UI_EndCard 顶部橙色票头带位于 2x y=2..26px（左右铆钉中心 y=13..14px）
 		const FMargin TicketPadding = EndBaseTex
-			? FMargin(8.0f, 4.0f, 12.0f, 16.0f)
+			? FMargin(8.0f, 2.0f, 12.0f, 16.0f)
 			: FMargin(8.0f, 6.0f, 8.0f, 8.0f);
 		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_EndPhase, TicketPadding, 2.0f);
 
@@ -435,33 +678,46 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		Border_EndCardBg->SetRenderOpacity(bHandInteractive ? 1.0f : 0.45f);
 	}
 
-	// 2. 顶部打卡票类别条（12pt 纯白字 + 硬边阴影）
+	// 2. 顶部打卡票类别条（12pt 纯白字 + 硬边阴影，精确垂直居中于 24px 橙色票头带中轴 y=14px）
 	if (Txt_EndPhaseHeader)
 	{
-		Txt_EndPhaseHeader->SetText(FText::FromString(bPhaseResolved
-			? (bIsFinalPhase ? TEXT("准点下班") : TEXT("推进班次"))
-			: TEXT("摸鱼通道")));
+		Txt_EndPhaseHeader->SetText(FText::FromString(TEXT("摸鱼通道")));
 		Txt_EndPhaseHeader->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
+		Txt_EndPhaseHeader->SetJustification(ETextJustify::Center);
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EndPhaseHeader,
 			FontAsset,
 			ShiftPixelStyle::FontSizeSM,
 			FVector2D(1.0f, 1.0f));
+		if (USizeBox* HeaderSizeBox = Cast<USizeBox>(Txt_EndPhaseHeader->GetParent()))
+		{
+			HeaderSizeBox->SetHeightOverride(24.0f);
+		}
+		if (USizeBoxSlot* HeaderSizeSlot = Cast<USizeBoxSlot>(Txt_EndPhaseHeader->Slot))
+		{
+			HeaderSizeSlot->SetHorizontalAlignment(HAlign_Center);
+			HeaderSizeSlot->SetVerticalAlignment(VAlign_Center);
+			HeaderSizeSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+		}
+		else if (UVerticalBoxSlot* HeaderVSlot = Cast<UVerticalBoxSlot>(Txt_EndPhaseHeader->Slot))
+		{
+			HeaderVSlot->SetHorizontalAlignment(HAlign_Center);
+			HeaderVSlot->SetVerticalAlignment(VAlign_Center);
+			HeaderVSlot->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 4.0f));
+		}
 	}
 
-	// 3. 中央 64x64（32x32 严格 2x 整数倍率）奶茶 / 下班绿箭头图标（V4 轻量化留白更舒展）
+	// 3. 中央 64x64（32x32 严格 2x 整数倍率）奶茶图标
 	if (Img_EndPhaseIcon)
 	{
-		UTexture2D* EndSprite = ThemeAsset
-			? (bPhaseResolved ? ThemeAsset->Icon_ClockOut.Get() : ThemeAsset->Icon_Slacking.Get())
-			: nullptr;
+		UTexture2D* EndSprite = ThemeAsset ? ThemeAsset->Icon_Slacking.Get() : nullptr;
 		ShiftPixelWidgetUtils::ApplyCrispImage(Img_EndPhaseIcon, EndSprite, FVector2D(64.0f, 64.0f));
 	}
 
-	// 4. 打卡票主副文案（高对比深靛墨色 + 深绿/深咖啡副标题）
+	// 4. 打卡票主副文案（单卡单阶段下固定为「摸鱼」二字 + 快捷键提示）
 	if (Txt_EndPhaseLabel)
 	{
-		Txt_EndPhaseLabel->SetText(FText::FromString(bPhaseResolved ? TEXT("下一阶段") : TEXT("硬扛摸鱼")));
+		Txt_EndPhaseLabel->SetText(FText::FromString(TEXT("摸鱼")));
 		Txt_EndPhaseLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EndPhaseLabel,
@@ -472,17 +728,18 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 
 	if (Txt_EndPhaseSub)
 	{
-		Txt_EndPhaseSub->SetText(FText::FromString(bPhaseResolved
-			? TEXT("结束本时段\n[Space]")
-			: TEXT("硬扛+1牌\n[Space]")));
+		const FString SubStr = (ExtraSlackBlame > 0)
+			? FString::Printf(TEXT("[Space]\n高压锅+%d"), ExtraSlackBlame)
+			: FString(TEXT("[Space]"));
+		Txt_EndPhaseSub->SetText(FText::FromString(SubStr));
 		Txt_EndPhaseSub->SetColorAndOpacity(FSlateColor(
-			bPhaseResolved ? ShiftPixelStyle::GreenDark() : ShiftPixelStyle::CoffeeDark()));
+			(ExtraSlackBlame > 0) ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::CoffeeDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EndPhaseSub,
 			FontAsset,
-			ShiftPixelStyle::FontSizeSM,
+			(ExtraSlackBlame > 0) ? ShiftPixelStyle::FontSizeXS : ShiftPixelStyle::FontSizeSM,
 			FVector2D::ZeroVector);
-		Txt_EndPhaseSub->SetLineHeightPercentage(1.30f);
+		Txt_EndPhaseSub->SetLineHeightPercentage(1.22f);
 	}
 
 	UpdateEndCardAnimatedTransform();
@@ -530,4 +787,7 @@ void UShiftHandTrayWidget::ClearAllActiveCards()
 		}
 	}
 	ActiveCardWidgets.Empty();
+	PreviousSlotIndexByInstanceId.Empty();
+	bPendingFullShuffleSwap = false;
+	FullShuffleExitRemaining = 0.0f;
 }

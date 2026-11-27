@@ -12,18 +12,126 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Components/Widget.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "Framework/Text/TextLayout.h"
+#include "Styling/SlateBrush.h"
 #include "Styling/SlateColor.h"
 
 namespace ShiftChoicePanelInternal
 {
+	struct FChoiceRevealAnimState
+	{
+		float Elapsed = 0.0f;
+		float Duration = 0.0f;
+		bool bSuccess = false;
+		bool bWasInResult = false;
+	};
+
+	static TMap<TWeakObjectPtr<const UShiftChoicePanelWidget>, FChoiceRevealAnimState> GChoiceRevealAnimMap;
+
+	static FChoiceRevealAnimState& GetRevealAnimState(const UShiftChoicePanelWidget* Widget)
+	{
+		for (auto It = GChoiceRevealAnimMap.CreateIterator(); It; ++It)
+		{
+			if (!It.Key().IsValid())
+			{
+				It.RemoveCurrent();
+			}
+		}
+		return GChoiceRevealAnimMap.FindOrAdd(Widget);
+	}
+
 	static FLinearColor ScaleRGBPreserveAlpha(const FLinearColor& Color, float Factor)
 	{
 		return FLinearColor(Color.R * Factor, Color.G * Factor, Color.B * Factor, Color.A);
+	}
+
+	static FString BuildResultReactionQuote(
+		const FShiftReplyChoice& Chosen,
+		bool bShifted)
+	{
+		const FShiftStateAttribute& Delta = Chosen.ChoiceAttribute;
+		const bool bBlamedColleague = (Chosen.ColleagueId != EShiftColleagueId::None && Chosen.ColleagueBlameChange > 0);
+		const bool bSoothedColleague = (Chosen.ColleagueId != EShiftColleagueId::None && Chosen.ColleagueBlameChange < 0);
+		const bool bPlayerBackfired = (Delta.Blame > 0) || (Delta.KPI < 0);
+		const bool bPlayerGained = (Delta.KPI > 0) || (Delta.Blame < 0) || (Delta.Energy > 0);
+		const bool bEnergyDrainOnly = !bPlayerBackfired && !bPlayerGained && (Delta.Energy < 0);
+
+		const TCHAR* ReactionQuote = TEXT("平稳过关！");
+		if (bShifted)
+		{
+			if (bPlayerBackfired)
+			{
+				ReactionQuote = TEXT("糟了，当场变脸撞枪口上了…");
+			}
+			else if (bSoothedColleague)
+			{
+				ReactionQuote = TEXT("险险圆了回来，顺手给同事消了火！");
+			}
+			else if (bBlamedColleague)
+			{
+				ReactionQuote = TEXT("完美反转甩锅，深藏功与名！");
+			}
+			else if (bPlayerGained)
+			{
+				ReactionQuote = TEXT("当场变脸大成功，这波血赚！");
+			}
+			else
+			{
+				ReactionQuote = TEXT("极限变脸糊弄过去了！");
+			}
+		}
+		else
+		{
+			if (bPlayerBackfired && bBlamedColleague)
+			{
+				ReactionQuote = TEXT("两边不讨好，场面有点失控…");
+			}
+			else if (bPlayerBackfired)
+			{
+				ReactionQuote = TEXT("完蛋，还是吃亏背锅了…");
+			}
+			else if (bEnergyDrainOnly)
+			{
+				ReactionQuote = TEXT("累是累了点，好歹稳住了！");
+			}
+			else if (bPlayerGained)
+			{
+				ReactionQuote = TEXT("稳了，顺着演这波不亏！");
+			}
+			else
+			{
+				ReactionQuote = TEXT("波澜不惊，平安过关！");
+			}
+		}
+
+		return FString(ReactionQuote);
+	}
+
+	static FString BuildKeepActionChipText(const FString& RawChoiceLabel)
+	{
+		FString Clean = ShiftPixelWidgetUtils::SanitizePixelString(RawChoiceLabel);
+		Clean.TrimStartAndEndInline();
+		while (Clean.EndsWith(TEXT(">")))
+		{
+			Clean.LeftChopInline(1, EAllowShrinking::No);
+			Clean.TrimEndInline();
+		}
+		if (Clean.IsEmpty())
+		{
+			return FString(TEXT("顺着发送 [Space]"));
+		}
+		if (!Clean.Contains(TEXT("Space"), ESearchCase::IgnoreCase))
+		{
+			Clean += TEXT(" [Space]");
+		}
+		return Clean;
 	}
 }
 
@@ -62,6 +170,8 @@ void UShiftChoicePanelWidget::NativeDestruct()
 		Btn_ConfirmResult->OnClicked.RemoveDynamic(this, &UShiftChoicePanelWidget::OnConfirmResultClicked);
 	}
 
+	ShiftChoicePanelInternal::GChoiceRevealAnimMap.Remove(this);
+
 	Super::NativeDestruct();
 }
 
@@ -71,9 +181,13 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 
 	bool bDirty = false;
 
-	// 1. 单一玩家回复气泡悬停/按压手感（图二）
+	// 1. 二段「发送原话」立体按键悬停 / 按压 / 待机微呼吸反馈
 	const bool bKeepActive = Panel_ChoiceButtons && Panel_ChoiceButtons->IsVisible()
 		&& Btn_KeepOption && Btn_KeepOption->IsVisible() && Btn_KeepOption->GetIsEnabled();
+	const bool bShiftActive = Panel_ChoiceButtons && Panel_ChoiceButtons->IsVisible()
+		&& Btn_ShiftOption && Btn_ShiftOption->IsVisible() && Btn_ShiftOption->GetIsEnabled();
+	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_KeepOption, bKeepActive, 1.02f);
+	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ShiftOption, bShiftActive, 1.08f);
 	const bool bKeepPressed = bKeepActive && Btn_KeepOption->IsPressed();
 	const float TargetKeep = (bKeepActive && Btn_KeepOption->IsHovered() && !bKeepPressed) ? 1.0f : 0.0f;
 	if (bKeepPressed != bLastKeepPressed)
@@ -92,9 +206,10 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		bDirty = true;
 	}
 
-	// 2. 结算“继续”黄铜确认键悬停/按压手感（图四）
+	// 2. 结果揭晓「点击继续」立体按键悬停 / 按压 / 待机微呼吸反馈
 	const bool bConfirmActive = Panel_ResultReveal && Panel_ResultReveal->IsVisible()
 		&& Btn_ConfirmResult && Btn_ConfirmResult->IsVisible() && Btn_ConfirmResult->GetIsEnabled();
+	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ConfirmResult, bConfirmActive, 1.04f);
 	const bool bConfirmPressed = bConfirmActive && Btn_ConfirmResult->IsPressed();
 	const float TargetConfirm = (bConfirmActive && Btn_ConfirmResult->IsHovered() && !bConfirmPressed) ? 1.0f : 0.0f;
 	if (bConfirmPressed != bLastConfirmPressed)
@@ -113,9 +228,90 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		bDirty = true;
 	}
 
+	if (bKeepActive || bConfirmActive)
+	{
+		bDirty = true;
+	}
+
 	if (bDirty)
 	{
 		UpdateHoverVisuals();
+	}
+
+	// 3. ShiftResult 揭晓错峰弹跳动效（奖励胶囊依次放大弹出 + 成功头像框喜庆金绿闪耀回弹）
+	ShiftChoicePanelInternal::FChoiceRevealAnimState& RevealAnim = ShiftChoicePanelInternal::GetRevealAnimState(this);
+	if (RevealAnim.Duration > 0.0f && Panel_ResultReveal && Panel_ResultReveal->IsVisible())
+	{
+		RevealAnim.Elapsed += InDeltaTime;
+		const bool bFinished = (RevealAnim.Elapsed >= RevealAnim.Duration);
+
+		if (Border_PlayerAvatarFrame)
+		{
+			const float T = FMath::Clamp(RevealAnim.Elapsed / 0.46f, 0.0f, 1.0f);
+			float AvatarScale = 1.0f;
+			if (!bFinished && T < 1.0f)
+			{
+				AvatarScale = (T < 0.42f)
+					? FMath::Lerp(0.76f, RevealAnim.bSuccess ? 1.18f : 1.06f, FMath::InterpEaseOut(0.0f, 1.0f, T / 0.42f, 2.2f))
+					: FMath::Lerp(RevealAnim.bSuccess ? 1.18f : 1.06f, 1.0f, (T - 0.42f) / 0.58f);
+			}
+			Border_PlayerAvatarFrame->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+			Border_PlayerAvatarFrame->SetRenderScale(FVector2D(AvatarScale, AvatarScale));
+			if (RevealAnim.bSuccess && !bFinished)
+			{
+				const float Glow = FMath::Clamp(1.0f - RevealAnim.Elapsed / 0.95f, 0.0f, 1.0f);
+				Border_PlayerAvatarFrame->SetContentColorAndOpacity(FMath::Lerp(
+					FLinearColor::White,
+					FLinearColor(1.26f, 1.34f, 0.94f, 1.0f),
+					Glow * 0.80f));
+			}
+			else
+			{
+				Border_PlayerAvatarFrame->SetContentColorAndOpacity(FLinearColor::White);
+			}
+		}
+
+		if (Box_ResultChips)
+		{
+			const int32 ChipCount = Box_ResultChips->GetChildrenCount();
+			for (int32 i = 0; i < ChipCount; ++i)
+			{
+				UWidget* Chip = Box_ResultChips->GetChildAt(i);
+				if (!Chip) { continue; }
+				Chip->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+				if (bFinished)
+				{
+					Chip->SetRenderScale(FVector2D(1.0, 1.0));
+					Chip->SetRenderTranslation(FVector2D::ZeroVector);
+					continue;
+				}
+				const float LocalT = FMath::Clamp((RevealAnim.Elapsed - 0.085f * static_cast<float>(i)) / 0.36f, 0.0f, 1.0f);
+				if (LocalT <= 0.0f)
+				{
+					Chip->SetRenderScale(FVector2D(0.45, 0.45));
+					Chip->SetRenderTranslation(FVector2D(0.0, 6.0));
+				}
+				else if (LocalT < 0.52f)
+				{
+					const float K = FMath::InterpEaseOut(0.0f, 1.0f, LocalT / 0.52f, 2.2f);
+					const float S = FMath::Lerp(0.45f, 1.34f, K);
+					Chip->SetRenderScale(FVector2D(S, S));
+					Chip->SetRenderTranslation(FVector2D(0.0, static_cast<double>(FMath::Lerp(6.0f, -4.0f, K))));
+				}
+				else
+				{
+					const float K = (LocalT - 0.52f) / 0.48f;
+					const float S = FMath::Lerp(1.34f, 1.0f, K);
+					Chip->SetRenderScale(FVector2D(S, S));
+					Chip->SetRenderTranslation(FVector2D(0.0, static_cast<double>(FMath::Lerp(-4.0f, 0.0f, K))));
+				}
+			}
+		}
+
+		if (bFinished)
+		{
+			RevealAnim.Duration = 0.0f;
+		}
 	}
 }
 
@@ -125,7 +321,7 @@ void UShiftChoicePanelWidget::InitPanel(const UShiftUIThemeDataAsset* InTheme)
 	ApplyStaticChromeAndTypography();
 }
 
-void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsystem)
+void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsystem, bool bPlayerSayAlreadyShownInIM)
 {
 	if (!Subsystem)
 	{
@@ -139,35 +335,17 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 	const bool bIsChoosing = (FlowState == EShiftFlowState::ShiftChoosing);
 	const bool bIsResult = (FlowState == EShiftFlowState::ShiftResult);
 
-	// V3.2：ShiftChoosing 期间隐藏厚重外框，让单一玩家对话气泡直接浮现在中央 SHIFT 键帽上方；
-	// ShiftResult 期间恢复漫画结算框包裹头像与结果胶囊
+	// V3.5：ShiftChoosing 与 ShiftResult 均去除厚重外层漫画大框，让对话/结算气泡直接轻盈浮现于工位上方
 	if (Border_DeckFrame)
 	{
-		if (bIsChoosing)
-		{
-			ShiftPixelWidgetUtils::ApplyNineSliceBorder(
-				Border_DeckFrame,
-				nullptr,
-				FMargin(0.0f),
-				FLinearColor::Transparent,
-				FLinearColor::Transparent,
-				1.0f);
-			Border_DeckFrame->SetPadding(FMargin(0.0f));
-		}
-		else
-		{
-			UTexture2D* DeckFrameTex = ThemeAsset
-				? (ThemeAsset->UI_DialogFrame_Dark ? ThemeAsset->UI_DialogFrame_Dark.Get() : ThemeAsset->UI_DialogFrame.Get())
-				: nullptr;
-			ShiftPixelWidgetUtils::ApplyNineSliceBorder(
-				Border_DeckFrame,
-				DeckFrameTex,
-				ShiftSliceMargins::DialogFrame,
-				ShiftPixelStyle::PanelBg(),
-				FLinearColor::White,
-				1.0f);
-			Border_DeckFrame->SetPadding(FMargin(16.0f, 12.0f, 18.0f, 14.0f));
-		}
+		ShiftPixelWidgetUtils::ApplyNineSliceBorder(
+			Border_DeckFrame,
+			nullptr,
+			FMargin(0.0f),
+			FLinearColor::Transparent,
+			FLinearColor::Transparent,
+			1.0f);
+		Border_DeckFrame->SetPadding(FMargin(0.0f));
 	}
 
 	// ==================== 1. ShiftChoosing：单一玩家对话气泡（点击或 Space 发送原话，按中央 SHIFT 立刻反转发送） ====================
@@ -195,63 +373,74 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		const FShiftReplyChoice& KeepOpt = Inter.CurrentBranch.KeepOption;
 		const FString KeepSayClean = ShiftPixelWidgetUtils::SanitizePixelString(KeepOpt.PlayerSay.ToString());
 		const FString FallbackLabel = ShiftPixelWidgetUtils::SanitizePixelString(KeepOpt.ChoiceLabel.ToString());
+		const FString ActionChipText = ShiftChoicePanelInternal::BuildKeepActionChipText(KeepOpt.ChoiceLabel.ToString());
 		const bool bDarkPlannedBubble = Inter.bPlayedBackSide;
 
+		// 重新点亮按钮内现成的行动胶囊（展示配表防剧透动作词 + [Space] >>）
+		const bool bHasKeyChip = (Border_KeepKeyChip != nullptr && Txt_KeepKeyTag != nullptr);
 		if (Border_KeepKeyChip)
 		{
-			Border_KeepKeyChip->SetVisibility(ESlateVisibility::Collapsed);
+			ShiftPixelWidgetUtils::ApplyChipPill(
+				Border_KeepKeyChip,
+				ThemeAsset.Get(),
+				bDarkPlannedBubble ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::PillSky(),
+				FMargin(10.0f, 3.0f, 10.0f, 3.0f));
+			if (UVerticalBoxSlot* ChipVSlot = Cast<UVerticalBoxSlot>(Border_KeepKeyChip->Slot))
+			{
+				ChipVSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 7.0f));
+			}
+			Border_KeepKeyChip->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		if (Txt_KeepKeyTag)
 		{
-			Txt_KeepKeyTag->SetText(FText::GetEmpty());
-			Txt_KeepKeyTag->SetVisibility(ESlateVisibility::Collapsed);
+			Txt_KeepKeyTag->SetText(FText::FromString(ActionChipText));
+			Txt_KeepKeyTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
+			Txt_KeepKeyTag->SetVisibility(ESlateVisibility::HitTestInvisible);
+			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+				Txt_KeepKeyTag,
+				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+				ShiftPixelStyle::FontSizeXS,
+				FVector2D(1.0f, 1.0f));
 		}
 
 		if (Btn_KeepOption)
 		{
 			Btn_KeepOption->SetVisibility(ESlateVisibility::Visible);
-			UTexture2D* BubbleTex = ThemeAsset
-				? (bDarkPlannedBubble
-					? (ThemeAsset->UI_BubbleBoxDark ? ThemeAsset->UI_BubbleBoxDark.Get() : ThemeAsset->UI_BubbleDark.Get())
-					: (ThemeAsset->UI_BubbleBoxLight ? ThemeAsset->UI_BubbleBoxLight.Get() : ThemeAsset->UI_BubbleLight.Get()))
+			// 改用专画 3D 立体选择按钮贴图（T_UI_ChoiceKeep 深藏青+青蓝高光 / T_UI_ChoiceShift 暗紫红+黄铜高光）
+			UTexture2D* ChoiceBtnTex = ThemeAsset
+				? (bDarkPlannedBubble ? ThemeAsset->UI_ChoiceShift.Get() : ThemeAsset->UI_ChoiceKeep.Get())
 				: nullptr;
-			const bool bUsingBox = ThemeAsset && (bDarkPlannedBubble ? (ThemeAsset->UI_BubbleBoxDark != nullptr) : (ThemeAsset->UI_BubbleBoxLight != nullptr));
-			const FLinearColor NormalTint = BubbleTex
-				? FLinearColor::White
-				: (bDarkPlannedBubble ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::BubbleFrontBg());
+			const FLinearColor FallbackBase = bDarkPlannedBubble
+				? ShiftPixelStyle::ShiftOptBg()
+				: ShiftPixelStyle::KeepOptBg();
 			const FLinearColor HoverTint = bDarkPlannedBubble
-				? FLinearColor(1.18f, 0.96f, 1.12f, 1.0f)
-				: ShiftPixelStyle::BrassHighlight();
+				? FLinearColor(1.42f, 1.18f, 1.24f, 1.0f)
+				: FLinearColor(1.26f, 1.44f, 1.66f, 1.0f);
 			const FLinearColor PressTint = bDarkPlannedBubble
-				? FLinearColor(0.84f, 0.72f, 0.84f, 1.0f)
-				: ShiftPixelStyle::PaperShade();
+				? FLinearColor(0.76f, 0.66f, 0.72f, 1.0f)
+				: FLinearColor(0.74f, 0.80f, 0.88f, 1.0f);
 
 			ShiftPixelWidgetUtils::ApplyNineSliceButton(
 				Btn_KeepOption,
-				BubbleTex,
-				bUsingBox ? ShiftSliceMargins::BubbleBox : ShiftSliceMargins::SpeechBubble,
-				NormalTint,
-				HoverTint,
-				PressTint,
+				ChoiceBtnTex,
+				ShiftSliceMargins::ChoiceBtn,
+				FallbackBase,
+				ShiftChoicePanelInternal::ScaleRGBPreserveAlpha(FallbackBase, 1.28f),
+				ShiftChoicePanelInternal::ScaleRGBPreserveAlpha(FallbackBase, 0.78f),
 				1.0f);
-			if (BubbleTex)
+			if (ChoiceBtnTex)
 			{
-				// V3.4：强化可点击感知——浅米气泡悬停泛暖金高亮、暗紫气泡悬停泛绯红辉光
 				ShiftPixelWidgetUtils::OverrideButtonStateTints(
 					Btn_KeepOption,
 					FLinearColor::White,
-					bDarkPlannedBubble
-						? FLinearColor(1.55f, 1.05f, 1.38f, 1.0f)
-						: ShiftPixelStyle::FromHex(TEXT("#FFE07A")),
-					bDarkPlannedBubble
-						? FLinearColor(0.80f, 0.68f, 0.80f, 1.0f)
-						: ShiftPixelStyle::FromHex(TEXT("#E2C058")));
+					HoverTint,
+					PressTint);
 			}
 			Btn_KeepOption->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 			ShiftPixelWidgetUtils::SetButtonContentPadding(
 				Btn_KeepOption,
-				bUsingBox ? FMargin(24.0f, 14.0f, 24.0f, 14.0f) : FMargin(24.0f, 14.0f, 24.0f, 22.0f),
-				2.0f);
+				FMargin(24.0f, 16.0f, 24.0f, 20.0f),
+				3.0f);
 			if (UButtonSlot* KeepSlot = Cast<UButtonSlot>(Btn_KeepOption->GetContentSlot()))
 			{
 				KeepSlot->SetPadding(FMargin(0.0f));
@@ -268,19 +457,24 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 
 		if (Txt_KeepOptionSay)
 		{
-			const FString KeepSayLine = !KeepSayClean.IsEmpty()
+			FString KeepSayLine = !KeepSayClean.IsEmpty()
 				? FString::Printf(TEXT("「%s」"), *KeepSayClean)
 				: FallbackLabel;
+			if (!bHasKeyChip)
+			{
+				KeepSayLine += FString::Printf(TEXT("\n[ %s ]"), *ActionChipText);
+			}
 			Txt_KeepOptionSay->SetText(FText::FromString(KeepSayLine));
 			Txt_KeepOptionSay->SetColorAndOpacity(FSlateColor(
-				bDarkPlannedBubble ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
+				bDarkPlannedBubble ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
 			Txt_KeepOptionSay->SetJustification(ETextJustify::Center);
 			Txt_KeepOptionSay->SetLineHeightPercentage(1.32f);
+			Txt_KeepOptionSay->SetVisibility(ESlateVisibility::HitTestInvisible);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_KeepOptionSay,
 				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
 				ShiftPixelStyle::FontSizeMD,
-				bDarkPlannedBubble ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
+				FVector2D(1.0f, 1.0f));
 		}
 	}
 
@@ -317,88 +511,149 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 				bShifted ? ShiftPixelStyle::CardBackBg() : ShiftPixelStyle::SlotDarkBg(),
 				FLinearColor::White,
 				1.0f);
-			Border_PlayerAvatarFrame->SetPadding(FMargin(6.0f));
+			Border_PlayerAvatarFrame->SetPadding(FMargin(8.0f, 8.0f, 8.0f, 4.0f));
+			Border_PlayerAvatarFrame->SetClipping(EWidgetClipping::ClipToBounds);
 		}
 
+		const bool bPlayerHighBlame = UShiftUIThemeDataAsset::IsPlayerHighBlame(Subsystem->GetBlame());
 		ShiftPixelWidgetUtils::ApplyCrispImage(
 			Img_PlayerAvatar,
-			ThemeAsset ? (bShifted ? ThemeAsset->Spr_MeDark.Get() : ThemeAsset->Spr_Me.Get()) : nullptr,
-			FVector2D(128.0f, 128.0f));
+			ThemeAsset ? ThemeAsset->GetPlayerAvatar(bShifted, bPlayerHighBlame) : nullptr,
+			FVector2D(120.0f, 120.0f));
 		if (Img_PlayerAvatar)
 		{
 			if (UBorderSlot* ImgBorderSlot = Cast<UBorderSlot>(Img_PlayerAvatar->Slot))
 			{
-				ImgBorderSlot->SetPadding(FMargin(0.0f));
 				ImgBorderSlot->SetHorizontalAlignment(HAlign_Center);
-				ImgBorderSlot->SetVerticalAlignment(VAlign_Center);
+				ImgBorderSlot->SetVerticalAlignment(VAlign_Bottom);
 			}
 		}
 
-		// 揭晓台词气泡（无底尾表态暖米白 / 变脸暗紫红，贴合左侧玩家头像自然对齐）
-		if (Border_RevealBubble)
+		// 同步升级为立体像素选择按键（T_UI_ChoiceKeep 深藏青 / T_UI_ChoiceShift 暗紫红），彻底告别扁平白框
+		UTexture2D* ResultBtnTex = ThemeAsset
+			? (bShifted ? ThemeAsset->UI_ChoiceShift.Get() : ThemeAsset->UI_ChoiceKeep.Get())
+			: nullptr;
+		const FLinearColor FallbackResultBase = bShifted
+			? ShiftPixelStyle::ShiftOptBg()
+			: ShiftPixelStyle::KeepOptBg();
+		const FLinearColor ResultHoverTint = bShifted
+			? FLinearColor(1.42f, 1.18f, 1.24f, 1.0f)
+			: FLinearColor(1.26f, 1.44f, 1.66f, 1.0f);
+		const FLinearColor ResultPressTint = bShifted
+			? FLinearColor(0.76f, 0.66f, 0.72f, 1.0f)
+			: FLinearColor(0.74f, 0.80f, 0.88f, 1.0f);
+
+		if (Btn_ConfirmResult)
 		{
-			UTexture2D* BubbleTex = ThemeAsset
-				? (bShifted
-					? (ThemeAsset->UI_BubbleBoxDark ? ThemeAsset->UI_BubbleBoxDark.Get() : ThemeAsset->UI_BubbleDark.Get())
-					: (ThemeAsset->UI_BubbleBoxLight ? ThemeAsset->UI_BubbleBoxLight.Get() : ThemeAsset->UI_BubbleLight.Get()))
-				: nullptr;
-			const bool bUsingBox = ThemeAsset && (bShifted ? (ThemeAsset->UI_BubbleBoxDark != nullptr) : (ThemeAsset->UI_BubbleBoxLight != nullptr));
-			ShiftPixelWidgetUtils::ApplyNineSliceBorder(
-				Border_RevealBubble,
-				BubbleTex,
-				bUsingBox ? ShiftSliceMargins::BubbleBox : ShiftSliceMargins::SpeechBubble,
-				bShifted ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::BubbleFrontBg(),
-				FLinearColor::White,
+			ShiftPixelWidgetUtils::ApplyNineSliceButton(
+				Btn_ConfirmResult,
+				ResultBtnTex,
+				ShiftSliceMargins::ChoiceBtn,
+				FallbackResultBase,
+				ShiftChoicePanelInternal::ScaleRGBPreserveAlpha(FallbackResultBase, 1.28f),
+				ShiftChoicePanelInternal::ScaleRGBPreserveAlpha(FallbackResultBase, 0.78f),
 				1.0f);
-			Border_RevealBubble->SetPadding(bUsingBox ? FMargin(12.0f, 10.0f, 12.0f, 10.0f) : FMargin(10.0f, 8.0f, 10.0f, 14.0f));
+			if (ResultBtnTex)
+			{
+				ShiftPixelWidgetUtils::OverrideButtonStateTints(
+					Btn_ConfirmResult,
+					FLinearColor::White,
+					ResultHoverTint,
+					ResultPressTint);
+			}
+			Btn_ConfirmResult->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+			ShiftPixelWidgetUtils::SetButtonContentPadding(
+				Btn_ConfirmResult,
+				FMargin(22.0f, 16.0f, 22.0f, 20.0f),
+				3.0f);
+			if (UButtonSlot* ConfirmSlot = Cast<UButtonSlot>(Btn_ConfirmResult->GetContentSlot()))
+			{
+				ConfirmSlot->SetPadding(FMargin(0.0f));
+				ConfirmSlot->SetHorizontalAlignment(HAlign_Fill);
+				ConfirmSlot->SetVerticalAlignment(VAlign_Center);
+			}
+			if (UHorizontalBoxSlot* ConfirmHSlot = Cast<UHorizontalBoxSlot>(Btn_ConfirmResult->Slot))
+			{
+				ConfirmHSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				ConfirmHSlot->SetHorizontalAlignment(HAlign_Fill);
+				ConfirmHSlot->SetVerticalAlignment(VAlign_Center);
+			}
 		}
 
-		// 动态构建属性与同事黑锅变化像素胶囊列
+		// 若衍生蓝图仍保留旧 Border_RevealBubble，则置透明防止遮盖外层立体按钮纹理
+		if (Border_RevealBubble)
+		{
+			ShiftPixelWidgetUtils::ApplyNineSliceBorder(
+				Border_RevealBubble,
+				nullptr,
+				FMargin(0.0f),
+				FLinearColor::Transparent,
+				FLinearColor::Transparent,
+				1.0f);
+			Border_RevealBubble->SetPadding(FMargin(0.0f));
+		}
+
+		// 动态构建属性与同事黑锅变化像素胶囊列（设为 HitTestInvisible 避免截获外层按钮悬停与点击）
 		RebuildResultDeltaChips(Subsystem, Chosen);
+		if (Box_ResultChips)
+		{
+			Box_ResultChips->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (UVerticalBoxSlot* ChipsVSlot = Cast<UVerticalBoxSlot>(Box_ResultChips->Slot))
+			{
+				ChipsVSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			}
+		}
+		// [2A] 数值胶囊下方同步渲染紧凑高对比因果明细条（仅本次触发怨念/锦囊/KPI溢出时显现）
+		RefreshCausalBreakdown(Subsystem);
+
+		const FString ReactionQuote = ShiftChoicePanelInternal::BuildResultReactionQuote(Chosen, bShifted);
 
 		if (Txt_ResultDetail)
 		{
-			const FString ChosenSayClean = ShiftPixelWidgetUtils::SanitizePixelString(Chosen.PlayerSay.ToString());
-			const FString ChosenResClean = ShiftPixelWidgetUtils::SanitizePixelString(Chosen.ResultSummary.ToString());
-			const FString DetailStr = FString::Printf(
-				TEXT("你（%s）：「%s」\n%s"),
-				bShifted ? TEXT("当场变脸!") : TEXT("顺着说"),
-				*ChosenSayClean,
-				*ChosenResClean);
-			Txt_ResultDetail->SetText(FText::FromString(DetailStr));
-
-			if (Border_RevealBubble)
-			{
-				Txt_ResultDetail->SetColorAndOpacity(FSlateColor(
-					bShifted ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
-				ShiftPixelWidgetUtils::ApplyPixelTextStyle(
-					Txt_ResultDetail,
-					ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
-					ShiftPixelStyle::FontSizeSM,
-					bShifted ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
-			}
-			else
-			{
-				Txt_ResultDetail->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
-				ShiftPixelWidgetUtils::ApplyPixelTextStyle(
-					Txt_ResultDetail,
-					ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
-					ShiftPixelStyle::FontSizeSM,
-					FVector2D(1.0f, 1.0f));
-			}
-			Txt_ResultDetail->SetLineHeightPercentage(1.30f);
-		}
-
-		if (Txt_ResultContinueHint)
-		{
-			Txt_ResultContinueHint->SetText(FText::FromString(TEXT("继续")));
-			Txt_ResultContinueHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
-			Txt_ResultContinueHint->SetJustification(ETextJustify::Center);
+			Txt_ResultDetail->SetVisibility(ESlateVisibility::HitTestInvisible);
+			// [V4 去噪] 只保留结果反应句，不再拼接「点击 / [Space] 进入下一时段」操作提示
+			Txt_ResultDetail->SetText(FText::FromString(ReactionQuote));
+			Txt_ResultDetail->SetColorAndOpacity(FSlateColor(
+				bShifted ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
-				Txt_ResultContinueHint,
+				Txt_ResultDetail,
 				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
 				ShiftPixelStyle::FontSizeMD,
-				FVector2D::ZeroVector);
+				FVector2D(1.0f, 1.0f));
+			Txt_ResultDetail->SetLineHeightPercentage(1.32f);
+		}
+
+		// [V4 去噪] 隐藏底部「点击 / [Space] 进入下一时段 >>」提示（整块结果条本身可点击，Space 仍然有效）
+		if (Txt_ResultContinueHint)
+		{
+			Txt_ResultContinueHint->SetText(FText::GetEmpty());
+			Txt_ResultContinueHint->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+		// 首次进入 ShiftResult 时触发结果揭晓错峰弹跳动效（奖励胶囊依次放大弹出 + 成功头像框喜庆发光）
+		ShiftChoicePanelInternal::FChoiceRevealAnimState& RevealAnim = ShiftChoicePanelInternal::GetRevealAnimState(this);
+		if (!RevealAnim.bWasInResult)
+		{
+			const bool bRevealBackfire = (Chosen.ChoiceAttribute.Blame > 0) || (Chosen.ChoiceAttribute.KPI < 0);
+			RevealAnim.Elapsed = 0.0f;
+			RevealAnim.Duration = 1.15f;
+			RevealAnim.bSuccess = !bRevealBackfire;
+			RevealAnim.bWasInResult = true;
+		}
+	}
+	else
+	{
+		if (Border_CausalBreakdown)
+		{
+			Border_CausalBreakdown->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		ShiftChoicePanelInternal::FChoiceRevealAnimState& RevealAnim = ShiftChoicePanelInternal::GetRevealAnimState(this);
+		RevealAnim.Duration = 0.0f;
+		RevealAnim.bWasInResult = false;
+		if (Border_PlayerAvatarFrame)
+		{
+			Border_PlayerAvatarFrame->SetRenderScale(FVector2D(1.0, 1.0));
+			Border_PlayerAvatarFrame->SetContentColorAndOpacity(FLinearColor::White);
 		}
 	}
 
@@ -438,6 +693,7 @@ void UShiftChoicePanelWidget::OnShiftOptionClicked()
 
 void UShiftChoicePanelWidget::OnConfirmResultClicked()
 {
+	ShiftPixelWidgetUtils::PlayUISound(this, ThemeAsset.Get(), ShiftPixelWidgetUtils::EShiftUISoundKind::Click, 0.90f, 1.06f);
 	if (UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
 	{
 		Subsystem->ConfirmDialogueResult();
@@ -461,20 +717,17 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
 	const FVector2D SmShadow(1.0f, 1.0f);
 
-	// 1. 面板主外框（单层 9-Slice T_UI_DialogFrame_Dark，缺失时回退 T_UI_DialogFrame 或纯色）
+	// 1. V3.5：面板外框全态保持透明无内边距，去除多余漫画外框
 	if (Border_DeckFrame)
 	{
-		UTexture2D* DeckFrameTex = ThemeAsset
-			? (ThemeAsset->UI_DialogFrame_Dark ? ThemeAsset->UI_DialogFrame_Dark.Get() : ThemeAsset->UI_DialogFrame.Get())
-			: nullptr;
 		ShiftPixelWidgetUtils::ApplyNineSliceBorder(
 			Border_DeckFrame,
-			DeckFrameTex,
-			ShiftSliceMargins::DialogFrame,
-			ShiftPixelStyle::PanelBg(),
-			FLinearColor::White,
+			nullptr,
+			FMargin(0.0f),
+			FLinearColor::Transparent,
+			FLinearColor::Transparent,
 			1.0f);
-		Border_DeckFrame->SetPadding(FMargin(16.0f, 12.0f, 18.0f, 14.0f));
+		Border_DeckFrame->SetPadding(FMargin(0.0f));
 	}
 
 	// 2. 二段抉择双大按钮（单层 9-Slice T_UI_ChoiceKeep & T_UI_ChoiceShift）
@@ -489,7 +742,7 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 			ScaleRGBPreserveAlpha(KeepBase, 1.18f),
 			ScaleRGBPreserveAlpha(KeepBase, 0.85f),
 			1.0f);
-		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_KeepOption, FMargin(16.0f, 12.0f, 18.0f, 14.0f), 1.0f);
+		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_KeepOption, FMargin(20.0f, 16.5f, 20.0f, 19.5f), 1.0f);
 		if (UButtonSlot* KeepSlot = Cast<UButtonSlot>(Btn_KeepOption->GetContentSlot()))
 		{
 			KeepSlot->SetPadding(FMargin(0.0f));
@@ -508,7 +761,7 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 			ScaleRGBPreserveAlpha(ShiftBase, 1.18f),
 			ScaleRGBPreserveAlpha(ShiftBase, 0.85f),
 			1.0f);
-		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ShiftOption, FMargin(16.0f, 12.0f, 18.0f, 14.0f), 1.0f);
+		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ShiftOption, FMargin(20.0f, 16.5f, 20.0f, 19.5f), 1.0f);
 		if (UButtonSlot* ShiftSlot = Cast<UButtonSlot>(Btn_ShiftOption->GetContentSlot()))
 		{
 			ShiftSlot->SetPadding(FMargin(0.0f));
@@ -534,33 +787,33 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 			FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 	}
 
-	// 3. 结算确认黄铜按钮（单层 9-Slice T_UI_BtnConfirm + 高对比金光悬停）
+	// 3. 结果揭晓默认立体按键样式（与二段选择按键视觉一脉相承）
 	if (Btn_ConfirmResult)
 	{
-		const FLinearColor ConfirmBase = ShiftPixelStyle::BrassGold();
-		UTexture2D* ConfirmTex = ThemeAsset ? ThemeAsset->UI_BtnConfirm.Get() : nullptr;
+		UTexture2D* DefaultBtnTex = ThemeAsset ? ThemeAsset->UI_ChoiceKeep.Get() : nullptr;
+		const FLinearColor DefaultBase = ShiftPixelStyle::KeepOptBg();
 		ShiftPixelWidgetUtils::ApplyNineSliceButton(
 			Btn_ConfirmResult,
-			ConfirmTex,
-			ShiftSliceMargins::ConfirmBtn,
-			ConfirmBase,
-			ScaleRGBPreserveAlpha(ConfirmBase, 1.24f),
-			ScaleRGBPreserveAlpha(ConfirmBase, 0.80f),
+			DefaultBtnTex,
+			ShiftSliceMargins::ChoiceBtn,
+			DefaultBase,
+			ScaleRGBPreserveAlpha(DefaultBase, 1.28f),
+			ScaleRGBPreserveAlpha(DefaultBase, 0.78f),
 			1.0f);
-		if (ConfirmTex)
+		if (DefaultBtnTex)
 		{
 			ShiftPixelWidgetUtils::OverrideButtonStateTints(
 				Btn_ConfirmResult,
 				FLinearColor::White,
-				FLinearColor(1.38f, 1.62f, 2.20f, 1.0f),
-				FLinearColor(0.76f, 0.70f, 0.64f, 1.0f));
+				FLinearColor(1.26f, 1.44f, 1.66f, 1.0f),
+				FLinearColor(0.74f, 0.80f, 0.88f, 1.0f));
 		}
 		Btn_ConfirmResult->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
-		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ConfirmResult, FMargin(24.0f, 10.0f, 24.0f, 16.0f), 2.0f);
+		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ConfirmResult, FMargin(20.0f, 12.0f, 20.0f, 15.0f), 3.0f);
 		if (UButtonSlot* ConfirmSlot = Cast<UButtonSlot>(Btn_ConfirmResult->GetContentSlot()))
 		{
 			ConfirmSlot->SetPadding(FMargin(0.0f));
-			ConfirmSlot->SetHorizontalAlignment(HAlign_Center);
+			ConfirmSlot->SetHorizontalAlignment(HAlign_Fill);
 			ConfirmSlot->SetVerticalAlignment(VAlign_Center);
 		}
 	}
@@ -576,11 +829,11 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 	}
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ChoiceHint, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_KeepKeyTag, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow);
-	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_KeepOptionSay, FontAsset, ShiftPixelStyle::FontSizeMD, FVector2D::ZeroVector);
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_KeepOptionSay, FontAsset, ShiftPixelStyle::FontSizeMD, SmShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ShiftKeyTag, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ShiftOptionSay, FontAsset, ShiftPixelStyle::FontSizeSM, SmShadow);
-	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ResultDetail, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D::ZeroVector);
-	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ResultContinueHint, FontAsset, ShiftPixelStyle::FontSizeMD, FVector2D::ZeroVector);
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ResultDetail, FontAsset, ShiftPixelStyle::FontSizeMD, SmShadow);
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ResultContinueHint, FontAsset, ShiftPixelStyle::FontSizeSM, SmShadow);
 
 	if (Txt_KeepOptionSay)
 	{
@@ -602,34 +855,53 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 
 void UShiftChoicePanelWidget::UpdateHoverVisuals()
 {
-	if (Btn_KeepOption)
-	{
-		if (bLastKeepPressed)
-		{
-			Btn_KeepOption->SetRenderTranslation(FVector2D(0.0, 2.0));
-			Btn_KeepOption->SetRenderScale(FVector2D(0.985, 0.985));
-		}
-		else
-		{
-			const float Scale = FMath::Lerp(1.0f, 1.035f, KeepBubbleHoverAlpha);
-			Btn_KeepOption->SetRenderTranslation(FVector2D(0.0, -5.0 * KeepBubbleHoverAlpha));
-			Btn_KeepOption->SetRenderScale(FVector2D(Scale, Scale));
-		}
-	}
+	const double NowSec = GetWorld() ? GetWorld()->GetRealTimeSeconds() : FPlatformTime::Seconds();
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(static_cast<float>(NowSec) * 3.4f);
+	const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
+	const bool bKeepDarkStyle = Subsystem && Subsystem->GetActiveInteraction().bPlayedBackSide;
+	const bool bResultDarkStyle = Subsystem && Subsystem->GetActiveInteraction().bChoseShiftFace;
 
-	if (Btn_ConfirmResult)
+	auto ApplyInteractiveButtonMotion = [Pulse](UButton* Btn, float HoverAlpha, bool bPressed, bool bDarkStyle)
 	{
-		if (bLastConfirmPressed)
+		if (!Btn)
 		{
-			Btn_ConfirmResult->SetRenderTranslation(FVector2D(0.0, 2.0));
-			Btn_ConfirmResult->SetRenderScale(FVector2D(0.97, 0.97));
+			return;
 		}
-		else
+		if (bPressed)
 		{
-			const float Scale = FMath::Lerp(1.0f, 1.07f, ConfirmBtnHoverAlpha);
-			Btn_ConfirmResult->SetRenderTranslation(FVector2D(0.0, -4.0 * ConfirmBtnHoverAlpha));
-			Btn_ConfirmResult->SetRenderScale(FVector2D(Scale, Scale));
+			Btn->SetRenderTranslation(FVector2D(0.0, 3.0));
+			Btn->SetRenderScale(FVector2D(0.98, 0.98));
+			Btn->SetBackgroundColor(FLinearColor::White);
+			return;
 		}
+
+		const float HoverEase = 1.0f - FMath::Pow(1.0f - FMath::Clamp(HoverAlpha, 0.0f, 1.0f), 2.2f);
+		const float IdleWeight = 1.0f - HoverEase;
+		const float Scale = FMath::Lerp(1.0f, 1.045f, HoverEase);
+		const float LiftY = (-6.0f * HoverEase) + (-1.5f * Pulse * IdleWeight);
+		Btn->SetRenderTranslation(FVector2D(0.0, LiftY));
+		Btn->SetRenderScale(FVector2D(Scale, Scale));
+
+		// 待机轻量呼吸微光（仅提亮按键外壳，正文保持锐利高对比）
+		const FLinearColor PulseTarget = bDarkStyle
+			? FLinearColor(1.36f, 1.18f, 1.14f, 1.0f)
+			: FLinearColor(1.18f, 1.34f, 1.46f, 1.0f);
+		const float SheenStrength = (Pulse * 0.16f * IdleWeight) + (0.08f * HoverEase);
+		Btn->SetBackgroundColor(FMath::Lerp(FLinearColor::White, PulseTarget, SheenStrength));
+	};
+
+	ApplyInteractiveButtonMotion(Btn_KeepOption, KeepBubbleHoverAlpha, bLastKeepPressed, bKeepDarkStyle);
+	ApplyInteractiveButtonMotion(Btn_ConfirmResult, ConfirmBtnHoverAlpha, bLastConfirmPressed, bResultDarkStyle);
+
+	// 行动胶囊与继续提示随待机呼吸微微提亮，强化操作指向性
+	const float CueOpacity = FMath::Lerp(0.84f, 1.0f, Pulse);
+	if (Border_KeepKeyChip && Border_KeepKeyChip->IsVisible())
+	{
+		Border_KeepKeyChip->SetRenderOpacity(FMath::Lerp(CueOpacity, 1.0f, KeepBubbleHoverAlpha));
+	}
+	if (Txt_ResultContinueHint && Txt_ResultContinueHint->IsVisible())
+	{
+		Txt_ResultContinueHint->SetRenderOpacity(FMath::Lerp(CueOpacity, 1.0f, ConfirmBtnHoverAlpha));
 	}
 }
 
@@ -739,4 +1011,162 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			ShiftPixelStyle::FontSizeXS,
 			ShiftPixelStyle::PureWhite());
 	}
+}
+
+void UShiftChoicePanelWidget::EnsureCausalBreakdownWidget()
+{
+	if (Border_CausalBreakdown || !WidgetTree || !Box_ResultChips)
+	{
+		return;
+	}
+
+	UPanelWidget* ChipsParent = Box_ResultChips->GetParent();
+	if (!ChipsParent)
+	{
+		return;
+	}
+
+	Border_CausalBreakdown = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_CausalBreakdown"));
+	Txt_CausalBreakdown = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_CausalBreakdown"));
+	if (!Border_CausalBreakdown || !Txt_CausalBreakdown)
+	{
+		Border_CausalBreakdown = nullptr;
+		Txt_CausalBreakdown = nullptr;
+		return;
+	}
+
+	Txt_CausalBreakdown->SetAutoWrapText(true);
+	Txt_CausalBreakdown->SetLineHeightPercentage(1.22f);
+	Txt_CausalBreakdown->SetVisibility(ESlateVisibility::HitTestInvisible);
+	Border_CausalBreakdown->SetContent(Txt_CausalBreakdown);
+	Border_CausalBreakdown->SetVisibility(ESlateVisibility::Collapsed);
+
+	const int32 ChipsIndex = ChipsParent->GetChildIndex(Box_ResultChips);
+	UPanelSlot* AddedSlot = (ChipsIndex != INDEX_NONE)
+		? ChipsParent->InsertChildAt(ChipsIndex + 1, Border_CausalBreakdown)
+		: ChipsParent->AddChild(Border_CausalBreakdown);
+	if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(AddedSlot))
+	{
+		VSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 6.0f));
+		VSlot->SetHorizontalAlignment(HAlign_Fill);
+		VSlot->SetVerticalAlignment(VAlign_Center);
+	}
+}
+
+void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* Subsystem)
+{
+	EnsureCausalBreakdownWidget();
+	if (!Border_CausalBreakdown || !Txt_CausalBreakdown)
+	{
+		return;
+	}
+
+	const TArray<FString> EmptyNotes;
+	const TArray<FString>& CausalNotes = Subsystem ? Subsystem->GetLastResolvedCausalNotes() : EmptyNotes;
+	if (CausalNotes.IsEmpty())
+	{
+		Border_CausalBreakdown->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	TArray<FString> CleanNotes;
+	CleanNotes.Reserve(CausalNotes.Num());
+	bool bHasDebuffPenalty = false;
+	bool bHasPositiveBonus = false;
+	for (const FString& RawNote : CausalNotes)
+	{
+		FString Clean = ShiftPixelWidgetUtils::SanitizePixelString(RawNote);
+		Clean.TrimStartAndEndInline();
+		if (Clean.IsEmpty())
+		{
+			continue;
+		}
+
+		// 新附加的负面已直接在底部「负面」栏弹显，不重复挤占结果明细区
+		if (Clean.StartsWith(TEXT("附加")))
+		{
+			continue;
+		}
+
+		if (Clean.Contains(TEXT("怨念")) || Clean.Contains(TEXT("摆烂")) || Clean.Contains(TEXT("小报告")))
+		{
+			if (!Clean.Contains(TEXT("化解")))
+			{
+				bHasDebuffPenalty = true;
+			}
+			else
+			{
+				bHasPositiveBonus = true;
+			}
+		}
+		if (Clean.Contains(TEXT("KPI溢出")) || Clean.Contains(TEXT("抵消")) || Clean.Contains(TEXT("免耗")) ||
+			Clean.Contains(TEXT("KPI+")) || Clean.Contains(TEXT("精力+")))
+		{
+			bHasPositiveBonus = true;
+		}
+
+		// 压缩成单行极短因果句，避免「->」跨行断裂和多余括号嵌套
+		if (Clean.StartsWith(TEXT("【")))
+		{
+			const int32 CloseIdx = Clean.Find(TEXT("】"));
+			if (CloseIdx > 1)
+			{
+				const FString Tag = Clean.Mid(1, CloseIdx - 1);
+				FString Body = Clean.Mid(CloseIdx + 1);
+				Body.RemoveFromStart(TEXT("："));
+				Body.RemoveFromStart(TEXT(":"));
+				Body.TrimStartAndEndInline();
+				Body.ReplaceInline(TEXT("耗精翻倍("), TEXT("精力 "));
+				Body.ReplaceInline(TEXT("得KPI-1("), TEXT("KPI "));
+				Body.ReplaceInline(TEXT("背锅加码("), TEXT("黑锅 "));
+				Body.ReplaceInline(TEXT("->"), TEXT(" 变 "));
+				Body.RemoveFromEnd(TEXT(")"));
+				Body.ReplaceInline(TEXT("转化自身黑锅"), TEXT("消锅 "));
+				Body.ReplaceInline(TEXT("结转明日KPI"), TEXT("明日KPI "));
+				Clean = FString::Printf(TEXT("%s：%s"), *Tag, *Body);
+			}
+		}
+
+		CleanNotes.Add(Clean);
+	}
+
+	if (CleanNotes.IsEmpty())
+	{
+		Border_CausalBreakdown->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	const FLinearColor StripBg = (bHasDebuffPenalty && !bHasPositiveBonus)
+		? FLinearColor(ShiftPixelStyle::FromHex(TEXT("#3A0A19")).R, ShiftPixelStyle::FromHex(TEXT("#3A0A19")).G, ShiftPixelStyle::FromHex(TEXT("#3A0A19")).B, 0.94f)
+		: (bHasPositiveBonus && !bHasDebuffPenalty
+			? FLinearColor(ShiftPixelStyle::FromHex(TEXT("#0D2920")).R, ShiftPixelStyle::FromHex(TEXT("#0D2920")).G, ShiftPixelStyle::FromHex(TEXT("#0D2920")).B, 0.94f)
+			: FLinearColor(ShiftPixelStyle::FromHex(TEXT("#12182C")).R, ShiftPixelStyle::FromHex(TEXT("#12182C")).G, ShiftPixelStyle::FromHex(TEXT("#12182C")).B, 0.94f));
+	const FLinearColor StripOutline = (bHasDebuffPenalty && !bHasPositiveBonus)
+		? ShiftPixelStyle::Red()
+		: ShiftPixelStyle::BrassGold();
+
+	FSlateBrush StripBrush;
+	StripBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	StripBrush.TintColor = FSlateColor(StripBg);
+	StripBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+	StripBrush.OutlineSettings.Color = FSlateColor(StripOutline);
+	StripBrush.OutlineSettings.Width = 1.5f;
+	StripBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	StripBrush.OutlineSettings.bUseBrushTransparency = false;
+
+	Border_CausalBreakdown->SetBrush(StripBrush);
+	Border_CausalBreakdown->SetBrushColor(FLinearColor::White);
+	Border_CausalBreakdown->SetPadding(FMargin(10.0f, 6.0f, 10.0f, 6.0f));
+	Border_CausalBreakdown->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	// 一条一行，不横向拼接长句，保证紧凑且不出现符号截断
+	const FString DisplayLine = FString::Join(CleanNotes, TEXT("\n"));
+	Txt_CausalBreakdown->SetText(FText::FromString(DisplayLine));
+	Txt_CausalBreakdown->SetColorAndOpacity(FSlateColor(
+		(bHasPositiveBonus && !bHasDebuffPenalty) ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassHighlight()));
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+		Txt_CausalBreakdown,
+		ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+		ShiftPixelStyle::FontSizeSM,
+		FVector2D(1.0f, 1.0f));
 }

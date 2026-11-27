@@ -16,6 +16,7 @@ Build/**/FileOpenOrder/
 .idea/
 .vsconfig~
 *.sln
+*.slnx
 *.suo
 *.opensdf
 *.sdf
@@ -40,14 +41,13 @@ compile_commands.json
 *.ipa
 *.apk
 
-# Local Editor / MCP Tooling Plugins (not required to build/play the game)
-Plugins/EngineWire/
+# Local per-project editor user settings (e.g. local MCP server port)
+Config/DefaultEditorPerProjectUserSettings.ini
 
-# VisualStudioTools: keep minimal buildable Source & .uplugin (ignore binaries/caches/docs)
+# Plugin binaries & build caches
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
 Plugins/*/Saved/
-Plugins/VisualStudioTools/Docs/
 
 # OS & Scratch Junk
 .DS_Store

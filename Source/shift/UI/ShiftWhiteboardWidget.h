@@ -5,8 +5,10 @@
 #include "ShiftWhiteboardWidget.generated.h"
 
 class UBorder;
+class UDataTable;
 class UHorizontalBox;
 class UImage;
+class URichTextBlock;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
@@ -82,6 +84,20 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	/** [V4] 回显横幅富文本：第一行大字结论，第二行彩色短标签（负面/锦囊/数值） */
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> Rich_EchoBanner;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> EchoStyleNormal;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> EchoStyleWarning;
+
+	TWeakObjectPtr<const UObject> CachedEchoFontAsset;
+
+	void EnsureRichEchoWidget();
+	UDataTable* GetEchoStyle(bool bIsWarning);
 	void ApplyStaticChrome();
 	void ApplyTypography();
 };

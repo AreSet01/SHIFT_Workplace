@@ -9,9 +9,11 @@
 class APlayerController;
 class UBorder;
 class UButton;
+class UDataTable;
 class UHorizontalBox;
 class UImage;
 class UPanelWidget;
+class URichTextBlock;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
 class UTexture2D;
@@ -95,6 +97,37 @@ namespace ShiftPixelWidgetUtils
 		const FVector2D& ShadowOffset = FVector2D(1.0f, 1.0f),
 		const FLinearColor& ShadowColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.88f));
 
+	/** 构造统一的 Zpix FSlateFontInfo（供 UTextBlock / URichTextBlock 共用） */
+	SHIFT_API FSlateFontInfo MakePixelFontInfo(const UObject* FontAsset, float SizePt);
+
+	/**
+	 * [V4 D方案] 构造 URichTextBlock 瞬态样式表（含 Default / kw / warn / col / dim 五档语义样式），
+	 * 自动适配浅米底与深紫底的高对比配色。
+	 */
+	SHIFT_API UDataTable* CreatePixelRichTextStyleSet(
+		UObject* Outer,
+		const UObject* FontAsset,
+		float SizePt,
+		const FLinearColor& DefaultColor,
+		bool bDarkSurface,
+		const FVector2D& ShadowOffset = FVector2D::ZeroVector,
+		const FLinearColor& ShadowColor = FLinearColor(0.0f, 0.0f, 0.0f, 0.88f));
+
+	/** 转义富文本尖括号，避免普通文案中的 << / >> 破坏 URichTextBlock 解析 */
+	SHIFT_API FString EscapeRichTextMarkup(const FString& RawText);
+
+	/**
+	 * [V4 D方案] 自动为职场事件/追问/卡牌台词标注高信号关键词（<kw> 行动/危机词、<col> 同事名），
+	 * 每段最多高亮 MaxHighlights 处，保证扫读清晰不花哨。
+	 */
+	SHIFT_API FString FormatRichKeywords(const FString& RawText, int32 MaxHighlights = 3);
+
+	/** [V4 B+D方案] 返回事件 1 行精炼核心句（<= 19 字，未收录事件自动回退原句） */
+	SHIFT_API FString GetConciseEventDialogue(FName EventId, const FString& FullDialogue);
+
+	/** [V4 A+D方案] 返回卡牌悬停时展示的 1~2 行精炼台词 */
+	SHIFT_API FString GetConciseCardQuote(FName CardId, bool bBackSide, const FString& FullQuote);
+
 	// =========================================================================
 	// 2. 动态子树清理、LED 像素条与数值胶囊构建
 	// =========================================================================
@@ -131,12 +164,33 @@ namespace ShiftPixelWidgetUtils
 		float FontSizePt = ShiftPixelStyle::FontSizeXS,
 		const FLinearColor& TextColor = ShiftPixelStyle::PureWhite());
 
+	/** [V4 A+D方案] 向水平容器追加一枚带微型像素图标 + 清晰字号的决策数值胶囊 */
+	SHIFT_API UBorder* AppendPixelIconChipPill(
+		UWidgetTree* ActiveTree,
+		UHorizontalBox* TargetBox,
+		const UShiftUIThemeDataAsset* Theme,
+		UTexture2D* IconTex,
+		const FVector2D& IconSize,
+		const FString& Label,
+		const FLinearColor& FillColor,
+		const FMargin& PillPadding = FMargin(6.0f, 2.0f, 6.0f, 2.0f),
+		float RightGap = 4.0f,
+		float FontSizePt = ShiftPixelStyle::FontSizeSM,
+		const FLinearColor& TextColor = ShiftPixelStyle::PureWhite());
+
 	// =========================================================================
 	// 3. 领域文案清洗、事件/同事短标与手牌轻弧姿态
 	// =========================================================================
 
 	/** 清洗 Zpix 字体无法显示的 Emoji、变体选择符与特殊符号，杜绝方块乱码 */
 	SHIFT_API FString SanitizePixelString(const FString& InRaw);
+
+	/**
+	 * 中英混排均衡折行（UI 显示层防孤字）：
+	 * 按现有换行分段独立优化，保持英文/数值词块完整、避头尾标点，
+	 * 优先在中文标点/括号边界断行并最小化行宽方差，彻底消除 2~3 字短尾孤行。
+	 */
+	SHIFT_API FString FormatBalancedLines(const FString& InText, float MaxVisualUnitsPerLine);
 
 	/** 剥离牌名开头的 [业务卡] / 【通用卡】 等括号前缀 */
 	SHIFT_API FString StripLeadingBracketPrefix(const FString& RawTitle);
@@ -175,4 +229,64 @@ namespace ShiftPixelWidgetUtils
 
 	/** 点击任意按钮后将键盘焦点立即归还游戏视口，防止 UMG 吞掉 Shift/Space 快捷键 */
 	SHIFT_API void ReturnFocusToGameViewport();
+
+	/**
+	 * 平滑手风琴式回复气泡展开控制器（供桌面职聊与在座气泡共用，零布局瞬跳）：
+	 * 自动以 USizeBox(ClipToBounds) 包裹目标回复气泡，展开时丝滑驱动 MaxDesiredHeight / Opacity / Slide / Scale。
+	 */
+	SHIFT_API void TriggerSmoothReplyUnfold(
+		UWidgetTree* ActiveTree,
+		UWidget* ReplyBubbleWidget,
+		bool bShow,
+		bool bAnimate = true);
+
+	/** 每帧推进所有进行中的回复气泡展开动画，返回是否存在活跃展开（便于上层同步平滑刷新世界锚点） */
+	SHIFT_API bool TickSmoothReplyUnfoldAnims(float InDeltaTime);
+
+	// =========================================================================
+	// 5. [V4.4] 全界面按钮悬停/点击统一音频助手（自动遵守系统 SFX 音量设置）
+	// =========================================================================
+
+	enum class EShiftUISoundKind : uint8
+	{
+		Hover = 0,
+		Click,
+		Confirm,
+		Cancel,
+		ClockPunch,
+		CardHover
+	};
+
+	/** 播放统一语义 UI 音效（自动遵守用户音量设置并附带自然微变调） */
+	SHIFT_API void PlayUISound(
+		const UObject* WorldContextObject,
+		const UShiftUIThemeDataAsset* Theme,
+		EShiftUISoundKind Kind,
+		float VolumeMultiplier = 1.0f,
+		float PitchBias = 1.0f);
+
+	/** 在 Tick 中追踪任意 UButton 的悬停进入边沿并触发轻脆微触感（含 38ms 防连发冷却） */
+	SHIFT_API void TrackButtonHoverSFX(
+		const UObject* WorldContextObject,
+		const UShiftUIThemeDataAsset* Theme,
+		UButton* Button,
+		bool bCanInteract = true,
+		float PitchBias = 1.0f,
+		bool bUseCardHoverSound = false);
+
+	/** 注册动态创建按钮以便统一追踪悬停音效（适用于无独立 NativeTick 的弹窗面板） */
+	SHIFT_API void RegisterTrackedHoverButton(
+		const UObject* Owner,
+		UButton* Button,
+		float PitchBias = 1.0f);
+
+	/** 清理指定宿主面板已注册的动态按钮悬停追踪表 */
+	SHIFT_API void ClearTrackedHoverButtons(const UObject* Owner);
+
+	/** 驱动指定宿主面板下所有已注册按钮的悬停音效检测 */
+	SHIFT_API void TickTrackedHoverButtons(
+		const UObject* WorldContextObject,
+		const UShiftUIThemeDataAsset* Theme,
+		const UObject* Owner,
+		bool bOwnerInteractive);
 }

@@ -29,7 +29,7 @@ void AShiftGameMode::BeginPlay()
 			}
 			else
 			{
-				GS->StartNewGame(true);
+				GS->EnterTitleScreen();
 			}
 		}
 	}

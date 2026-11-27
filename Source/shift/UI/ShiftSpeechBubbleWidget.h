@@ -5,7 +5,9 @@
 #include "ShiftSpeechBubbleWidget.generated.h"
 
 class UBorder;
+class UDataTable;
 class UImage;
+class URichTextBlock;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
@@ -70,6 +72,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void ShowInteractionReply(const UShiftGameSubsystem* Subsystem, bool bPointTailLeft);
 
+	/** 控制在座对话中玩家发出回话气泡是否已送达显露（配合话语飞向同事的过渡动效） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
+	void SetPlayerReplyRevealed(bool bRevealed);
+
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void SetDropHighlight(bool bIsHovered);
 
@@ -78,6 +84,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|Bubble")
 	void BP_OnBubblePopped(bool bIsInteractionMode);
@@ -89,12 +96,44 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> Rich_DialogueBody;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_ExpandToggleHint;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> CachedRichStyleTable;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> DynamicPlayerReplyBorder;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DynamicPlayerReplyText;
+
+	TWeakObjectPtr<const UObject> CachedRichFontAsset;
+	bool bCachedRichDarkSurface = false;
+	bool bCachedRichDropHighlight = false;
+	bool bCachedRichMismatchAngry = false;
+	FName LastDisplayedEventId = NAME_None;
+	FString CachedConciseDialogueText;
+	FString CachedFullDialogueText;
+	bool bHasExpandableFullText = false;
+	bool bExpandedFullText = false;
+
 	bool bDropHighlighted = false;
 	bool bInteractionVisualMode = false;
+	bool bMismatchAngryMode = false;
+	bool bSoftGraceMismatchMode = false;
 	bool bTailPointsLeft = true;
 	bool bLastPhaseResolved = false;
 	bool bLastReactionBad = false;
+	bool bHasPendingResultReply = false;
+	bool bPlayerReplyRevealed = true;
 
+	void EnsureRichDialogueWidgets();
+	void RefreshDialogueRichText();
+	void EnsureDynamicPlayerReplyWidgets();
 	void ApplyBubbleChrome();
 	void ApplyTailDirection(bool bPointTailLeft);
 	void ApplyTypography();

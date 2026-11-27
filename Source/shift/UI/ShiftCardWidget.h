@@ -128,6 +128,34 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
 	void SetInspectBlurAlpha(float InAlpha);
 
+	/** [V3.6] 为全局 SHIFT 翻面设置错峰波浪延迟（秒），形成从左到右丝滑洗牌翻面感 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void ApplyWaveFlipDelay(float InDelaySeconds);
+
+	/** [V4.2] 新抽牌入场弹入动效（支持错峰延迟、落位扫光与可选「NEW」像素角标；动画期间不锁悬停/拖拽） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void PlayDealEntrance(
+		float InDelaySeconds,
+		const FVector2D& InStartOffset,
+		float InStartAngleDeg,
+		bool bInShowNewBadge);
+
+	/** [V4.2] 留存旧牌因左侧出牌腾出空位时的平滑横向滑位补偿（像素） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void TriggerSlotSlideFromDeltaX(float InDeltaX);
+
+	/** [V4.2] 摸鱼 / 整手重洗前旧牌快速向下收走淡出动效 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void PlayShuffleOut(float InDuration = 0.14f);
+
+	/** [V4.2] 控制右上角轻巧「NEW」像素角标显隐（悬停或进入下阶段自动清除） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void SetNewBadgeVisible(bool bVisible);
+
+	/** [V4 A方案] 为 true 时卡面常驻显示精炼台词（默认仅悬停/拖拽时显示，常态只看标题+图标+数值） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|UI|Card")
+	bool bAlwaysShowCardQuote = false;
+
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|Card")
 	EShiftColleagueId GetTargetColleagueId() const { return ActiveTargetColleagueId; }
 
@@ -136,6 +164,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|Card")
 	int32 GetCardInstanceId() const { return CardInstanceId; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift|UI|Card")
+	FName GetCardId() const { return CachedCardId; }
 
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|Card")
 	bool IsCardFlipped() const { return bIsFlipped; }
@@ -165,14 +196,33 @@ private:
 	void RefreshCardFrameVisuals(bool bShowHoverVisual);
 	void RefreshCardAvatarVisual();
 	void RefreshHoverArrowAsset();
-	void RebuildEffectChipPills(const FShiftCardSide& Side, const FString& TargetShortName);
+	void RebuildEffectChipPills(const FShiftCardSide& Side, const FString& TargetShortName, uint32 ActiveDebuffMask);
 	void ApplyHoverVisuals(bool bShowHoverVisual);
 	void UpdateAnimatedTransformAndTint();
 	void SetTargetHighlightActive(bool bActive);
 	void ApplyCardTypography();
+	void EnsureCardIconWidget();
+	void RefreshCardIconVisual();
+	void RefreshQuoteReveal(bool bShowHoverVisual);
+	void EnsureNewBadgeWidget();
+	void RefreshNewBadgeVisual();
+	void SettleDealEntranceForInteraction();
 
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
+
+	/** [V4 A方案] 卡面中央 64x64 专属像素图标（运行时插入 Box_BubbleInner 顶部） */
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> Img_CardIcon;
+
+	/** [V4.2] 新补卡牌右上角「NEW」像素小角标（运行时挂入 Overlay_CardRoot，不影响卡面布局） */
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Border_NewBadge;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_NewBadge;
+
+	bool bQuoteRevealed = false;
 
 	int32 HandIndex = INDEX_NONE;
 	int32 TotalHandCount = 1;
@@ -190,10 +240,11 @@ private:
 
 	EShiftColleagueId ActiveTargetColleagueId = EShiftColleagueId::None;
 
-	// 数值胶囊缓存（避免未翻面邻牌在手牌刷新时重复销毁/创建胶囊控件）
+	// 数值胶囊缓存（避免未翻面邻牌在手牌刷新时重复销毁/创建胶囊控件，并感知同事怨念变更）
 	bool bEffectChipsBuilt = false;
 	FName CachedChipsCardId = NAME_None;
 	bool bCachedChipsFlipped = false;
+	uint32 CachedChipsDebuffMask = 0u;
 	TWeakObjectPtr<const UShiftUIThemeDataAsset> CachedChipsTheme;
 	FLinearColor CachedFitChipColor = FLinearColor::Transparent;
 
@@ -202,9 +253,28 @@ private:
 	float CurrentHoverAlpha = 0.0f;
 	float HoverArrowBobTime = 0.0f;
 	bool bIsFlipAnimating = false;
+	float FlipDelayRemaining = 0.0f;
 	float FlipElapsed = 0.0f;
 	float FlipDuration = 0.20f;
 	float ColorFlashRemaining = 0.0f;
 	float ColorFlashDuration = 0.26f;
 	bool bColorFlashToDark = false;
+
+	// [V4.2] 每阶段补牌弹入、留存牌平滑左移、整手重洗收牌与 NEW 角标微光状态
+	float SlotSlideOffsetX = 0.0f;
+	bool bIsDealAnimating = false;
+	float DealDelayRemaining = 0.0f;
+	float DealElapsed = 0.0f;
+	float DealDuration = 0.28f;
+	FVector2D DealStartOffset = FVector2D::ZeroVector;
+	float DealStartAngle = 0.0f;
+	float DealGlintRemaining = 0.0f;
+	float DealGlintDuration = 0.36f;
+
+	bool bIsShuffleOutAnimating = false;
+	float ShuffleOutElapsed = 0.0f;
+	float ShuffleOutDuration = 0.14f;
+
+	bool bNewBadgeActive = false;
+	float NewBadgePulseTime = 0.0f;
 };

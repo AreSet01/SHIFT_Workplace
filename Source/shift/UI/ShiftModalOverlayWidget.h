@@ -67,6 +67,9 @@ protected:
 	UFUNCTION()
 	void OnModalConfirmClicked();
 
+	UFUNCTION()
+	void OnReturnToTitleClicked();
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|Modal")
 	void BP_OnModalOpened(EShiftModalType ModalType, bool bIsDangerModal);
 
@@ -74,10 +77,23 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	/** 结局弹窗（Victory / GameOver）并排附加的「返回大厅」次按钮与容器 */
+	UPROPERTY(Transient)
+	TObjectPtr<UHorizontalBox> Box_EndingActionRow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> Btn_ReturnToTitle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_ReturnToTitleLabel;
+
 	float ConfirmBtnHoverAlpha = 0.0f;
 	bool bLastConfirmPressed = false;
+	float ReturnBtnHoverAlpha = 0.0f;
+	bool bLastReturnPressed = false;
 
 	UShiftGameSubsystem* GetShiftSubsystem() const;
+	void EnsureEndingReturnButtonCreated();
 	void ApplyStaticChromeAndTypography();
 	void UpdateConfirmHoverVisuals();
 	void RebuildModalSprites(const UShiftGameSubsystem* Subsystem, const FShiftModalData& Modal);

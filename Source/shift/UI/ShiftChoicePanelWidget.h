@@ -90,7 +90,7 @@ public:
 	void InitPanel(const UShiftUIThemeDataAsset* InTheme);
 
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Choice")
-	void RefreshFromSubsystem(const UShiftGameSubsystem* Subsystem);
+	void RefreshFromSubsystem(const UShiftGameSubsystem* Subsystem, bool bPlayerSayAlreadyShownInIM = false);
 
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|Choice")
 	bool IsPointerHoveringControls() const;
@@ -116,6 +116,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
+	/** [2A] 底部结果揭晓面板数值胶囊下方的紧凑高对比因果明细条（运行时插入 Box_ResultChips 之后） */
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Border_CausalBreakdown;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_CausalBreakdown;
+
 	float KeepBubbleHoverAlpha = 0.0f;
 	float ConfirmBtnHoverAlpha = 0.0f;
 	bool bLastKeepPressed = false;
@@ -125,4 +132,6 @@ private:
 	void ApplyStaticChromeAndTypography();
 	void UpdateHoverVisuals();
 	void RebuildResultDeltaChips(const UShiftGameSubsystem* Subsystem, const FShiftReplyChoice& Chosen);
+	void EnsureCausalBreakdownWidget();
+	void RefreshCausalBreakdown(const UShiftGameSubsystem* Subsystem);
 };

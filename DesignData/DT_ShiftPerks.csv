@@ -1,0 +1,18 @@
+---,PerkId,Title,TagLabel,EffectDesc,FlavorText,Category,EffectType,IconType,Magnitude,DailyCharges,bUseDarkCardStyle
+perk_p_shift_kpi,perk_p_shift_kpi,影帝的自我修养,变脸,每天首次按 SHIFT 当场变脸且未加黑锅时，额外 KPI+1。,奥斯卡欠打工人们一座小金人。,Passive,DailyFirstCleanShiftBonusKPI,ShiftArrow,1,1,True
+perk_p_defuse_free,perk_p_defuse_free,打一巴掌给颗糖,变脸,背面起手后按 SHIFT 赔笑拆弹时，免除此次精力消耗。,只要翻脸够快，尴尬就追不上你。,Passive,FreeBackShiftDefuse,ShiftArrow,1,0,True
+perk_p_honest_energy,perk_p_honest_energy,老实人红利,认怂,每天首次以正面牌维持原态度且未受罚时，额外精力+1。,偶尔真情实感干活，反而把领导整不会了。,Passive,DailyFirstCleanFrontKeepBonusEnergy,San,1,1,False
+perk_p_universal_talk,perk_p_universal_talk,万能话术模板,容错,每天首次打出不切题卡牌时，不触发惩罚，改为强行切题结算。,不管领导问什么，先对齐一下底层抓手和闭环赋能。,Passive,DailyFirstMismatchAsRelevant,KPI,1,1,False
+perk_p_privacy_screen,perk_p_privacy_screen,防窥屏贴膜,摸鱼,每天首次选择摸鱼跳过阶段时，免除该事件的黑锅惩罚。,斜看一片漆黑，老板以为你在疯狂查报错日志。,Passive,DailyFirstSlackNoBlame,Slacking,1,1,False
+perk_p_big_drawer,perk_p_big_drawer,大号工位抽屉,手牌,手牌上限永久 +1（4 -> 5 张），早会与摸鱼重抽多拿 1 张。,抽屉里塞满备选方案，心里彻底不慌。,Passive,MaxHandSizeBonus,ClockOut,1,0,False
+perk_p_triple_coffee,perk_p_triple_coffee,三倍浓缩冰美式,精力,精力上限永久 +2（8 -> 10 格），次日早会按新上限回满。,血管里流的不是血，是纯正的美式萃取液。,Passive,MaxEnergyBonus,San,2,0,False
+perk_p_pie_master,perk_p_pie_master,画饼安抚大师,控温,所有同事满锅破防上限 +1（4 -> 5 格），顶班安全区扩至 1~4 格。,这锅先放你这锻炼锻炼，明年晋升我重点提名你！,Passive,MaxColleagueBlameBonus,BoomWarn,1,0,True
+perk_p_team_building,perk_p_team_building,团建画饼券,顶班,日终结算时，若有 2 位及以上同事顶班，额外自身黑锅-1。,大家一起熬夜查故障，这叫有凝聚力的狼性团队！,Passive,EndOfDayMultiCoverReduceBlame,TargetCrosshair,1,0,False
+perk_p_thick_pot_paint,perk_p_thick_pot_paint,厚黑锅底漆,抗压,每天首次使自身黑锅增加时，抵消 1 点黑锅。,工位摸爬滚打三年，脸皮已自动镀上不粘锅涂层。,Passive,DailyFirstBlameShield,Blame,1,1,True
+perk_i_headstart_kpi,perk_i_headstart_kpi,提前抢跑偷步,抢跑,明日早会开局直接自带 KPI+2。,昨晚趁大家下班，顺手把明天的周报提前写好了。,Instant,NextDayBonusKPI,KPI,2,0,False
+perk_i_boss_pie,perk_i_boss_pie,老板画的绩效饼,补给,明日开局自带 KPI+1，且立即消除自身黑锅-1。,虽然饼吃不饱，但至少今晚能少挨一顿骂。,Instant,NextDayKPIAndReduceBlame,KPI,1,0,False
+perk_i_milk_tea,perk_i_milk_tea,请全员喝奶茶,安抚,所有在岗同事锅槽额外 -1，且自身黑锅 -1。,职场没有一杯全糖去冰加珍珠化解不了的怨气。,Instant,CalmAllColleaguesAndSelfBlame,Slacking,1,0,False
+perk_i_delete_logs,perk_i_delete_logs,偷偷删日志,消锅,立即消除自身黑锅 -2。,只要操作记录看不见，那线上告警就没发生过。,Instant,ReducePlayerBlame,Blame,2,0,True
+perk_i_hr_recall,perk_i_hr_recall,HR 紧急捞人,救急,立即召回 1 位已离场同事满血归位（锅槽清零）。,HR 画了一张更大的饼，连夜把人劝回工位了。,Instant,RecallLeftColleague,TargetCrosshair,1,0,False
+perk_i_overtime_sub,perk_i_overtime_sub,外包代打救火,救急,抵消今晚强制加班惩罚（明早满精），并赠明日 KPI+1。,花小钱保大命，明天照样精神抖擞准点摸鱼。,Instant,CancelOvertimeAndBonusKPI,ClockOut,1,0,False
+perk_i_red_bull,perk_i_red_bull,续命红牛一箱,保命,重置【濒死摸鱼锁血】保命机会，并赠明日 KPI+1。,困到灵魂出窍的时候，一罐冰红牛直接原地复活。,Instant,RestoreSecondWindAndBonusKPI,San,1,0,False

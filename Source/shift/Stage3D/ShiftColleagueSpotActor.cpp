@@ -3,6 +3,7 @@
 #include "Data/ShiftGameDataAsset.h"
 #include "shift.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -22,6 +23,17 @@ namespace ShiftSpotInternal
 		case EShiftColleagueId::Zhang: return TEXT("/Game/UI/PixelArt/T_Spr_Zhang.T_Spr_Zhang");
 		case EShiftColleagueId::Chen:  return TEXT("/Game/UI/PixelArt/T_Spr_Chen.T_Spr_Chen");
 		default:                       return TEXT("/Game/UI/PixelArt/T_Spr_Li.T_Spr_Li");
+		}
+	}
+
+	static const TCHAR* GetDefaultHighBlameSpritePath(EShiftColleagueId Id)
+	{
+		switch (Id)
+		{
+		case EShiftColleagueId::Li:    return TEXT("/Game/UI/PixelArt/T_Spr_Li_High.T_Spr_Li_High");
+		case EShiftColleagueId::Zhang: return TEXT("/Game/UI/PixelArt/T_Spr_Zhang_High.T_Spr_Zhang_High");
+		case EShiftColleagueId::Chen:  return TEXT("/Game/UI/PixelArt/T_Spr_Chen_High.T_Spr_Chen_High");
+		default:                       return TEXT("/Game/UI/PixelArt/T_Spr_Li_High.T_Spr_Li_High");
 		}
 	}
 
@@ -132,7 +144,18 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 
 	SpeechBubbleAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("SpeechBubbleAnchor"));
 	SpeechBubbleAnchor->SetupAttachment(SpotRoot);
-	SpeechBubbleAnchor->SetRelativeLocation(FVector(18.0f, 0.0f, 152.0f));
+	SpeechBubbleAnchor->SetRelativeLocation(FVector(18.0f, 0.0f, 160.0f));
+
+	// 被甩锅命中后的局部 3D 高亮补光（置立牌正前方，不投阴影，常态熄灭）
+	BlameHighlightLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BlameHighlightLight"));
+	BlameHighlightLight->SetupAttachment(SpotRoot);
+	BlameHighlightLight->SetRelativeLocation(FVector(-26.0f, 0.0f, 124.0f));
+	BlameHighlightLight->SetIntensityUnits(ELightUnits::Unitless);
+	BlameHighlightLight->SetAttenuationRadius(190.0f);
+	BlameHighlightLight->SetSourceRadius(20.0f);
+	BlameHighlightLight->SetLightColor(FLinearColor(1.0f, 0.32f, 0.22f, 1.0f));
+	BlameHighlightLight->SetIntensity(0.0f);
+	BlameHighlightLight->SetCastShadows(false);
 }
 
 void AShiftColleagueSpotActor::OnConstruction(const FTransform& Transform)
@@ -141,11 +164,12 @@ void AShiftColleagueSpotActor::OnConstruction(const FTransform& Transform)
 
 	ApplyStandeeMaterial();
 
-	// 仅在编辑期非运行态响应预览参数，方便直接核对锅块高度与构图
+	// 仅在编辑期非运行态响应预览参数，方便直接核对锅块高度、表情切换与构图
 	if (!HasActorBegunPlay())
 	{
 		DisplayedBlame = FMath::Clamp(EditorPreviewBlame, 0, MaxPotSlotCount);
 		bDisplayedLeaves = false;
+		UpdateStandeeExpressionTexture(DisplayedBlame >= HighBlameExpressionThreshold);
 		LayoutPotPips(DisplayedBlame, 0.0f, DisplayedBlame >= CachedMaxBlame - 1);
 	}
 }
@@ -167,11 +191,9 @@ void AShiftColleagueSpotActor::BeginPlay()
 	{
 		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
-			if (const UShiftGameDataAsset* Data = GS->GetGameData())
-			{
-				CachedMaxBlame = FMath::Clamp(Data->MaxColleagueBlame, 1, MaxPotSlotCount);
-			}
+			CachedMaxBlame = FMath::Clamp(GS->GetEffectiveMaxColleagueBlame(), 1, MaxPotSlotCount);
 			GS->OnColleagueUpdated.AddDynamic(this, &AShiftColleagueSpotActor::OnColleagueUpdatedHandler);
+			GS->OnFeedbackCueTriggered.AddDynamic(this, &AShiftColleagueSpotActor::OnFeedbackCueTriggeredHandler);
 			GS->OnStateChanged.AddDynamic(this, &AShiftColleagueSpotActor::OnStateChangedHandler);
 			OnStateChangedHandler();
 		}
@@ -185,6 +207,7 @@ void AShiftColleagueSpotActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
 			GS->OnColleagueUpdated.RemoveDynamic(this, &AShiftColleagueSpotActor::OnColleagueUpdatedHandler);
+			GS->OnFeedbackCueTriggered.RemoveDynamic(this, &AShiftColleagueSpotActor::OnFeedbackCueTriggeredHandler);
 			GS->OnStateChanged.RemoveDynamic(this, &AShiftColleagueSpotActor::OnStateChangedHandler);
 		}
 	}
@@ -212,33 +235,79 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 
 	if (StandeeBaseMesh && bUseCameraFacing)
 	{
-		StandeeBaseMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw, 0.0f));
+		const FRotator TargetBaseRot(0.0f, ActiveCameraYaw, 0.0f);
+		if (!StandeeBaseMesh->GetComponentRotation().Equals(TargetBaseRot, 0.02))
+		{
+			StandeeBaseMesh->SetWorldRotation(TargetBaseRot);
+		}
+	}
+
+	if (BlameHighlightRemaining > 0.0f)
+	{
+		BlameHighlightRemaining = FMath::Max(0.0f, BlameHighlightRemaining - DeltaTime);
+	}
+	// 前 2.5s 满亮度脉冲锁定被甩锅角色，末尾 1.1s 平滑淡出，甩锅反馈清晰饱满
+	const float HighlightAlpha = bDisplayedLeaves ? 0.0f : FMath::Clamp(BlameHighlightRemaining / 1.1f, 0.0f, 1.0f);
+	const float HighlightPulse = (HighlightAlpha > KINDA_SMALL_NUMBER) ? (0.76f + 0.24f * FMath::Sin(AnimElapsed * 14.0f)) : 0.0f;
+	const float ActiveHighlightStrength = HighlightAlpha * HighlightPulse;
+
+	if (BlameHighlightLight)
+	{
+		const float TargetIntensity = (ActiveHighlightStrength > KINDA_SMALL_NUMBER)
+			? (BlameHighlightLightIntensity * ActiveHighlightStrength)
+			: 0.0f;
+		if (!FMath::IsNearlyEqual(LastAppliedHighlightIntensity, TargetIntensity, 0.01f))
+		{
+			LastAppliedHighlightIntensity = TargetIntensity;
+			if (TargetIntensity > 0.0f)
+			{
+				BlameHighlightLight->SetLightColor(GetColleagueHighlightColor());
+			}
+			BlameHighlightLight->SetIntensity(TargetIntensity);
+		}
+	}
+
+	if (StandeeMID && !FMath::IsNearlyEqual(LastAppliedHighlightStrength, ActiveHighlightStrength, 0.002f))
+	{
+		LastAppliedHighlightStrength = ActiveHighlightStrength;
+		StandeeMID->SetScalarParameterValue(TEXT("HighlightAlpha"), ActiveHighlightStrength);
+		StandeeMID->SetVectorParameterValue(TEXT("HighlightColor"), GetColleagueHighlightColor());
 	}
 
 	if (ColleagueBodyMesh)
 	{
 		if (bDisplayedLeaves)
 		{
-			LeaveFallAlpha = FMath::Min(1.0f, LeaveFallAlpha + DeltaTime * 5.0f);
-			const float FallRollOffset = FMath::Lerp(0.0f, -88.0f, LeaveFallAlpha * LeaveFallAlpha);
-			if (bUseCameraFacing)
+			if (LeaveFallAlpha < 1.0f)
 			{
-				ColleagueBodyMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw + 90.0f, 90.0f + FallRollOffset));
+				LeaveFallAlpha = FMath::Min(1.0f, LeaveFallAlpha + DeltaTime * 5.0f);
+				const float FallRollOffset = FMath::Lerp(0.0f, -88.0f, LeaveFallAlpha * LeaveFallAlpha);
+				if (bUseCameraFacing)
+				{
+					ColleagueBodyMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw + 90.0f, 90.0f + FallRollOffset));
+				}
+				else
+				{
+					FRotator FallRot = InitialStandeeRotation;
+					FallRot.Roll += FallRollOffset;
+					ColleagueBodyMesh->SetRelativeRotation(FallRot);
+				}
 			}
-			else
+			const bool bWantVisible = (LeaveFallAlpha < 0.99f);
+			if (ColleagueBodyMesh->IsVisible() != bWantVisible)
 			{
-				FRotator FallRot = InitialStandeeRotation;
-				FallRot.Roll += FallRollOffset;
-				ColleagueBodyMesh->SetRelativeRotation(FallRot);
+				ColleagueBodyMesh->SetVisibility(bWantVisible);
 			}
-			ColleagueBodyMesh->SetVisibility(LeaveFallAlpha < 0.99f);
 		}
 		else
 		{
 			LeaveFallAlpha = 0.0f;
-			ColleagueBodyMesh->SetVisibility(true);
+			if (!ColleagueBodyMesh->IsVisible())
+			{
+				ColleagueBodyMesh->SetVisibility(true);
+			}
 
-			// 静态待机保持严格 1.0 比例（避免 64x64 TF_Nearest 像素立牌逐帧亚像素缩放产生锯齿闪烁），仅在接锅瞬间触发漫画挤压弹跳
+			// 静态待机保持严格 1.0 比例；接锅受惊与持续高亮期间触发漫画弹跳/呼吸放大突出该角色
 			float ScaleXMul = 1.0f;
 			float ScaleYMul = 1.0f;
 			FVector PosOffset = FVector::ZeroVector;
@@ -246,31 +315,59 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 			if (BounceRemaining > 0.0f)
 			{
 				BounceRemaining = FMath::Max(0.0f, BounceRemaining - DeltaTime);
-				const float Norm = BounceRemaining / 0.35f;
+				const float Norm = FMath::Clamp(BounceRemaining / 0.56f, 0.0f, 1.0f);
 				const float Wave = FMath::Sin(Norm * PI * 3.0f) * Norm;
 				ScaleXMul += 0.14f * Wave;
 				ScaleYMul += -0.14f * Wave;
 				PosOffset.Y = FMath::Sin(Norm * PI * 6.0f) * 4.5f * Norm;
 			}
+			else if (ActiveHighlightStrength > KINDA_SMALL_NUMBER)
+			{
+				const float HighlightScaleBoost = 0.075f * ActiveHighlightStrength;
+				ScaleXMul += HighlightScaleBoost;
+				ScaleYMul += HighlightScaleBoost;
+				PosOffset.Z = 3.2f * ActiveHighlightStrength;
+			}
 
-			ColleagueBodyMesh->SetRelativeLocation(InitialStandeeLocation + PosOffset);
+			// [V5] 低锅 -> 高锅破防变脸瞬间的短促受惊抖动与轻微腾空
+			if (ExpressionShakeRemaining > 0.0f)
+			{
+				ExpressionShakeRemaining = FMath::Max(0.0f, ExpressionShakeRemaining - DeltaTime);
+				const float ShakeNorm = FMath::Clamp(ExpressionShakeRemaining / 0.36f, 0.0f, 1.0f);
+				PosOffset.Y += FMath::Sin(AnimElapsed * 58.0f) * 3.8f * ShakeNorm;
+				PosOffset.Z += FMath::Sin((1.0f - ShakeNorm) * PI) * 5.0f;
+			}
+
+			const FVector TargetBodyLoc = InitialStandeeLocation + PosOffset;
+			if (!ColleagueBodyMesh->GetRelativeLocation().Equals(TargetBodyLoc, 0.01))
+			{
+				ColleagueBodyMesh->SetRelativeLocation(TargetBodyLoc);
+			}
 			if (bUseCameraFacing)
 			{
 				// 圆柱体水平屏幕对齐：平面法线严格反向于当前镜头水平前向，无论视角左右环顾多少度，立牌始终保持端正不歪斜
-				ColleagueBodyMesh->SetWorldRotation(FRotator(0.0f, ActiveCameraYaw + 90.0f, 90.0f));
+				const FRotator TargetBodyRot(0.0f, ActiveCameraYaw + 90.0f, 90.0f);
+				if (!ColleagueBodyMesh->GetComponentRotation().Equals(TargetBodyRot, 0.02))
+				{
+					ColleagueBodyMesh->SetWorldRotation(TargetBodyRot);
+				}
 			}
-			else
+			else if (!ColleagueBodyMesh->GetRelativeRotation().Equals(InitialStandeeRotation, 0.02))
 			{
 				ColleagueBodyMesh->SetRelativeRotation(InitialStandeeRotation);
 			}
-			ColleagueBodyMesh->SetRelativeScale3D(FVector(
+			const FVector TargetBodyScale(
 				InitialStandeeScale.X * ScaleXMul,
 				InitialStandeeScale.Y * ScaleYMul,
-				InitialStandeeScale.Z));
+				InitialStandeeScale.Z);
+			if (!ColleagueBodyMesh->GetRelativeScale3D().Equals(TargetBodyScale, 0.001))
+			{
+				ColleagueBodyMesh->SetRelativeScale3D(TargetBodyScale);
+			}
 		}
 	}
 
-	// 2. 更新锅块弹出动画与悬浮晃动
+	// 2. 更新锅块弹出动画与悬浮晃动（被甩锅高亮期间锅块同步闪红加速旋转）
 	for (int32 i = 0; i < PotPopTimers.Num(); ++i)
 	{
 		if (PotPopTimers[i] > 0.0f)
@@ -280,26 +377,44 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 	}
 
 	const int32 ActivePots = bDisplayedLeaves ? 0 : FMath::Clamp(DisplayedBlame, 0, PotPipMeshes.Num());
-	const bool bWarning = !bDisplayedLeaves && ActivePots >= FMath::Max(1, CachedMaxBlame - 1);
-	LayoutPotPips(ActivePots, AnimElapsed, bWarning);
+	if (ActivePots > 0 || LastLaidOutActivePots != 0)
+	{
+		LastLaidOutActivePots = ActivePots;
+		const bool bWarning = !bDisplayedLeaves && (ActivePots >= FMath::Max(1, CachedMaxBlame - 1) || ActiveHighlightStrength > 0.05f);
+		LayoutPotPips(ActivePots, AnimElapsed, bWarning);
+	}
 }
 
 void AShiftColleagueSpotActor::RefreshSpotVisual(int32 CurrentBlame, bool bIsLeaves)
 {
 	const int32 ClampedBlame = FMath::Clamp(CurrentBlame, 0, PotPipMeshes.Num());
 	const bool bBlameIncreased = !bIsLeaves && ClampedBlame > DisplayedBlame;
+	const bool bWantHighBlame = bIsLeaves || (ClampedBlame >= HighBlameExpressionThreshold);
+	const bool bCrossedToHighBlame = (!bIsLeaves && !bShowingHighBlameTexture && bWantHighBlame);
 
 	if (bBlameIncreased)
 	{
-		BounceRemaining = 0.35f;
+		BounceRemaining = FMath::Max(BounceRemaining, bCrossedToHighBlame ? 0.56f : 0.48f);
+		TriggerBlameHighlight();
 		for (int32 i = DisplayedBlame; i < ClampedBlame && i < PotPopTimers.Num(); ++i)
 		{
-			PotPopTimers[i] = 0.30f;
+			PotPopTimers[i] = 0.42f;
 		}
+	}
+	if (bCrossedToHighBlame)
+	{
+		BounceRemaining = FMath::Max(BounceRemaining, 0.56f);
+		ExpressionShakeRemaining = 0.36f;
+	}
+	if (bIsLeaves)
+	{
+		BlameHighlightRemaining = 0.0f;
+		ExpressionShakeRemaining = 0.0f;
 	}
 
 	DisplayedBlame = ClampedBlame;
 	bDisplayedLeaves = bIsLeaves;
+	UpdateStandeeExpressionTexture(bWantHighBlame);
 
 	if (!bIsLeaves && ColleagueBodyMesh)
 	{
@@ -318,6 +433,37 @@ void AShiftColleagueSpotActor::RefreshSpotVisual(int32 CurrentBlame, bool bIsLea
 	BP_OnSpotVisualRefreshed(ClampedBlame, bIsLeaves);
 }
 
+void AShiftColleagueSpotActor::TriggerTalkBounce()
+{
+	if (!bDisplayedLeaves)
+	{
+		BounceRemaining = FMath::Max(BounceRemaining, 0.28f);
+	}
+}
+
+void AShiftColleagueSpotActor::TriggerBlameHighlight(float DurationSeconds)
+{
+	if (bDisplayedLeaves)
+	{
+		return;
+	}
+	const float DefaultDur = FMath::Max(BlameHighlightDuration, 3.6f);
+	const float Dur = (DurationSeconds > 0.0f) ? DurationSeconds : DefaultDur;
+	BlameHighlightRemaining = FMath::Max(BlameHighlightRemaining, FMath::Max(0.2f, Dur));
+	BounceRemaining = FMath::Max(BounceRemaining, 0.48f);
+}
+
+FLinearColor AShiftColleagueSpotActor::GetColleagueHighlightColor() const
+{
+	switch (BoundColleagueId)
+	{
+	case EShiftColleagueId::Li:    return FLinearColor(1.0f, 0.28f, 0.24f, 1.0f);
+	case EShiftColleagueId::Zhang: return FLinearColor(1.0f, 0.56f, 0.14f, 1.0f);
+	case EShiftColleagueId::Chen:  return FLinearColor(0.95f, 0.20f, 0.62f, 1.0f);
+	default:                       return FLinearColor(1.0f, 0.32f, 0.22f, 1.0f);
+	}
+}
+
 void AShiftColleagueSpotActor::ApplyStandeeMaterial()
 {
 	EnsureDefaultVisualAssets();
@@ -327,10 +473,8 @@ void AShiftColleagueSpotActor::ApplyStandeeMaterial()
 		StandeeMID = UMaterialInstanceDynamic::Create(StandeeBaseMaterial, this);
 		if (StandeeMID)
 		{
-			if (ColleagueSpriteTexture)
-			{
-				StandeeMID->SetTextureParameterValue(TEXT("SpriteTex"), ColleagueSpriteTexture);
-			}
+			const bool bWantHigh = bDisplayedLeaves || (DisplayedBlame >= HighBlameExpressionThreshold);
+			UpdateStandeeExpressionTexture(bWantHigh);
 			ColleagueBodyMesh->SetMaterial(0, StandeeMID);
 		}
 	}
@@ -375,7 +519,12 @@ void AShiftColleagueSpotActor::EnsureDefaultVisualAssets()
 {
 	if (!ColleagueSpriteTexture)
 	{
-		ColleagueSpriteTexture = LoadObject<UTexture2D>(nullptr, ShiftSpotInternal::GetDefaultSpritePath(BoundColleagueId));
+		ColleagueSpriteTexture = LoadObject<UTexture2D>(nullptr, ShiftSpotInternal::GetDefaultSpritePath(BoundColleagueId), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	if (!ColleagueHighBlameTexture)
+	{
+		ColleagueHighBlameTexture = LoadObject<UTexture2D>(nullptr, ShiftSpotInternal::GetDefaultHighBlameSpritePath(BoundColleagueId), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
 	if (!StandeeBaseMaterial)
@@ -386,6 +535,23 @@ void AShiftColleagueSpotActor::EnsureDefaultVisualAssets()
 	if (!PotBaseMaterial)
 	{
 		PotBaseMaterial = LoadObject<UMaterialInterface>(nullptr, ShiftSpotInternal::DefaultPotMaterialPath);
+	}
+}
+
+void AShiftColleagueSpotActor::UpdateStandeeExpressionTexture(bool bHighBlame)
+{
+	bShowingHighBlameTexture = bHighBlame;
+	if (!StandeeMID)
+	{
+		return;
+	}
+
+	UTexture2D* TargetTex = (bHighBlame && ColleagueHighBlameTexture)
+		? ColleagueHighBlameTexture.Get()
+		: ColleagueSpriteTexture.Get();
+	if (TargetTex)
+	{
+		StandeeMID->SetTextureParameterValue(TEXT("SpriteTex"), TargetTex);
 	}
 }
 
@@ -445,6 +611,14 @@ void AShiftColleagueSpotActor::OnColleagueUpdatedHandler(EShiftColleagueId Colle
 	RefreshSpotVisual(NewBlame, bIsLeave);
 }
 
+void AShiftColleagueSpotActor::OnFeedbackCueTriggeredHandler(const FShiftFeedbackCueData& CueData)
+{
+	if (CueData.Cue == EShiftFeedbackCue::BlameSpike && CueData.TargetColleague == BoundColleagueId)
+	{
+		TriggerBlameHighlight();
+	}
+}
+
 void AShiftColleagueSpotActor::OnStateChangedHandler()
 {
 	UGameInstance* GI = GetGameInstance();
@@ -454,10 +628,7 @@ void AShiftColleagueSpotActor::OnStateChangedHandler()
 		return;
 	}
 
-	if (const UShiftGameDataAsset* Data = GS->GetGameData())
-	{
-		CachedMaxBlame = FMath::Clamp(Data->MaxColleagueBlame, 1, MaxPotSlotCount);
-	}
+	CachedMaxBlame = FMath::Clamp(GS->GetEffectiveMaxColleagueBlame(), 1, MaxPotSlotCount);
 
 	const FShiftColleagueRunTime State = GS->GetColleagueState(BoundColleagueId);
 	RefreshSpotVisual(State.CurrentBlame, State.bIsLeaves);

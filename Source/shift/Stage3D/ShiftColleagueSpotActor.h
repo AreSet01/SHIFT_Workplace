@@ -5,6 +5,7 @@
 #include "Core/ShiftTypes.h"
 #include "ShiftColleagueSpotActor.generated.h"
 
+class UPointLightComponent;
 class UStaticMeshComponent;
 class UTexture2D;
 class UMaterialInterface;
@@ -23,7 +24,7 @@ class SHIFT_API AShiftColleagueSpotActor : public AActor
 public:
 	AShiftColleagueSpotActor();
 
-	static constexpr int32 MaxPotSlotCount = 4;
+	static constexpr int32 MaxPotSlotCount = 6;
 
 	// =========================================================================
 	// 1. Properties：工位绑定标识、2.5D 立牌材质配置与 3D 组件树
@@ -37,9 +38,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Config")
 	bool bBubbleExtendsRight = true;
 
-	/** 可选：自定义像素立牌贴图；为空时按 BoundColleagueId 自动回退加载 /Game/UI/PixelArt/T_Spr_Li|Zhang|Chen */
+	/** 可选：自定义像素立牌贴图（低锅正常态）；为空时按 BoundColleagueId 自动回退加载 /Game/UI/PixelArt/T_Spr_Li|Zhang|Chen */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
 	TObjectPtr<UTexture2D> ColleagueSpriteTexture;
+
+	/** [V5] 可选：高锅破防态像素立牌贴图；为空时自动回退加载 /Game/UI/PixelArt/T_Spr_Li_High|Zhang_High|Chen_High */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
+	TObjectPtr<UTexture2D> ColleagueHighBlameTexture;
+
+	/** [V5] 触发立牌切换为高锅破防表情的黑锅阈值（默认 >= 2 锅即进入高压破防态） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals", meta = (ClampMin = "1", ClampMax = "4"))
+	int32 HighBlameExpressionThreshold = 2;
 
 	/** 可选：2.5D 像素立牌基础材质（需暴露 Texture 参数 SpriteTex）；为空时自动回退 /Game/Art/Stage3D/Materials/M_ShiftPixelStandee */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
@@ -77,6 +86,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals")
 	bool bBillboardFaceCamera = true;
 
+	/** 被甩锅命中后的 3D 高亮持续时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals", meta = (ClampMin = "0.2", ClampMax = "6.0"))
+	float BlameHighlightDuration = 2.2f;
+
+	/** 被甩锅命中时打亮该同事立牌的局部补光峰值强度 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Visuals", meta = (ClampMin = "0.0"))
+	float BlameHighlightLightIntensity = 12000.0f;
+
 	/** 根节点 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<USceneComponent> SpotRoot;
@@ -101,9 +118,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TObjectPtr<UStaticMeshComponent> ColleagueBodyMesh;
 
-	/** 同事头顶悬浮的 3D 锅块（固定 4 槽位，按 CurrentBlame 动态居中显隐） */
+	/** 同事头顶悬浮的 3D 锅块（固定 6 槽位，按 CurrentBlame 动态居中显隐） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
 	TArray<TObjectPtr<UStaticMeshComponent>> PotPipMeshes;
+
+	/** 被甩锅命中时的局部 3D 高亮聚光（不投阴影，仅在甩锅后脉冲点亮一会再平滑熄灭） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Stage3D|Components")
+	TObjectPtr<UPointLightComponent> BlameHighlightLight;
 
 	// --- [V3 增量] 2D HUD 投影锚点（可在关卡细节面板微调相对偏移） ---
 	/** 角色随身铭牌锚点（默认置于立牌底座前/胸口下方，承载 WBP_ColleagueBadge） */
@@ -124,6 +145,14 @@ public:
 	/** 刷新当前工位的 3D 表现（同事立牌状态 + 头顶 0~4 颗锅块居中显隐与预警） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void RefreshSpotVisual(int32 CurrentBlame, bool bIsLeaves);
+
+	/** 触发一次同事立牌对话命中弹跳（用于玩家话语飞达工位时的反馈） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
+	void TriggerTalkBounce();
+
+	/** 触发被甩锅后的 3D 持续高亮（局部点光 + 立牌微幅放大脉冲 + 头顶锅块红光闪烁） */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
+	void TriggerBlameHighlight(float DurationSeconds = -1.0f);
 
 	/** 应用或重新解析像素立牌材质与角色贴图 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
@@ -159,6 +188,7 @@ private:
 	int32 DisplayedBlame = 0;
 	int32 CachedMaxBlame = 4;
 	bool bDisplayedLeaves = false;
+	bool bShowingHighBlameTexture = false;
 
 	FVector InitialStandeeLocation = FVector::ZeroVector;
 	FRotator InitialStandeeRotation = FRotator::ZeroRotator;
@@ -166,14 +196,25 @@ private:
 
 	float AnimElapsed = 0.0f;
 	float BounceRemaining = 0.0f;
+	float ExpressionShakeRemaining = 0.0f;
+	float BlameHighlightRemaining = 0.0f;
 	float LeaveFallAlpha = 0.0f;
 	TArray<float> PotPopTimers;
 
+	float LastAppliedHighlightIntensity = -1.0f;
+	float LastAppliedHighlightStrength = -1.0f;
+	int32 LastLaidOutActivePots = -1;
+
 	void EnsureDefaultVisualAssets();
+	void UpdateStandeeExpressionTexture(bool bHighBlame);
 	void LayoutPotPips(int32 VisibleCount, float TimeSec, bool bWarningMode);
+	FLinearColor GetColleagueHighlightColor() const;
 
 	UFUNCTION()
 	void OnColleagueUpdatedHandler(EShiftColleagueId ColleagueId, int32 NewBlame, bool bIsLeave);
+
+	UFUNCTION()
+	void OnFeedbackCueTriggeredHandler(const FShiftFeedbackCueData& CueData);
 
 	UFUNCTION()
 	void OnStateChangedHandler();

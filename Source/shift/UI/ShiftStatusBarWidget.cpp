@@ -36,12 +36,13 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
 	const FShiftStateAttribute& Attr = Subsystem->GetPlayerAttributes();
-	const int32 MaxEnergy = FMath::Max(1, GameData ? GameData->MaxAttributes.Energy : 8);
+	const int32 MaxEnergy = FMath::Max(1, Subsystem->GetEffectiveMaxEnergy());
 	const int32 MaxBlame = FMath::Max(1, GameData ? GameData->MaxAttributes.Blame : 8);
+	const int32 ScoldThreshold = FMath::Clamp(Subsystem->GetCurrentScoldingThreshold(), 1, MaxBlame);
 	const bool bLowEnergy = (Attr.Energy <= 2);
-	const bool bHighBlame = (Attr.Blame >= FMath::Max(1, MaxBlame - 2));
+	const bool bHighBlame = (Attr.Blame >= FMath::Min(FMath::Max(1, MaxBlame - 2), ScoldThreshold));
 
-	// 1. 数值标签（低精力 / 高黑锅自动转警戒红）
+	// 1. 数值标签（低精力 / 触及当日训话红线自动转警戒红）
 	if (Txt_Energy)
 	{
 		Txt_Energy->SetText(FText::FromString(FString::Printf(TEXT("精力 %d/%d"), Attr.Energy, MaxEnergy)));
@@ -56,13 +57,15 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 			bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
 
-	// 2. 立体像素 LED 仪表格（7x9 @ 3x = 21x27 严格整数倍率，在玩家 3D 电脑屏幕上清晰锐利）
+	// 2. 立体像素 LED 仪表格（精力上限扩至 10 格时自动微缩灯珠间距，确保在 420x236 3D 电脑屏幕上不溢出）
 	UTexture2D* PipEnergyTex    = ThemeAsset ? ThemeAsset->UI_Pip_Energy.Get()    : nullptr;
 	UTexture2D* PipBlameTex     = ThemeAsset ? ThemeAsset->UI_Pip_Blame.Get()     : nullptr;
 	UTexture2D* PipBlameCritTex = ThemeAsset ? ThemeAsset->UI_Pip_BlameCrit.Get() : nullptr;
 	UTexture2D* PipEmptyTex     = ThemeAsset ? ThemeAsset->UI_Pip_Empty.Get()     : nullptr;
 
-	const FVector2D LedPipSize(21.0f, 27.0f);
+	const FVector2D EnergyPipSize = (MaxEnergy > 8) ? FVector2D(17.0f, 24.0f) : FVector2D(21.0f, 27.0f);
+	const float EnergyPipGap = (MaxEnergy > 8) ? 2.0f : 3.0f;
+	const FVector2D BlamePipSize(21.0f, 27.0f);
 
 	if (Box_EnergyBar && WidgetTree)
 	{
@@ -75,7 +78,7 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 			{
 				Pips.Add(i < Attr.Energy ? ActiveTex : PipEmptyTex);
 			}
-			ShiftPixelWidgetUtils::PopulatePixelSpriteBar(WidgetTree, Box_EnergyBar, Pips, LedPipSize, 3.0f);
+			ShiftPixelWidgetUtils::PopulatePixelSpriteBar(WidgetTree, Box_EnergyBar, Pips, EnergyPipSize, EnergyPipGap);
 		}
 		else
 		{
@@ -87,7 +90,12 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 					? (bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::Sky())
 					: ShiftPixelStyle::BarTrackBg());
 			}
-			ShiftPixelWidgetUtils::PopulateSolidFallbackBar(WidgetTree, Box_EnergyBar, Segments, FVector2D(18.0f, 20.0f), 3.0f);
+			ShiftPixelWidgetUtils::PopulateSolidFallbackBar(
+				WidgetTree,
+				Box_EnergyBar,
+				Segments,
+				(MaxEnergy > 8) ? FVector2D(14.0f, 18.0f) : FVector2D(18.0f, 20.0f),
+				EnergyPipGap);
 		}
 	}
 
@@ -102,7 +110,7 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 			{
 				Pips.Add(i < Attr.Blame ? ActiveTex : PipEmptyTex);
 			}
-			ShiftPixelWidgetUtils::PopulatePixelSpriteBar(WidgetTree, Box_BlameBar, Pips, LedPipSize, 3.0f);
+			ShiftPixelWidgetUtils::PopulatePixelSpriteBar(WidgetTree, Box_BlameBar, Pips, BlamePipSize, 3.0f);
 		}
 		else
 		{

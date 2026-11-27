@@ -10,13 +10,18 @@
 #include "Components/Border.h"
 #include "Components/HorizontalBox.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/PanelWidget.h"
 #include "Components/SizeBox.h"
 #include "Components/SizeBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Framework/Text/TextLayout.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -48,6 +53,7 @@ void UShiftCardWidget::InitTheme(const UShiftUIThemeDataAsset* InTheme)
 		}
 	}
 	ApplyCardTypography();
+	RefreshNewBadgeVisual();
 }
 
 void UShiftCardWidget::SetupCardView(
@@ -77,13 +83,25 @@ void UShiftCardWidget::SetupCardView(
 	const FShiftCardSide& Side = bIsFlipped ? InDef.BackSide : InDef.FrontSide;
 	ActiveTargetColleagueId = Side.TargetColleagueId;
 
-	// 解析目标同事短名
+	// 解析目标同事短名并采集当前生效的同事怨念掩码（用于数值胶囊事前预览与悬停提醒）
 	FString TargetShortName;
-	if (Side.TargetColleagueId != EShiftColleagueId::None)
+	uint32 ActiveDebuffMask = 0u;
+	if (const UGameInstance* GI = GetGameInstance())
 	{
-		if (const UGameInstance* GI = GetGameInstance())
+		if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
-			if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
+			for (const FShiftActiveColleagueDebuff& Debuff : Subsystem->GetActiveColleagueDebuffs())
+			{
+				switch (Debuff.DebuffType)
+				{
+				case EShiftColleagueDebuffType::Li_DoubleEnergyLoss: ActiveDebuffMask |= (1u << 0); break;
+				case EShiftColleagueDebuffType::Zhang_ReduceKPIGain: ActiveDebuffMask |= (1u << 1); break;
+				case EShiftColleagueDebuffType::Chen_ExtraBlameGain: ActiveDebuffMask |= (1u << 2); break;
+				default: break;
+				}
+			}
+
+			if (Side.TargetColleagueId != EShiftColleagueId::None)
 			{
 				if (const UShiftGameDataAsset* GameData = Subsystem->GetGameData())
 				{
@@ -95,15 +113,15 @@ void UShiftCardWidget::SetupCardView(
 				}
 			}
 		}
-		if (TargetShortName.IsEmpty())
-		{
-			TargetShortName = ShiftPixelWidgetUtils::GetColleagueFallbackShortName(Side.TargetColleagueId);
-		}
+	}
+	if (Side.TargetColleagueId != EShiftColleagueId::None && TargetShortName.IsEmpty())
+	{
+		TargetShortName = ShiftPixelWidgetUtils::GetColleagueFallbackShortName(Side.TargetColleagueId);
 	}
 
 	const FString EffectPreview = ShiftPixelWidgetUtils::FormatSideEffectPreview(Side, TargetShortName);
 
-	// 1. 顶部深色标题带：剥离括号前缀并避开左侧黄铜竖条与右侧三颗窗口灯
+	// 1. 顶部深色标题带：剥离括号前缀并避开左侧黄铜竖条与右侧三颗窗口灯，垂直居中精确对齐 2x 标题带（y=4..28px，中轴 y=16px）
 	if (Txt_CardTitle)
 	{
 		const FString DisplayTitle = ShiftPixelWidgetUtils::StripLeadingBracketPrefix(
@@ -113,9 +131,18 @@ void UShiftCardWidget::SetupCardView(
 			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::TitleCream()));
 		Txt_CardTitle->SetClipping(EWidgetClipping::Inherit);
 		Txt_CardTitle->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		if (USizeBox* HeaderSizeBox = Cast<USizeBox>(Txt_CardTitle->GetParent()))
+		{
+			HeaderSizeBox->SetHeightOverride(24.0f);
+			if (UVerticalBoxSlot* HeaderVSlot = Cast<UVerticalBoxSlot>(HeaderSizeBox->Slot))
+			{
+				HeaderVSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			}
+		}
 		if (USizeBoxSlot* TitleSlot = Cast<USizeBoxSlot>(Txt_CardTitle->Slot))
 		{
-			TitleSlot->SetPadding(FMargin(8.0f, 0.0f, 22.0f, 0.0f));
+			TitleSlot->SetPadding(FMargin(10.0f, 2.0f, 24.0f, 0.0f));
+			TitleSlot->SetHorizontalAlignment(HAlign_Fill);
 			TitleSlot->SetVerticalAlignment(VAlign_Center);
 		}
 	}
@@ -130,21 +157,125 @@ void UShiftCardWidget::SetupCardView(
 		Txt_FitTag->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 3. 聊天气泡台词正文 + 动态彩色像素数值胶囊
+	// 3. [V4 A方案 + 2A怨念预览] 卡面精炼台词（悬停/拖拽时展开并附带极短怨念提醒）+ 中央专属像素图标 + 实时修正数值胶囊
+	EnsureCardIconWidget();
 	if (Txt_Quote)
 	{
 		const FString CleanDesc = ShiftPixelWidgetUtils::SanitizePixelString(Side.CardDesc.ToString());
-		if (Box_EffectChips)
+		const FString ConciseDesc = ShiftPixelWidgetUtils::GetConciseCardQuote(InInstance.CardId, bIsFlipped, CleanDesc);
+
+		TArray<FString> DebuffHints;
+		if (((ActiveDebuffMask & (1u << 0)) != 0u) && Side.CardAttribute.Energy < 0)
 		{
-			Txt_Quote->SetText(FText::FromString(CleanDesc));
+			DebuffHints.Add(TEXT("小李怨念:本牌耗精翻倍"));
 		}
-		else
+		if (((ActiveDebuffMask & (1u << 1)) != 0u) && Side.CardAttribute.KPI > 0)
 		{
-			Txt_Quote->SetText(FText::FromString(FString::Printf(TEXT("「%s」\n[%s]"), *CleanDesc, *EffectPreview)));
+			DebuffHints.Add(TEXT("老张摆烂:本牌KPI-1"));
 		}
-		Txt_Quote->SetColorAndOpacity(FSlateColor(
-			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk()));
+		if (((ActiveDebuffMask & (1u << 2)) != 0u) && Side.CardAttribute.Blame > 0)
+		{
+			DebuffHints.Add(TEXT("陈哥小报告:本牌多背1锅"));
+		}
+
+		FString OpticalDesc = ConciseDesc;
+		// Zpix 全角 ！/？/。 右侧带大段空白，居中多行排版会令带标点行左偏半格，统一改用紧凑半角标点并省去末尾句号保证绝对对称
+		OpticalDesc.ReplaceInline(TEXT("！"), TEXT("!"), ESearchCase::CaseSensitive);
+		OpticalDesc.ReplaceInline(TEXT("？"), TEXT("?"), ESearchCase::CaseSensitive);
+		if (OpticalDesc.EndsWith(TEXT("。")))
+		{
+			OpticalDesc.LeftChopInline(1, EAllowShrinking::No);
+		}
+		FString QuoteWithAlert = OpticalDesc;
+		if (!DebuffHints.IsEmpty())
+		{
+			QuoteWithAlert += TEXT("\n[!] ") + FString::Join(DebuffHints, TEXT(" / "));
+		}
+		const FString BalancedQuote = ShiftPixelWidgetUtils::FormatBalancedLines(QuoteWithAlert, 8.4f);
+		const FString FinalQuoteText = Box_EffectChips
+			? BalancedQuote
+			: FString::Printf(TEXT("「%s」\n[%s]"), *BalancedQuote, *EffectPreview);
+		const FLinearColor QuoteColor = bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk();
+
+		Txt_Quote->SetText(FText::FromString(FinalQuoteText));
+		Txt_Quote->SetColorAndOpacity(FSlateColor(QuoteColor));
+
+		// [V5] UE5 DefaultDragVisual 在顶层拖拽装饰窗中渲染多行 AutoWrap + Center 文本时存在 DPI 排版偏移与行距放大缺陷；
+		// 拖拽虚影改用单行无折行 UTextBlock 逐行居中堆叠，彻底消除右偏与行距爆炸盖住数值胶囊的问题
+		if (bIsDragVisual && WidgetTree)
+		{
+			UVerticalBox* DragQuoteBox = WidgetTree->FindWidget<UVerticalBox>(TEXT("VBox_DragQuoteLines"));
+			if (!DragQuoteBox)
+			{
+				if (UPanelWidget* BubbleInner = Txt_Quote->GetParent())
+				{
+					DragQuoteBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VBox_DragQuoteLines"));
+					if (DragQuoteBox)
+					{
+						UPanelSlot* DragSlot = BubbleInner->AddChild(DragQuoteBox);
+						if (UVerticalBoxSlot* DragVSlot = Cast<UVerticalBoxSlot>(DragSlot))
+						{
+							DragVSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+							DragVSlot->SetHorizontalAlignment(HAlign_Fill);
+							DragVSlot->SetVerticalAlignment(VAlign_Center);
+							DragVSlot->SetPadding(FMargin(2.0f, 2.0f, 2.0f, 4.0f));
+						}
+						// Live SVerticalBox 的 OnSlotAdded 总是追加到末尾：把 Box_EffectChips 重新挂到末尾，确保芯片条严丝合缝贴在气泡底边
+						if (Box_EffectChips && Box_EffectChips->GetParent() == BubbleInner)
+						{
+							Box_EffectChips->RemoveFromParent();
+							if (UVerticalBoxSlot* ChipsVSlot = Cast<UVerticalBoxSlot>(BubbleInner->AddChild(Box_EffectChips)))
+							{
+								ChipsVSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
+								ChipsVSlot->SetHorizontalAlignment(HAlign_Center);
+								ChipsVSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 3.0f));
+							}
+						}
+					}
+				}
+			}
+
+			if (DragQuoteBox)
+			{
+				ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, DragQuoteBox);
+				TArray<FString> QuoteLines;
+				FinalQuoteText.ParseIntoArray(QuoteLines, TEXT("\n"), true);
+
+				const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+				const FVector2D BodyShadow = bIsFlipped ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector;
+				const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
+				const float HalfLineGap = (QuoteLines.Num() >= 4) ? 1.0f : 2.0f;
+
+				for (const FString& RawLine : QuoteLines)
+				{
+					const FString LineStr = RawLine.TrimStartAndEnd();
+					if (LineStr.IsEmpty())
+					{
+						continue;
+					}
+					UTextBlock* LineTxt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+					if (!LineTxt)
+					{
+						continue;
+					}
+					LineTxt->SetText(FText::FromString(LineStr));
+					LineTxt->SetColorAndOpacity(FSlateColor(QuoteColor));
+					LineTxt->SetAutoWrapText(false);
+					LineTxt->SetJustification(ETextJustify::Left);
+					LineTxt->SetVisibility(ESlateVisibility::HitTestInvisible);
+					ShiftPixelWidgetUtils::ApplyPixelTextStyle(LineTxt, FontAsset, ShiftPixelStyle::FontSizeSM, BodyShadow, ShadowCol);
+					if (UVerticalBoxSlot* LineSlot = DragQuoteBox->AddChildToVerticalBox(LineTxt))
+					{
+						LineSlot->SetHorizontalAlignment(HAlign_Center);
+						LineSlot->SetVerticalAlignment(VAlign_Center);
+						LineSlot->SetPadding(FMargin(0.0f, HalfLineGap, 0.0f, HalfLineGap));
+					}
+				}
+				DragQuoteBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+		}
 	}
+	RefreshCardIconVisual();
 
 	if (Box_EffectChips)
 	{
@@ -152,13 +283,15 @@ void UShiftCardWidget::SetupCardView(
 			!bEffectChipsBuilt ||
 			(CachedChipsCardId != InInstance.CardId) ||
 			(bCachedChipsFlipped != bIsFlipped) ||
-			(CachedChipsTheme.Get() != ThemeAsset.Get());
+			(CachedChipsTheme.Get() != ThemeAsset.Get()) ||
+			(CachedChipsDebuffMask != ActiveDebuffMask);
 		if (bNeedRebuildChips)
 		{
-			RebuildEffectChipPills(Side, TargetShortName);
+			RebuildEffectChipPills(Side, TargetShortName, ActiveDebuffMask);
 			bEffectChipsBuilt = true;
 			CachedChipsCardId = InInstance.CardId;
 			bCachedChipsFlipped = bIsFlipped;
+			CachedChipsDebuffMask = ActiveDebuffMask;
 			CachedChipsTheme = ThemeAsset.Get();
 		}
 		Box_EffectChips->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -218,6 +351,7 @@ void UShiftCardWidget::SetupCardView(
 	SetRenderTransformPivot(FVector2D(0.5f, 0.85f));
 	if (bIsDragVisual)
 	{
+		SetNewBadgeVisible(false);
 		ApplyHoverVisuals(false);
 	}
 	else
@@ -231,7 +365,13 @@ void UShiftCardWidget::SetupCardView(
 		}
 		else
 		{
-			// 原地差量刷新：保留当前悬停与拖拽态，不因翻面或重排强行打断鼠标交互
+			// 原地差量刷新：若当前已无激活拖拽（如软容错无损退回原牌），自动解除残留拖拽半透明态
+			if (bIsDraggingCard && (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsDragDropping()))
+			{
+				bIsDraggingCard = false;
+			}
+
+			// 保留当前悬停与真实拖拽态，不因翻面或重排强行打断鼠标交互
 			bIsCardHovered = bWasHovered && (CurrentInspectBlurAlpha <= 0.05f);
 			if (!bIsDraggingCard)
 			{
@@ -313,6 +453,118 @@ void UShiftCardWidget::SetInspectBlurAlpha(float InAlpha)
 	ApplyHoverVisuals(bIsCardHovered && !bIsDraggingCard && CurrentInspectBlurAlpha <= 0.05f);
 }
 
+void UShiftCardWidget::ApplyWaveFlipDelay(float InDelaySeconds)
+{
+	if (bIsDragVisual)
+	{
+		return;
+	}
+	FlipDelayRemaining = FMath::Max(0.0f, InDelaySeconds);
+	bIsFlipAnimating = true;
+	FlipElapsed = 0.0f;
+	bColorFlashToDark = bIsFlipped;
+	ColorFlashRemaining = ColorFlashDuration + FlipDelayRemaining;
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::PlayDealEntrance(
+	float InDelaySeconds,
+	const FVector2D& InStartOffset,
+	float InStartAngleDeg,
+	bool bInShowNewBadge)
+{
+	if (bIsDragVisual)
+	{
+		return;
+	}
+	bIsShuffleOutAnimating = false;
+	ShuffleOutElapsed = 0.0f;
+
+	bIsDealAnimating = true;
+	DealDelayRemaining = FMath::Max(0.0f, InDelaySeconds);
+	DealElapsed = 0.0f;
+	DealDuration = 0.28f;
+	DealStartOffset = InStartOffset;
+	DealStartAngle = InStartAngleDeg;
+	DealGlintRemaining = 0.0f;
+	SlotSlideOffsetX = 0.0f;
+
+	SetNewBadgeVisible(bInShowNewBadge);
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::TriggerSlotSlideFromDeltaX(float InDeltaX)
+{
+	if (bIsDragVisual || FMath::IsNearlyZero(InDeltaX, 1.0f))
+	{
+		return;
+	}
+	SlotSlideOffsetX = FMath::Clamp(SlotSlideOffsetX + InDeltaX, -640.0f, 640.0f);
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::PlayShuffleOut(float InDuration)
+{
+	if (bIsDragVisual)
+	{
+		return;
+	}
+	bIsDealAnimating = false;
+	DealDelayRemaining = 0.0f;
+	DealGlintRemaining = 0.0f;
+	bIsCardHovered = false;
+	SetTargetHighlightActive(false);
+	SetNewBadgeVisible(false);
+
+	bIsShuffleOutAnimating = true;
+	ShuffleOutElapsed = 0.0f;
+	ShuffleOutDuration = FMath::Max(0.06f, InDuration);
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::SetNewBadgeVisible(bool bVisible)
+{
+	const bool bTarget = bVisible && !bIsDragVisual;
+	if (bNewBadgeActive == bTarget && (!bTarget || Border_NewBadge != nullptr))
+	{
+		if (Border_NewBadge)
+		{
+			Border_NewBadge->SetVisibility(bTarget ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
+	bNewBadgeActive = bTarget;
+	if (bNewBadgeActive)
+	{
+		NewBadgePulseTime = 0.0f;
+		EnsureNewBadgeWidget();
+		RefreshNewBadgeVisual();
+	}
+	if (Border_NewBadge)
+	{
+		Border_NewBadge->SetVisibility(bNewBadgeActive ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
+void UShiftCardWidget::SettleDealEntranceForInteraction()
+{
+	if (!bIsDealAnimating)
+	{
+		return;
+	}
+	bIsDealAnimating = false;
+	DealDelayRemaining = 0.0f;
+	DealElapsed = 0.0f;
+	SlotSlideOffsetX = 0.0f;
+	if (!bIsDraggingCard)
+	{
+		const float BaseOpacity = bCanPlay ? 1.0f : 0.45f;
+		SetRenderOpacity(FMath::Lerp(BaseOpacity, 0.16f, CurrentInspectBlurAlpha));
+	}
+	UpdateAnimatedTransformAndTint();
+}
+
 void UShiftCardWidget::NativeDestruct()
 {
 	bIsDraggingCard = false;
@@ -329,6 +581,12 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 	if (bIsDragVisual)
 	{
 		return;
+	}
+
+	// 兜底自愈：若拖拽流程已结束但本卡仍停留在拖拽半透明态，立刻恢复满透明度
+	if (bIsDraggingCard && (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsDragDropping()))
+	{
+		RestoreFromDrag();
 	}
 
 	bool bVisualDirty = false;
@@ -352,15 +610,22 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		bVisualDirty = true;
 	}
 
-	// 2. 2D 原地翻面展开弹跳动效
+	// 2. 2D 原地翻面展开弹跳动效（支持全局 SHIFT 错峰波浪翻牌）
 	if (bIsFlipAnimating)
 	{
 		bVisualDirty = true;
-		FlipElapsed += InDeltaTime;
-		if (FlipElapsed >= FMath::Max(0.08f, FlipDuration))
+		if (FlipDelayRemaining > 0.0f)
 		{
-			bIsFlipAnimating = false;
-			FlipElapsed = 0.0f;
+			FlipDelayRemaining = FMath::Max(0.0f, FlipDelayRemaining - InDeltaTime);
+		}
+		else
+		{
+			FlipElapsed += InDeltaTime;
+			if (FlipElapsed >= FMath::Max(0.08f, FlipDuration))
+			{
+				bIsFlipAnimating = false;
+				FlipElapsed = 0.0f;
+			}
 		}
 	}
 
@@ -368,6 +633,66 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 	if (ColorFlashRemaining > 0.0f)
 	{
 		ColorFlashRemaining = FMath::Max(0.0f, ColorFlashRemaining - InDeltaTime);
+		bVisualDirty = true;
+	}
+
+	// 4. [V4.2] 留存牌平滑横向滑位补间
+	if (!FMath::IsNearlyZero(SlotSlideOffsetX, 0.35f))
+	{
+		SlotSlideOffsetX = FMath::FInterpTo(SlotSlideOffsetX, 0.0f, InDeltaTime, 15.0f);
+		if (FMath::Abs(SlotSlideOffsetX) < 0.4f)
+		{
+			SlotSlideOffsetX = 0.0f;
+		}
+		bVisualDirty = true;
+	}
+
+	// 5. [V4.2] 新牌弧线弹入 + 落位瞬间扫光
+	if (bIsDealAnimating)
+	{
+		bVisualDirty = true;
+		if (DealDelayRemaining > 0.0f)
+		{
+			DealDelayRemaining = FMath::Max(0.0f, DealDelayRemaining - InDeltaTime);
+		}
+		else
+		{
+			const float PrevT = DealElapsed / FMath::Max(0.06f, DealDuration);
+			DealElapsed += InDeltaTime;
+			const float NewT = DealElapsed / FMath::Max(0.06f, DealDuration);
+			if (PrevT < 0.72f && NewT >= 0.72f && DealGlintRemaining <= 0.0f)
+			{
+				DealGlintRemaining = DealGlintDuration;
+			}
+			if (DealElapsed >= FMath::Max(0.06f, DealDuration))
+			{
+				bIsDealAnimating = false;
+				DealElapsed = 0.0f;
+				if (DealGlintRemaining <= 0.0f)
+				{
+					DealGlintRemaining = DealGlintDuration;
+				}
+			}
+		}
+	}
+
+	if (DealGlintRemaining > 0.0f)
+	{
+		DealGlintRemaining = FMath::Max(0.0f, DealGlintRemaining - InDeltaTime);
+		bVisualDirty = true;
+	}
+
+	// 6. [V4.2] 整手重洗旧牌快速向下收走淡出
+	if (bIsShuffleOutAnimating)
+	{
+		bVisualDirty = true;
+		ShuffleOutElapsed = FMath::Min(ShuffleOutDuration, ShuffleOutElapsed + InDeltaTime);
+	}
+
+	// 7. [V4.2] NEW 角标柔和呼吸微光
+	if (bNewBadgeActive && !bIsShuffleOutAnimating)
+	{
+		NewBadgePulseTime += InDeltaTime;
 		bVisualDirty = true;
 	}
 
@@ -381,15 +706,27 @@ void UShiftCardWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPo
 {
 	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
 
-	if (bIsDragVisual || CurrentInspectBlurAlpha > 0.08f)
+	if (bIsDragVisual || bIsShuffleOutAnimating || CurrentInspectBlurAlpha > 0.08f)
 	{
 		return;
 	}
 
+	// [V4.2] 发牌落位动画不锁交互：悬停即顺滑接管并自动收起 NEW 角标
+	SettleDealEntranceForInteraction();
+	if (bNewBadgeActive)
+	{
+		SetNewBadgeVisible(false);
+	}
+
+	const bool bWasHovered = bIsCardHovered;
 	bIsCardHovered = true;
 	if (!bIsDraggingCard)
 	{
 		ApplyHoverVisuals(true);
+		if (!bWasHovered && ThemeAsset)
+		{
+			ThemeAsset->PlaySoundSlot2D(this, ThemeAsset->SFX_CardHover, 0.72f, FMath::FRandRange(0.95f, 1.08f));
+		}
 	}
 	SetTargetHighlightActive(true);
 }
@@ -427,20 +764,34 @@ FReply UShiftCardWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
 
 	UGameInstance* GI = GetGameInstance();
 	UShiftGameSubsystem* Subsystem = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady)
+	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady || Subsystem->IsMismatchBeatActive() || bIsShuffleOutAnimating)
 	{
 		return FReply::Unhandled();
 	}
 
 	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
+		SettleDealEntranceForInteraction();
+		SetNewBadgeVisible(false);
+		const bool bWasFlipped = Subsystem->GetHandCards().IsValidIndex(HandIndex)
+			? Subsystem->GetHandCards()[HandIndex].bIsFlipped
+			: bIsFlipped;
 		Subsystem->FlipSingleHandCard(HandIndex);
+		const bool bNowFlipped = Subsystem->GetHandCards().IsValidIndex(HandIndex)
+			? Subsystem->GetHandCards()[HandIndex].bIsFlipped
+			: bWasFlipped;
+		if (ThemeAsset && bNowFlipped != bWasFlipped)
+		{
+			ThemeAsset->PlaySoundSlot2D(this, ThemeAsset->SFX_CardFlipSingle, 0.85f, bNowFlipped ? 0.92f : 1.06f);
+		}
 		ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 		return FReply::Handled();
 	}
 
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
+		SettleDealEntranceForInteraction();
+		SetNewBadgeVisible(false);
 		return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;
 	}
 
@@ -463,7 +814,7 @@ FReply UShiftCardWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeome
 
 	UGameInstance* GI = GetGameInstance();
 	UShiftGameSubsystem* Subsystem = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady)
+	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady || Subsystem->IsMismatchBeatActive() || bIsShuffleOutAnimating)
 	{
 		return FReply::Unhandled();
 	}
@@ -471,7 +822,19 @@ FReply UShiftCardWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeome
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton ||
 		InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
+		SettleDealEntranceForInteraction();
+		SetNewBadgeVisible(false);
+		const bool bWasFlipped = Subsystem->GetHandCards().IsValidIndex(HandIndex)
+			? Subsystem->GetHandCards()[HandIndex].bIsFlipped
+			: bIsFlipped;
 		Subsystem->FlipSingleHandCard(HandIndex);
+		const bool bNowFlipped = Subsystem->GetHandCards().IsValidIndex(HandIndex)
+			? Subsystem->GetHandCards()[HandIndex].bIsFlipped
+			: bWasFlipped;
+		if (ThemeAsset && bNowFlipped != bWasFlipped)
+		{
+			ThemeAsset->PlaySoundSlot2D(this, ThemeAsset->SFX_CardFlipSingle, 0.85f, bNowFlipped ? 0.92f : 1.06f);
+		}
 		ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 		return FReply::Handled();
 	}
@@ -486,17 +849,20 @@ void UShiftCardWidget::NativeOnDragDetected(
 {
 	Super::NativeOnDragDetected(InGeometry, InMouseEvent, OutOperation);
 
-	if (bIsDragVisual || CurrentInspectBlurAlpha > 0.20f)
+	if (bIsDragVisual || bIsShuffleOutAnimating || CurrentInspectBlurAlpha > 0.20f)
 	{
 		return;
 	}
 
 	UGameInstance* GI = GetGameInstance();
 	UShiftGameSubsystem* Subsystem = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady)
+	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady || Subsystem->IsMismatchBeatActive())
 	{
 		return;
 	}
+
+	SettleDealEntranceForInteraction();
+	SetNewBadgeVisible(false);
 
 	const TArray<FShiftHandCardInstance>& HandCards = Subsystem->GetHandCards();
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
@@ -535,6 +901,10 @@ void UShiftCardWidget::NativeOnDragDetected(
 	ApplyHoverVisuals(false);
 	SetTargetHighlightActive(true);
 	SetRenderOpacity(0.25f);
+	if (ThemeAsset)
+	{
+		ThemeAsset->PlaySoundSlot2D(this, ThemeAsset->SFX_CardPickup, 0.82f, FMath::FRandRange(0.96f, 1.05f));
+	}
 	OutOperation = DragOp;
 }
 
@@ -542,6 +912,7 @@ void UShiftCardWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDropEve
 {
 	Super::NativeOnDragCancelled(InDragDropEvent, InOperation);
 	RestoreFromDrag();
+	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 }
 
 void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
@@ -573,7 +944,7 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			FLinearColor::White,
 			1.0f);
 		Border_CardFace->SetPadding(ActiveCardTex
-			? FMargin(8.0f, 3.0f, 12.0f, 10.0f)
+			? FMargin(8.0f, 4.0f, 12.0f, 10.0f)
 			: FMargin(8.0f, 6.0f, 8.0f, 8.0f));
 	}
 
@@ -611,7 +982,8 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			ShiftPixelStyle::SlotDarkBg(),
 			FLinearColor::White,
 			1.0f);
-		Border_AvatarFrame->SetPadding(ActivePortraitTex ? FMargin(4.0f) : FMargin(3.0f));
+		Border_AvatarFrame->SetPadding(ActivePortraitTex ? FMargin(4.0f, 4.0f, 4.0f, 3.0f) : FMargin(3.0f));
+		Border_AvatarFrame->SetClipping(EWidgetClipping::ClipToBounds);
 	}
 }
 
@@ -622,13 +994,29 @@ void UShiftCardWidget::RefreshCardAvatarVisual()
 		return;
 	}
 
+	const UShiftGameSubsystem* Subsystem = nullptr;
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		Subsystem = GI->GetSubsystem<UShiftGameSubsystem>();
+	}
+
 	UTexture2D* AvatarTex = nullptr;
 	if (ThemeAsset)
 	{
-		AvatarTex = ThemeAsset->GetColleagueAvatar(ActiveTargetColleagueId);
+		if (ActiveTargetColleagueId != EShiftColleagueId::None)
+		{
+			bool bColleagueHigh = false;
+			if (Subsystem)
+			{
+				const FShiftColleagueRunTime ColState = Subsystem->GetColleagueState(ActiveTargetColleagueId);
+				bColleagueHigh = UShiftUIThemeDataAsset::IsColleagueHighBlame(ColState.CurrentBlame, ColState.bIsLeaves);
+			}
+			AvatarTex = ThemeAsset->GetColleagueAvatar(ActiveTargetColleagueId, bColleagueHigh);
+		}
 		if (!AvatarTex)
 		{
-			AvatarTex = bIsFlipped ? ThemeAsset->Spr_MeDark.Get() : ThemeAsset->Spr_Me.Get();
+			const bool bPlayerHigh = Subsystem && UShiftUIThemeDataAsset::IsPlayerHighBlame(Subsystem->GetBlame());
+			AvatarTex = ThemeAsset->GetPlayerAvatar(bIsFlipped, bPlayerHigh);
 		}
 	}
 
@@ -656,7 +1044,10 @@ void UShiftCardWidget::RefreshHoverArrowAsset()
 	}
 }
 
-void UShiftCardWidget::RebuildEffectChipPills(const FShiftCardSide& Side, const FString& TargetShortName)
+void UShiftCardWidget::RebuildEffectChipPills(
+	const FShiftCardSide& Side,
+	const FString& TargetShortName,
+	uint32 ActiveDebuffMask)
 {
 	if (!WidgetTree || !Box_EffectChips)
 	{
@@ -665,62 +1056,111 @@ void UShiftCardWidget::RebuildEffectChipPills(const FShiftCardSide& Side, const 
 
 	ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, Box_EffectChips);
 
-	const FMargin ChipPad(4.0f, 1.0f, 4.0f, 1.0f);
-	const float RightGap = 3.0f;
+	const bool bHasColleagueChip = (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame != 0 && !TargetShortName.IsEmpty());
+	const int32 TotalChips =
+		(Side.CardAttribute.KPI != 0 ? 1 : 0) +
+		(Side.CardAttribute.Energy != 0 ? 1 : 0) +
+		(Side.CardAttribute.Blame != 0 ? 1 : 0) +
+		(bHasColleagueChip ? 1 : 0);
+
+	// 3 枚及以上胶囊自动切换紧凑样式（9pt + 14px 图标 + 同事锅纯紫标去重图标），确保 148px 气泡内单行绝不破框
+	const bool bCompactRow = (TotalChips >= 3);
+	const FMargin ChipPad = bCompactRow ? FMargin(4.0f, 2.0f, 4.0f, 2.0f) : FMargin(5.0f, 2.0f, 6.0f, 2.0f);
+	const float BaseGap = bCompactRow ? 2.0f : 4.0f;
+	const FVector2D ChipIconSize = bCompactRow ? FVector2D(14.0f, 14.0f) : FVector2D(16.0f, 16.0f);
+	const float ChipFontSize = bCompactRow ? ShiftPixelStyle::FontSizeXS : ShiftPixelStyle::FontSizeSM;
+
+	UTexture2D* KPIIcon = ThemeAsset ? ThemeAsset->GetChipIconKPI() : nullptr;
+	UTexture2D* EnergyIcon = ThemeAsset ? ThemeAsset->GetChipIconSan() : nullptr;
+	UTexture2D* BlameIcon = ThemeAsset ? ThemeAsset->GetChipIconBlame() : nullptr;
+	const bool bHasLiDebuff = (ActiveDebuffMask & (1u << 0)) != 0u;
+	const bool bHasZhangDebuff = (ActiveDebuffMask & (1u << 1)) != 0u;
+	const bool bHasChenDebuff = (ActiveDebuffMask & (1u << 2)) != 0u;
 	int32 Count = 0;
 
 	if (Side.CardAttribute.KPI != 0)
 	{
-		ShiftPixelWidgetUtils::AppendPixelChipPill(
+		const bool bDebuffed = bHasZhangDebuff && (Side.CardAttribute.KPI > 0);
+		const int32 PreviewKPI = bDebuffed
+			? FMath::Max(0, Side.CardAttribute.KPI - 1)
+			: Side.CardAttribute.KPI;
+		const FString KPIText = bDebuffed
+			? FString::Printf(TEXT("+%d!"), PreviewKPI)
+			: FString::Printf(TEXT("%+d"), PreviewKPI);
+		const float GapAfter = (Count + 1 < TotalChips) ? BaseGap : 0.0f;
+		ShiftPixelWidgetUtils::AppendPixelIconChipPill(
 			WidgetTree,
 			Box_EffectChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("KPI%+d"), Side.CardAttribute.KPI),
-			Side.CardAttribute.KPI > 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed(),
+			KPIIcon,
+			ChipIconSize,
+			KPIText,
+			bDebuffed ? ShiftPixelStyle::CrimsonTag() : (PreviewKPI > 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed()),
 			ChipPad,
-			RightGap,
-			ShiftPixelStyle::FontSizeXS,
-			ShiftPixelStyle::PureWhite());
+			GapAfter,
+			ChipFontSize,
+			bDebuffed ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite());
 		++Count;
 	}
 	if (Side.CardAttribute.Energy != 0)
 	{
-		ShiftPixelWidgetUtils::AppendPixelChipPill(
+		const bool bDebuffed = bHasLiDebuff && (Side.CardAttribute.Energy < 0);
+		const int32 PreviewEnergy = bDebuffed
+			? (Side.CardAttribute.Energy * 2)
+			: Side.CardAttribute.Energy;
+		const FString EnergyText = bDebuffed
+			? FString::Printf(TEXT("%+d!"), PreviewEnergy)
+			: FString::Printf(TEXT("%+d"), PreviewEnergy);
+		const float GapAfter = (Count + 1 < TotalChips) ? BaseGap : 0.0f;
+		ShiftPixelWidgetUtils::AppendPixelIconChipPill(
 			WidgetTree,
 			Box_EffectChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("精%+d"), Side.CardAttribute.Energy),
-			Side.CardAttribute.Energy > 0 ? ShiftPixelStyle::PillSky() : ShiftPixelStyle::PillOrange(),
+			EnergyIcon,
+			ChipIconSize,
+			EnergyText,
+			bDebuffed ? ShiftPixelStyle::CrimsonTag() : (PreviewEnergy > 0 ? ShiftPixelStyle::PillSky() : ShiftPixelStyle::PillOrange()),
 			ChipPad,
-			RightGap,
-			ShiftPixelStyle::FontSizeXS,
-			ShiftPixelStyle::PureWhite());
+			GapAfter,
+			ChipFontSize,
+			bDebuffed ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite());
 		++Count;
 	}
 	if (Side.CardAttribute.Blame != 0)
 	{
-		ShiftPixelWidgetUtils::AppendPixelChipPill(
+		const bool bDebuffed = bHasChenDebuff && (Side.CardAttribute.Blame > 0);
+		const int32 PreviewBlame = bDebuffed
+			? (Side.CardAttribute.Blame + 1)
+			: Side.CardAttribute.Blame;
+		const FString BlameText = bDebuffed
+			? FString::Printf(TEXT("%+d!"), PreviewBlame)
+			: FString::Printf(TEXT("%+d"), PreviewBlame);
+		const float GapAfter = (Count + 1 < TotalChips) ? BaseGap : 0.0f;
+		ShiftPixelWidgetUtils::AppendPixelIconChipPill(
 			WidgetTree,
 			Box_EffectChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("锅%+d"), Side.CardAttribute.Blame),
-			Side.CardAttribute.Blame < 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed(),
+			BlameIcon,
+			ChipIconSize,
+			BlameText,
+			bDebuffed ? ShiftPixelStyle::CrimsonTag() : (PreviewBlame < 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed()),
 			ChipPad,
-			RightGap,
-			ShiftPixelStyle::FontSizeXS,
-			ShiftPixelStyle::PureWhite());
+			GapAfter,
+			ChipFontSize,
+			bDebuffed ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite());
 		++Count;
 	}
-	if (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame != 0 && !TargetShortName.IsEmpty())
+	if (bHasColleagueChip)
 	{
+		// 同事头像已在右下角展示，紫底胶囊直接标「姓名+锅数」省去重复小黑锅图标，避免 3 枚并排撑破气泡
 		ShiftPixelWidgetUtils::AppendPixelChipPill(
 			WidgetTree,
 			Box_EffectChips,
 			ThemeAsset.Get(),
 			FString::Printf(TEXT("%s%+d"), *TargetShortName, Side.ColleagueBlame),
 			ShiftPixelStyle::PillPurple(),
-			ChipPad,
-			RightGap,
+			FMargin(5.0f, 2.0f, 5.0f, 2.0f),
+			0.0f,
 			ShiftPixelStyle::FontSizeXS,
 			ShiftPixelStyle::PureWhite());
 		++Count;
@@ -734,7 +1174,7 @@ void UShiftCardWidget::RebuildEffectChipPills(const FShiftCardSide& Side, const 
 			TEXT("平稳"),
 			ShiftPixelStyle::PillSlate(),
 			ChipPad,
-			RightGap,
+			0.0f,
 			ShiftPixelStyle::FontSizeXS,
 			ShiftPixelStyle::PureWhite());
 	}
@@ -743,6 +1183,7 @@ void UShiftCardWidget::RebuildEffectChipPills(const FShiftCardSide& Side, const 
 void UShiftCardWidget::ApplyHoverVisuals(bool bShowHoverVisual)
 {
 	RefreshCardFrameVisuals(bShowHoverVisual);
+	RefreshQuoteReveal(bShowHoverVisual);
 
 	if (bIsDragVisual)
 	{
@@ -773,37 +1214,106 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 	const float HoverTargetY = -22.0f;
 
 	const float HoverEase = 1.0f - FMath::Pow(1.0f - FMath::Clamp(CurrentHoverAlpha, 0.0f, 1.0f), 2.2f);
+	float FinalX = SlotSlideOffsetX;
 	float FinalY = FMath::Lerp(RestY, HoverTargetY, HoverEase);
+	float FinalAngle = 0.0f;
 
-	// 原地翻面快速展开 + 轻微腾空
+	// 原地翻面快速展开 + 轻微腾空（支持全局 SHIFT 从左到右错峰波浪翻牌）
 	float ScaleX = 1.0f;
+	float ScaleY = 1.0f;
 	float FlipPopY = 0.0f;
 	float FlipTintAlpha = 0.0f;
-	if (bIsFlipAnimating)
+	if (bIsFlipAnimating && FlipDelayRemaining <= 0.0f)
 	{
 		const float NormT = FMath::Clamp(FlipElapsed / FMath::Max(0.08f, FlipDuration), 0.0f, 1.0f);
 		const float EaseOut = 1.0f - FMath::Pow(1.0f - NormT, 3.0f);
-		ScaleX = FMath::Lerp(0.14f, 1.0f, EaseOut);
-		FlipPopY = -10.0f * FMath::Sin(NormT * PI);
-		FlipTintAlpha = (1.0f - EaseOut) * 0.85f;
+		ScaleX = FMath::Lerp(0.10f, 1.0f, EaseOut);
+		FlipPopY = -12.0f * FMath::Sin(NormT * PI);
+		FlipTintAlpha = (1.0f - EaseOut) * 0.88f;
+	}
+	FinalY += FlipPopY;
+
+	// [V4.2] 新牌弧线弹入动效（错峰等待 -> 弧线飞入微弹落定）
+	float OpacityMult = 1.0f;
+	if (bIsDealAnimating)
+	{
+		if (DealDelayRemaining > 0.0f)
+		{
+			FinalX += static_cast<float>(DealStartOffset.X);
+			FinalY += static_cast<float>(DealStartOffset.Y);
+			FinalAngle += DealStartAngle;
+			ScaleX *= 0.80f;
+			ScaleY *= 0.80f;
+			OpacityMult = 0.0f;
+		}
+		else
+		{
+			const float NormT = FMath::Clamp(DealElapsed / FMath::Max(0.06f, DealDuration), 0.0f, 1.0f);
+			const float EasePos = 1.0f - FMath::Pow(1.0f - NormT, 3.0f);
+			const float BounceY = -11.0f * FMath::Sin(NormT * PI) * (1.0f - NormT * 0.42f);
+			FinalX += FMath::Lerp(static_cast<float>(DealStartOffset.X), 0.0f, EasePos);
+			FinalY += FMath::Lerp(static_cast<float>(DealStartOffset.Y), 0.0f, EasePos) + BounceY;
+			FinalAngle += FMath::Lerp(DealStartAngle, 0.0f, EasePos);
+
+			const float DealScale = (NormT < 0.72f)
+				? FMath::Lerp(0.80f, 1.045f, NormT / 0.72f)
+				: FMath::Lerp(1.045f, 1.0f, (NormT - 0.72f) / 0.28f);
+			ScaleX *= DealScale;
+			ScaleY *= DealScale;
+			OpacityMult = FMath::Clamp(NormT / 0.24f, 0.0f, 1.0f);
+		}
 	}
 
-	FinalY += FlipPopY;
-	const bool bAtRestEndpoint = (!bIsFlipAnimating && (CurrentHoverAlpha <= 0.005f || CurrentHoverAlpha >= 0.995f));
+	// [V4.2] 整手重洗前旧牌快速向下收走淡出
+	if (bIsShuffleOutAnimating)
+	{
+		const float NormT = FMath::Clamp(ShuffleOutElapsed / FMath::Max(0.05f, ShuffleOutDuration), 0.0f, 1.0f);
+		const float EaseIn = NormT * NormT;
+		FinalY += EaseIn * 96.0f;
+		FinalAngle += EaseIn * 4.5f;
+		const float Shrink = FMath::Lerp(1.0f, 0.90f, EaseIn);
+		ScaleX *= Shrink;
+		ScaleY *= Shrink;
+		OpacityMult *= (1.0f - EaseIn);
+	}
+
+	const bool bAtRestEndpoint =
+		!bIsFlipAnimating &&
+		!bIsDealAnimating &&
+		!bIsShuffleOutAnimating &&
+		FMath::IsNearlyZero(SlotSlideOffsetX, 0.4f) &&
+		(CurrentHoverAlpha <= 0.005f || CurrentHoverAlpha >= 0.995f);
 	if (bAtRestEndpoint)
 	{
+		FinalX = 0.0f;
 		FinalY = FMath::RoundToFloat(FinalY);
+		FinalAngle = 0.0f;
 		ScaleX = 1.0f;
+		ScaleY = 1.0f;
 	}
 
-	SetRenderTransformAngle(0.0f);
-	SetRenderTranslation(FVector2D(0.0f, FinalY));
-	SetRenderScale(FVector2D(ScaleX, 1.0f));
+	SetRenderTransformAngle(FinalAngle);
+	SetRenderTranslation(FVector2D(FinalX, FinalY));
+	SetRenderScale(FVector2D(ScaleX, ScaleY));
+
+	if (!bIsDraggingCard)
+	{
+		const float BaseOpacity = bCanPlay ? 1.0f : 0.45f;
+		const float TargetOpacity = FMath::Lerp(BaseOpacity, 0.16f, CurrentInspectBlurAlpha) * OpacityMult;
+		SetRenderOpacity(TargetOpacity);
+	}
 
 	const float TrailAlpha = (ColorFlashDuration > KINDA_SMALL_NUMBER)
 		? FMath::Clamp(ColorFlashRemaining / ColorFlashDuration, 0.0f, 1.0f)
 		: 0.0f;
 	const float ActiveFlashAlpha = FMath::Max(FlipTintAlpha, TrailAlpha * TrailAlpha);
+	const float GlintNorm = (DealGlintDuration > KINDA_SMALL_NUMBER)
+		? FMath::Clamp(DealGlintRemaining / DealGlintDuration, 0.0f, 1.0f)
+		: 0.0f;
+	const float GlintAlpha = GlintNorm * GlintNorm;
+	const float NewPulse = (bNewBadgeActive && !bIsShuffleOutAnimating && !bIsDealAnimating)
+		? (0.5f + 0.5f * FMath::Sin(NewBadgePulseTime * 4.6f))
+		: 0.0f;
 
 	const FLinearColor HoverTint = FMath::Lerp(
 		FLinearColor::White,
@@ -818,8 +1328,34 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 			: FLinearColor(1.30f, 1.24f, 1.02f, 1.0f);
 		FinalTint = FMath::Lerp(HoverTint, FlashPeakColor, ActiveFlashAlpha);
 	}
+	if (GlintAlpha > 0.005f)
+	{
+		// 新牌落位瞬间暖金 / 亮青扫光高光
+		const FLinearColor GlintColor = bIsFlipped
+			? FLinearColor(1.42f, 0.96f, 1.32f, 1.0f)
+			: FLinearColor(1.34f, 1.26f, 0.96f, 1.0f);
+		FinalTint = FMath::Lerp(FinalTint, GlintColor, GlintAlpha * 0.78f);
+	}
+	else if (NewPulse > 0.01f)
+	{
+		// 新补牌轻柔暖金呼吸微光（悬停即清除）
+		FinalTint = FMath::Lerp(FinalTint, FLinearColor(1.08f, 1.06f, 0.96f, 1.0f), NewPulse * 0.55f);
+	}
 	FinalTint.A = 1.0f;
 	SetColorAndOpacity(FinalTint);
+
+	if (Border_NewBadge)
+	{
+		const bool bShowBadgeNow = bNewBadgeActive && !bIsShuffleOutAnimating && !bIsDragVisual && !(bIsDealAnimating && DealDelayRemaining > 0.0f);
+		Border_NewBadge->SetVisibility(bShowBadgeNow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		if (bShowBadgeNow)
+		{
+			const float BadgeBobY = FMath::Sin(NewBadgePulseTime * 4.6f) * 1.6f;
+			const float BadgeScale = FMath::Lerp(0.98f, 1.05f, 0.5f + 0.5f * FMath::Sin(NewBadgePulseTime * 4.6f));
+			Border_NewBadge->SetRenderTranslation(FVector2D(0.0f, BadgeBobY));
+			Border_NewBadge->SetRenderScale(FVector2D(BadgeScale, BadgeScale));
+		}
+	}
 
 	if (Img_HoverArrow)
 	{
@@ -855,20 +1391,183 @@ void UShiftCardWidget::ApplyCardTypography()
 	const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
 	const FVector2D BodyShadow = bIsFlipped ? SmShadow : FVector2D::ZeroVector;
 
-	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_CardTitle, FontAsset, ShiftPixelStyle::FontSizeSM, SmShadow, ShadowCol);
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_CardTitle, FontAsset, ShiftPixelStyle::FontSizeMD, SmShadow, ShadowCol);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Quote, FontAsset, ShiftPixelStyle::FontSizeSM, BodyShadow, ShadowCol);
 	if (Txt_Quote)
 	{
 		Txt_Quote->SetJustification(ETextJustify::Center);
-		Txt_Quote->SetLineHeightPercentage(1.28f);
+		Txt_Quote->SetAutoWrapText(true);
+		Txt_Quote->SetLineHeightPercentage(1.22f);
 		if (UVerticalBoxSlot* QuoteVSlot = Cast<UVerticalBoxSlot>(Txt_Quote->Slot))
 		{
+			// 悬停展开台词时隐藏大图标，台词直接弹性居中填满气泡主区域
 			QuoteVSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			QuoteVSlot->SetHorizontalAlignment(HAlign_Fill);
 			QuoteVSlot->SetVerticalAlignment(VAlign_Center);
+			QuoteVSlot->SetPadding(FMargin(2.0f, 2.0f, 2.0f, 4.0f));
+		}
+	}
+	if (Box_EffectChips)
+	{
+		if (UVerticalBoxSlot* ChipsVSlot = Cast<UVerticalBoxSlot>(Box_EffectChips->Slot))
+		{
+			ChipsVSlot->SetHorizontalAlignment(HAlign_Center);
+			ChipsVSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 3.0f));
 		}
 	}
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_TargetWarning, FontAsset, ShiftPixelStyle::FontSizeXS, BodyShadow, ShadowCol);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_SideTag, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow, ShadowCol);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_FitTag, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow, ShadowCol);
+	RefreshNewBadgeVisual();
+}
+
+void UShiftCardWidget::EnsureNewBadgeWidget()
+{
+	if (Border_NewBadge || !WidgetTree || !Border_CardFace)
+	{
+		return;
+	}
+
+	UOverlay* RootOverlay = Cast<UOverlay>(Border_CardFace->GetParent());
+	if (!RootOverlay)
+	{
+		return;
+	}
+
+	Border_NewBadge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_NewBadge"));
+	Txt_NewBadge = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_NewBadge"));
+	if (!Border_NewBadge || !Txt_NewBadge)
+	{
+		return;
+	}
+
+	Txt_NewBadge->SetText(FText::FromString(TEXT("NEW")));
+	Txt_NewBadge->SetJustification(ETextJustify::Center);
+	Border_NewBadge->SetContent(Txt_NewBadge);
+	Border_NewBadge->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+	Border_NewBadge->SetVisibility(ESlateVisibility::Collapsed);
+
+	if (UOverlaySlot* BadgeSlot = RootOverlay->AddChildToOverlay(Border_NewBadge))
+	{
+		BadgeSlot->SetHorizontalAlignment(HAlign_Right);
+		BadgeSlot->SetVerticalAlignment(VAlign_Top);
+		// 落在 Border_CardFace 顶部 24px 留白与卡面右上角交界处（像文具索引标签），不挡卡名也不影响悬停居中箭头
+		BadgeSlot->SetPadding(FMargin(0.0f, 4.0f, 2.0f, 0.0f));
+	}
+}
+
+void UShiftCardWidget::RefreshNewBadgeVisual()
+{
+	if (!Border_NewBadge || !Txt_NewBadge)
+	{
+		return;
+	}
+
+	FSlateBrush BadgeBrush;
+	BadgeBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	BadgeBrush.TintColor = FSlateColor(ShiftPixelStyle::BrassGold());
+	BadgeBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+	BadgeBrush.OutlineSettings.Color = FSlateColor(ShiftPixelStyle::BgDark());
+	BadgeBrush.OutlineSettings.Width = 2.0f;
+	BadgeBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	BadgeBrush.OutlineSettings.bUseBrushTransparency = false;
+
+	Border_NewBadge->SetBrush(BadgeBrush);
+	Border_NewBadge->SetBrushColor(FLinearColor::White);
+	Border_NewBadge->SetPadding(FMargin(7.0f, 2.0f, 7.0f, 2.0f));
+
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+		Txt_NewBadge,
+		FontAsset,
+		ShiftPixelStyle::FontSizeSM,
+		FVector2D::ZeroVector);
+	Txt_NewBadge->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
+}
+
+void UShiftCardWidget::EnsureCardIconWidget()
+{
+	if (Img_CardIcon || !WidgetTree || !Txt_Quote)
+	{
+		return;
+	}
+
+	UPanelWidget* BubbleInner = Txt_Quote->GetParent();
+	if (!BubbleInner)
+	{
+		return;
+	}
+
+	Img_CardIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_CardIcon"));
+	if (!Img_CardIcon)
+	{
+		return;
+	}
+	Img_CardIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	if (UPanelSlot* IconSlot = BubbleInner->InsertChildAt(0, Img_CardIcon))
+	{
+		if (UVerticalBoxSlot* VSlot = Cast<UVerticalBoxSlot>(IconSlot))
+		{
+			VSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			VSlot->SetHorizontalAlignment(HAlign_Center);
+			VSlot->SetVerticalAlignment(VAlign_Center);
+			VSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 2.0f));
+		}
+	}
+}
+
+void UShiftCardWidget::RefreshCardIconVisual()
+{
+	if (!Img_CardIcon)
+	{
+		return;
+	}
+
+	UTexture2D* IconTex = ThemeAsset ? ThemeAsset->ResolveCardIcon(CachedCardId, bIsFlipped) : nullptr;
+	const FLinearColor IconTint = bCanPlay
+		? FLinearColor::White
+		: FLinearColor(0.55f, 0.55f, 0.58f, 0.85f);
+	// [V5] 64x64 原生像素表/里双面图标 1:1 清晰显示
+	ShiftPixelWidgetUtils::ApplyCrispImage(Img_CardIcon, IconTex, FVector2D(64.0f, 64.0f), IconTint);
+	if (IconTex)
+	{
+		Img_CardIcon->SetVisibility(bQuoteRevealed ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+}
+
+void UShiftCardWidget::RefreshQuoteReveal(bool bShowHoverVisual)
+{
+	if (!Txt_Quote)
+	{
+		return;
+	}
+
+	if (bIsDragVisual)
+	{
+		bQuoteRevealed = true;
+		Txt_Quote->SetVisibility(ESlateVisibility::Collapsed);
+		if (Img_CardIcon)
+		{
+			Img_CardIcon->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
+	const bool bHasIconAsset = (Img_CardIcon != nullptr && ThemeAsset != nullptr && ThemeAsset->ResolveCardIcon(CachedCardId, bIsFlipped) != nullptr);
+	const bool bReveal = !bHasIconAsset || bAlwaysShowCardQuote || bIsDragVisual || bShowHoverVisual;
+	const bool bCurrentlyVisible = (Txt_Quote->GetVisibility() != ESlateVisibility::Collapsed);
+	const bool bDesiredIconVisible = (bHasIconAsset && !bReveal);
+	const bool bCurrentIconVisible = (Img_CardIcon && Img_CardIcon->GetVisibility() != ESlateVisibility::Collapsed);
+	if (bReveal == bQuoteRevealed && bCurrentlyVisible == bReveal && bCurrentIconVisible == bDesiredIconVisible)
+	{
+		return;
+	}
+	bQuoteRevealed = bReveal;
+	Txt_Quote->SetVisibility(bReveal ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (Img_CardIcon)
+	{
+		// 悬停/拖拽展开台词时自动隐藏大图标，彻底杜绝图标被多行台词挤压变形
+		Img_CardIcon->SetVisibility(bDesiredIconVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
 }

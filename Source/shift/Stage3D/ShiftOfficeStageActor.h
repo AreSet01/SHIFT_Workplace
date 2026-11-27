@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/ShiftTypes.h"
 #include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
 #include "ShiftOfficeStageActor.generated.h"
@@ -169,6 +170,32 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Camera", meta = (ClampMin = "35.0", ClampMax = "95.0"))
 	float DarkFaceCameraFOV = 58.0f;
 
+	/** 开始标题界面广角定场机位相对偏移（稍微拉远抬高，全景收入工位、白板与三位同事） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	FVector TitleCameraLocationOffset = FVector(-36.0f, 0.0f, 15.0f);
+
+	/** 开始标题界面相机俯仰微调（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	FRotator TitleCameraRotationOffset = FRotator(1.8f, 0.0f, 0.0f);
+
+	/** 开始标题界面 FOV 增量（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	float TitleCameraFOVOffset = 5.5f;
+
+	/** 开始标题界面镜头轻微呼吸摇移幅度（度） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	float TitleCameraSwayYawAmp = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	float TitleCameraSwayPitchAmp = 0.55f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera")
+	float TitleCameraSwaySpeed = 0.42f;
+
+	/** 点击打卡上班后，从标题机位推镜落座到工位机位的插值速度（约 0.55s 完成） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|TitleCamera", meta = (ClampMin = "1.0", ClampMax = "20.0"))
+	float TitleCameraBlendSpeed = 5.8f;
+
 	/** 相机震屏持续时间（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|Shake", meta = (ClampMin = "0.05"))
 	float ShakeDuration = 0.25f;
@@ -205,6 +232,10 @@ public:
 	/** 上下屏幕边缘触发抬头/低头的热区占比（0.02 ~ 0.20） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.02", ClampMax = "0.20"))
 	float EdgePanZoneY = 0.075f;
+
+	/** 正视工位起步时需在屏幕边缘持续悬停的容错时长（秒），已偏离中心回看时免等待 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float EdgePanHoverDelay = 0.5f;
 
 	/** 边缘最外侧时的水平环顾转速（度/秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shift|Stage3D|LookAround", meta = (ClampMin = "5.0", ClampMax = "180.0"))
@@ -257,6 +288,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void TriggerStageCameraShake();
 
+	/** [V3.6] 按交互反馈分级触发差异化 3D 镜头推拉、倾角、横向摇头、定向偏头与爆灯脉冲 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
+	void TriggerCameraCue(const FShiftFeedbackCueData& CueData);
+
 	/** 平滑回正工位巡视视角至默认正前方 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D|LookAround")
 	void ResetLookAround(bool bInstant = false);
@@ -307,18 +342,36 @@ private:
 	FVector InitialCameraRelativeLocation = FVector::ZeroVector;
 	FRotator InitialCameraRelativeRotation = FRotator(-6.5f, 0.0f, 0.0f);
 	float RemainingShakeTime = 0.0f;
+	float ActiveShakeDuration = 0.25f;
+	float ActiveShakeAmplitude = 3.5f;
+	bool bActiveShakeHorizontalOnly = false;
+
+	// [V3.6] 分级镜头冲击叠加通道（FOV 推镜 / Roll 倾斜 / Pitch 点头 / Yaw 偏头看同事 / 爆灯闪白）
+	float CurrentFOVPunch = 0.0f;
+	float FOVPunchHoldTime = 0.0f;
+	float FOVPunchRecoverSpeed = 10.0f;
+	float CurrentRollPunch = 0.0f;
+	float RollPunchHoldTime = 0.0f;
+	float CurrentPitchPunch = 0.0f;
+	float CurrentYawImpulse = 0.0f;
+	float LightFlashAlpha = 0.0f;
+	float LightFlashDecayRate = 6.0f;
+	FLinearColor LightFlashColor = FLinearColor(1.0f, 0.20f, 0.30f, 1.0f);
 
 	float TargetLookYawOffset = 0.0f;
 	float TargetLookPitchOffset = 0.0f;
 	float CurrentLookYawOffset = 0.0f;
 	float CurrentLookPitchOffset = 0.0f;
 	float CurrentLookAwayAlpha = 0.0f;
+	float EdgeHoverElapsed = 0.0f;
 	bool bRecenteringLook = false;
 	bool bEdgePanBlockedByUI = false;
 	bool bExternalDraggingCard = false;
 
 	bool bTargetDarkMode = false;
 	float CurrentDarkAlpha = 0.0f;
+	float TitleCameraBlendAlpha = 0.0f;
+	float TitleSwayElapsed = 0.0f;
 
 	int32 CachedPhaseIndex = -1;
 	float TargetSunIntensity = 4.0f;
@@ -339,12 +392,19 @@ private:
 	void UpdateEdgeLookAround(float DeltaTime);
 	void ApplyBlendedStageVisuals(float DarkAlpha);
 	void SyncAllFromSubsystem(bool bSnapLighting);
+	void SyncUserSettingsFromSubsystem();
+
+	UFUNCTION()
+	void OnSettingsChangedHandler();
 
 	UFUNCTION()
 	void OnFaceModeChangedHandler(bool bIsDarkMode, bool bIsInstantShift);
 
 	UFUNCTION()
 	void OnFeedbackTriggeredHandler(bool bTriggerShake, const FText& EchoText);
+
+	UFUNCTION()
+	void OnFeedbackCueTriggeredHandler(const FShiftFeedbackCueData& CueData);
 
 	UFUNCTION()
 	void OnFeedbackClearedHandler();
