@@ -2,6 +2,7 @@
 #include "Algo/Reverse.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Core/ShiftPlayerController.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
@@ -243,6 +244,56 @@ namespace ShiftPixelWidgetUtils
 		ImgWidget->SetColorAndOpacity(Tint);
 	}
 
+	namespace PixelFontRoutingInternal
+	{
+		static const UObject* ResolveActivePixelFontAsset(const UObject* FontAsset)
+		{
+			if (!ShiftLoc::IsEN())
+			{
+				return FontAsset;
+			}
+
+			bool bShouldRouteToEN = (FontAsset == nullptr);
+			if (!bShouldRouteToEN && IsValid(FontAsset))
+			{
+				const FString AssetName = FontAsset->GetName();
+				bShouldRouteToEN =
+					AssetName.Equals(TEXT("Font_ShiftPixel"), ESearchCase::IgnoreCase) ||
+					AssetName.Equals(TEXT("F_ShiftPixel"), ESearchCase::IgnoreCase);
+			}
+			if (!bShouldRouteToEN)
+			{
+				return FontAsset;
+			}
+
+			static TWeakObjectPtr<const UObject> CachedENFont;
+			static bool bAttemptedLoad = false;
+			if (CachedENFont.IsValid())
+			{
+				return CachedENFont.Get();
+			}
+			if (!bAttemptedLoad)
+			{
+				bAttemptedLoad = true;
+				const UObject* Loaded = LoadObject<UObject>(
+					nullptr,
+					TEXT("/Game/UI/Fonts/Font_ShiftPixel_EN"),
+					nullptr,
+					LOAD_Quiet | LOAD_NoWarn);
+				if (!Loaded)
+				{
+					Loaded = LoadObject<UObject>(
+						nullptr,
+						TEXT("/Game/UI/Fonts/F_ShiftPixel_EN"),
+						nullptr,
+						LOAD_Quiet | LOAD_NoWarn);
+				}
+				CachedENFont = Loaded;
+			}
+			return CachedENFont.IsValid() ? CachedENFont.Get() : FontAsset;
+		}
+	}
+
 	void ApplyPixelTextStyle(
 		UTextBlock* TextWidget,
 		const UObject* FontAsset,
@@ -254,6 +305,8 @@ namespace ShiftPixelWidgetUtils
 		{
 			return;
 		}
+
+		FontAsset = PixelFontRoutingInternal::ResolveActivePixelFontAsset(FontAsset);
 
 		FSlateFontInfo FontInfo = TextWidget->GetFont();
 		if (const UFont* FontObj = Cast<UFont>(FontAsset))
@@ -287,6 +340,8 @@ namespace ShiftPixelWidgetUtils
 
 	FSlateFontInfo MakePixelFontInfo(const UObject* FontAsset, float SizePt)
 	{
+		FontAsset = PixelFontRoutingInternal::ResolveActivePixelFontAsset(FontAsset);
+
 		FSlateFontInfo FontInfo;
 		if (const UFont* FontObj = Cast<UFont>(FontAsset))
 		{
@@ -316,6 +371,8 @@ namespace ShiftPixelWidgetUtils
 		const FVector2D& ShadowOffset,
 		const FLinearColor& ShadowColor)
 	{
+		FontAsset = PixelFontRoutingInternal::ResolveActivePixelFontAsset(FontAsset);
+
 		UDataTable* StyleTable = NewObject<UDataTable>(Outer ? Outer : GetTransientPackage());
 		if (!StyleTable)
 		{
@@ -386,160 +443,183 @@ namespace ShiftPixelWidgetUtils
 		return Escaped;
 	}
 
+	namespace RichKeywordInternal
+	{
+		static TArray<FShiftRichKeywordRule>& GetRulesStorage()
+		{
+			static TArray<FShiftRichKeywordRule> Rules;
+			return Rules;
+		}
+
+		static bool IsSupportedInlineRichTag(const FString& TagName)
+		{
+			return TagName == TEXT("kw") || TagName == TEXT("warn") || TagName == TEXT("col") || TagName == TEXT("dim");
+		}
+
+		/** 若配表文案中已手写 <kw>...</> / <warn>...</> / <col>...</> / <dim>...</>，保留合法标签并对外部尖括号安全转义 */
+		static bool TryFormatPreservingInlineTags(const FString& Clean, FString& OutMarkup)
+		{
+			if (!Clean.Contains(TEXT("<")) || !Clean.Contains(TEXT("</>")))
+			{
+				return false;
+			}
+
+			FString Result;
+			Result.Reserve(Clean.Len() + 16);
+			int32 Cursor = 0;
+			int32 ValidTagCount = 0;
+
+			while (Cursor < Clean.Len())
+			{
+				const int32 OpenLt = Clean.Find(TEXT("<"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Cursor);
+				if (OpenLt == INDEX_NONE)
+				{
+					Result += EscapeRichTextMarkup(Clean.Mid(Cursor));
+					break;
+				}
+
+				const int32 OpenGt = Clean.Find(TEXT(">"), ESearchCase::CaseSensitive, ESearchDir::FromStart, OpenLt + 1);
+				if (OpenGt == INDEX_NONE)
+				{
+					Result += EscapeRichTextMarkup(Clean.Mid(Cursor));
+					break;
+				}
+
+				const FString TagName = Clean.Mid(OpenLt + 1, OpenGt - OpenLt - 1);
+				if (IsSupportedInlineRichTag(TagName))
+				{
+					const int32 ClosePos = Clean.Find(TEXT("</>"), ESearchCase::CaseSensitive, ESearchDir::FromStart, OpenGt + 1);
+					if (ClosePos != INDEX_NONE)
+					{
+						if (OpenLt > Cursor)
+						{
+							Result += EscapeRichTextMarkup(Clean.Mid(Cursor, OpenLt - Cursor));
+						}
+						const FString Inner = Clean.Mid(OpenGt + 1, ClosePos - OpenGt - 1);
+						Result += FString::Printf(TEXT("<%s>%s</>"), *TagName, *EscapeRichTextMarkup(Inner));
+						Cursor = ClosePos + 3;
+						++ValidTagCount;
+						continue;
+					}
+				}
+
+				Result += EscapeRichTextMarkup(Clean.Mid(Cursor, OpenLt - Cursor + 1));
+				Cursor = OpenLt + 1;
+			}
+
+			if (ValidTagCount > 0)
+			{
+				OutMarkup = MoveTemp(Result);
+				return true;
+			}
+			return false;
+		}
+	}
+
+	void SetRichKeywordRules(const TArray<FShiftRichKeywordRule>& InRules)
+	{
+		RichKeywordInternal::GetRulesStorage() = InRules;
+	}
+
 	FString FormatRichKeywords(const FString& RawText, int32 MaxHighlights)
 	{
 		const FString Clean = SanitizePixelString(RawText);
-		if (Clean.IsEmpty() || MaxHighlights <= 0)
+		if (Clean.IsEmpty())
+		{
+			return FString();
+		}
+
+		FString ManualMarkup;
+		if (RichKeywordInternal::TryFormatPreservingInlineTags(Clean, ManualMarkup))
+		{
+			return ManualMarkup;
+		}
+
+		const TArray<FShiftRichKeywordRule>& Rules = RichKeywordInternal::GetRulesStorage();
+		if (MaxHighlights <= 0 || Rules.IsEmpty())
 		{
 			return EscapeRichTextMarkup(Clean);
 		}
-
-		struct FKeywordRule
-		{
-			const TCHAR* Term;
-			const TCHAR* Tag;
-		};
-
-		// 高信号关键词词典（按语义优先级排列：先定位涉事同事，再抓取事件危机/行动/态度线索）
-		static const FKeywordRule Rules[] = {
-			// 同事姓名
-			{ TEXT("小李"), TEXT("col") },
-			{ TEXT("老张"), TEXT("col") },
-			{ TEXT("陈哥"), TEXT("col") },
-			{ TEXT("张哥"), TEXT("col") },
-			// 业务/事件/追问核心词（长词优先）
-			{ TEXT("360 绩效互评"), TEXT("kw") },
-			{ TEXT("绩效互评"), TEXT("kw") },
-			{ TEXT("考勤工时突击核查"), TEXT("kw") },
-			{ TEXT("考勤与工时"), TEXT("kw") },
-			{ TEXT("突击核查"), TEXT("kw") },
-			{ TEXT("人事核查"), TEXT("kw") },
-			{ TEXT("考勤自查表"), TEXT("kw") },
-			{ TEXT("超级全栈"), TEXT("kw") },
-			{ TEXT("排期看板"), TEXT("kw") },
-			{ TEXT("漏打卡"), TEXT("warn") },
-			{ TEXT("工单号"), TEXT("kw") },
-			{ TEXT("SQL 注入"), TEXT("kw") },
-			{ TEXT("SQL注入"), TEXT("kw") },
-			{ TEXT("压测提三成"), TEXT("kw") },
-			{ TEXT("冒烟测试"), TEXT("kw") },
-			{ TEXT("飞书文档"), TEXT("kw") },
-			{ TEXT("飞书记录"), TEXT("kw") },
-			{ TEXT("审计日志"), TEXT("kw") },
-			{ TEXT("祖传接口"), TEXT("kw") },
-			{ TEXT("锁他权限"), TEXT("kw") },
-			{ TEXT("签字验收"), TEXT("kw") },
-			{ TEXT("按期交付"), TEXT("kw") },
-			{ TEXT("分表迁移"), TEXT("kw") },
-			{ TEXT("通报扣分"), TEXT("warn") },
-			{ TEXT("绩效扣分"), TEXT("warn") },
-			{ TEXT("出尔反尔"), TEXT("warn") },
-			{ TEXT("专项调研群"), TEXT("kw") },
-			{ TEXT("赋能 PPT"), TEXT("kw") },
-			{ TEXT("赋能PPT"), TEXT("kw") },
-			{ TEXT("方法论"), TEXT("kw") },
-			{ TEXT("洗手间"), TEXT("kw") },
-			{ TEXT("冰美式"), TEXT("kw") },
-			{ TEXT("备份库"), TEXT("kw") },
-			{ TEXT("最讨厌"), TEXT("warn") },
-			{ TEXT("血口喷人"), TEXT("warn") },
-			{ TEXT("大面积 502"), TEXT("warn") },
-			{ TEXT("蓝屏报错"), TEXT("warn") },
-			{ TEXT("手势舞"), TEXT("kw") },
-			{ TEXT("OKR"), TEXT("kw") },
-			{ TEXT("Demo"), TEXT("kw") },
-			{ TEXT("PPT"), TEXT("kw") },
-			{ TEXT("Git"), TEXT("kw") },
-			{ TEXT("502"), TEXT("warn") },
-			{ TEXT("考勤"), TEXT("kw") },
-			{ TEXT("P0"), TEXT("warn") },
-			{ TEXT("压测"), TEXT("kw") },
-			{ TEXT("回滚"), TEXT("kw") },
-			{ TEXT("重做"), TEXT("kw") },
-			{ TEXT("清空"), TEXT("warn") },
-			{ TEXT("强推"), TEXT("warn") },
-			{ TEXT("暴跌"), TEXT("warn") },
-			{ TEXT("蓝屏"), TEXT("warn") },
-			{ TEXT("联调"), TEXT("kw") },
-			{ TEXT("发版"), TEXT("kw") },
-			{ TEXT("上线"), TEXT("kw") },
-			{ TEXT("提测"), TEXT("kw") },
-			{ TEXT("封堵"), TEXT("kw") },
-			{ TEXT("汇报"), TEXT("kw") },
-			{ TEXT("整改"), TEXT("kw") },
-			{ TEXT("周报"), TEXT("kw") },
-			{ TEXT("简报"), TEXT("kw") },
-			{ TEXT("重构"), TEXT("kw") },
-			{ TEXT("热修"), TEXT("kw") },
-			{ TEXT("排查"), TEXT("kw") },
-			{ TEXT("核对"), TEXT("kw") },
-			{ TEXT("团建"), TEXT("kw") },
-			{ TEXT("心得"), TEXT("kw") },
-			{ TEXT("建单"), TEXT("kw") },
-			{ TEXT("竞品"), TEXT("kw") },
-			{ TEXT("截图"), TEXT("kw") },
-			{ TEXT("录屏"), TEXT("warn") },
-			{ TEXT("录音"), TEXT("warn") },
-			{ TEXT("打C"), TEXT("warn") },
-			{ TEXT("扣分"), TEXT("warn") },
-			{ TEXT("检讨"), TEXT("warn") },
-			{ TEXT("加班"), TEXT("kw") },
-			{ TEXT("三成"), TEXT("kw") },
-			{ TEXT("写反"), TEXT("warn") },
-			{ TEXT("心虚"), TEXT("kw") },
-			{ TEXT("赏识"), TEXT("kw") },
-			{ TEXT("漂亮"), TEXT("kw") },
-			{ TEXT("扎实"), TEXT("kw") },
-			{ TEXT("不错"), TEXT("kw") },
-			{ TEXT("最烦"), TEXT("warn") },
-			{ TEXT("看不惯"), TEXT("warn") },
-		};
 
 		struct FSpan
 		{
 			int32 Start = 0;
 			int32 End = 0;
-			const TCHAR* Tag = nullptr;
+			FString Tag;
 		};
 
 		TArray<FSpan> Chosen;
 		Chosen.Reserve(MaxHighlights);
 
-		for (const FKeywordRule& Rule : Rules)
+		auto IsAsciiIdentChar = [](TCHAR Ch) -> bool
+		{
+			return (Ch >= TEXT('A') && Ch <= TEXT('Z'))
+				|| (Ch >= TEXT('a') && Ch <= TEXT('z'))
+				|| (Ch >= TEXT('0') && Ch <= TEXT('9'))
+				|| Ch == TEXT('_');
+		};
+		auto IsPureAsciiKeyword = [](const FString& Keyword) -> bool
+		{
+			for (int32 Idx = 0; Idx < Keyword.Len(); ++Idx)
+			{
+				if (static_cast<uint32>(Keyword[Idx]) > 0x7Fu)
+				{
+					return false;
+				}
+			}
+			return true;
+		};
+
+		for (const FShiftRichKeywordRule& Rule : Rules)
 		{
 			if (Chosen.Num() >= MaxHighlights)
 			{
 				break;
 			}
-			const int32 TermLen = FCString::Strlen(Rule.Term);
-			if (TermLen <= 0)
+			const int32 TermLen = Rule.Keyword.Len();
+			if (TermLen <= 0 || Rule.StyleTag.IsNone())
 			{
 				continue;
 			}
+			const bool bAsciiRule = IsPureAsciiKeyword(Rule.Keyword);
+			const ESearchCase::Type SearchCase = bAsciiRule ? ESearchCase::IgnoreCase : ESearchCase::CaseSensitive;
 			int32 SearchFrom = 0;
 			while (SearchFrom < Clean.Len())
 			{
-				const int32 FoundIdx = Clean.Find(Rule.Term, ESearchCase::CaseSensitive, ESearchDir::FromStart, SearchFrom);
+				const int32 FoundIdx = Clean.Find(Rule.Keyword, SearchCase, ESearchDir::FromStart, SearchFrom);
 				if (FoundIdx == INDEX_NONE)
 				{
 					break;
 				}
 				const int32 FoundEnd = FoundIdx + TermLen;
-				bool bOverlaps = false;
-				for (const FSpan& Existing : Chosen)
+				bool bValidBoundary = true;
+				if (bAsciiRule)
 				{
-					if (!(FoundEnd <= Existing.Start || FoundIdx >= Existing.End))
+					const bool bPrevIdent = (FoundIdx > 0) && IsAsciiIdentChar(Clean[FoundIdx - 1]);
+					const bool bNextIdent = (FoundEnd < Clean.Len()) && IsAsciiIdentChar(Clean[FoundEnd]);
+					if (bPrevIdent || bNextIdent)
 					{
-						bOverlaps = true;
-						break;
+						bValidBoundary = false;
 					}
 				}
-				if (!bOverlaps)
+				bool bOverlaps = false;
+				if (bValidBoundary)
 				{
-					Chosen.Add({ FoundIdx, FoundEnd, Rule.Tag });
+					for (const FSpan& Existing : Chosen)
+					{
+						if (!(FoundEnd <= Existing.Start || FoundIdx >= Existing.End))
+						{
+							bOverlaps = true;
+							break;
+						}
+					}
+				}
+				if (bValidBoundary && !bOverlaps)
+				{
+					Chosen.Add({ FoundIdx, FoundEnd, Rule.StyleTag.ToString() });
 					break; // 同一个关键词本句最多高亮 1 次，保持画面克制干净
 				}
-				SearchFrom = FoundEnd;
+				SearchFrom = FoundIdx + 1;
 			}
 		}
 
@@ -559,7 +639,7 @@ namespace ShiftPixelWidgetUtils
 			{
 				Out += EscapeRichTextMarkup(Clean.Mid(Cursor, S.Start - Cursor));
 			}
-			Out += FString::Printf(TEXT("<%s>%s</>"), S.Tag, *EscapeRichTextMarkup(Clean.Mid(S.Start, S.End - S.Start)));
+			Out += FString::Printf(TEXT("<%s>%s</>"), *S.Tag, *EscapeRichTextMarkup(Clean.Mid(S.Start, S.End - S.Start)));
 			Cursor = S.End;
 		}
 		if (Cursor < Clean.Len())
@@ -567,65 +647,6 @@ namespace ShiftPixelWidgetUtils
 			Out += EscapeRichTextMarkup(Clean.Mid(Cursor));
 		}
 		return Out;
-	}
-
-	FString GetConciseEventDialogue(FName EventId, const FString& FullDialogue)
-	{
-		static const TMap<FName, FString> ConciseMap = {
-			{ FName(TEXT("ev_a_01")), TEXT("支付模块今天必须上线，盯紧发版！") },
-			{ FName(TEXT("ev_a_02")), TEXT("下午核心网关接口联调，我来亲自督战！") },
-			{ FName(TEXT("ev_a_03")), TEXT("明早大客户演示，今晚跑通主流程 Demo！") },
-			{ FName(TEXT("ev_a_04")), TEXT("OKR 不闭环，底层吞吐再压测提三成！") },
-			{ FName(TEXT("ev_a_05")), TEXT("大促压测今晚开跑，六点前切完分表迁移！") },
-			{ FName(TEXT("ev_a_06")), TEXT("新版本看板还卡在提测前？抓紧推进！") },
-			{ FName(TEXT("ev_a_07")), TEXT("今天封堵所有高危 SQL 注入，立刻提合并！") },
-			{ FName(TEXT("ev_a_08")), TEXT("周五向集团汇报，今天先交新架构产出！") },
-			{ FName(TEXT("ev_b_01")), TEXT("总监不满交互方案，代码回滚按新原型重做~") },
-			{ FName(TEXT("ev_b_02")), TEXT("哥…我不小心把测试库清空了，数据全没了…") },
-			{ FName(TEXT("ev_b_03")), TEXT("手滑强推了分支，把你上午代码全覆盖了。") },
-			{ FName(TEXT("ev_b_04")), TEXT("线上登录接口大面积 502！快查谁改的！") },
-			{ FName(TEXT("ev_b_05")), TEXT("灰度后转化率暴跌一半，全栈大佬埋点写反了吧？") },
-			{ FName(TEXT("ev_b_06")), TEXT("给副总裁演示蓝屏报错！你们做冒烟测试没？") },
-			{ FName(TEXT("ev_b_07")), TEXT("文档公式打架？按我昨晚口头新版为准！") },
-			{ FName(TEXT("ev_c_01")), TEXT("你全栈啥都会，顺手帮隔壁组赶份三十页 PPT！") },
-			{ FName(TEXT("ev_c_02")), TEXT("两点 360 绩效互评说明会，全员开麦自我反思~") },
-			{ FName(TEXT("ev_c_03")), TEXT("你全栈会写脚本，顺手把三百条报销单发票核了。") },
-			{ FName(TEXT("ev_c_04")), TEXT("全员考勤工时突击核查！漏打卡异常通报扣分哦~") },
-			{ FName(TEXT("ev_c_05")), TEXT("周六徒步团建必修，先交两千字心得~") },
-			{ FName(TEXT("ev_c_06")), TEXT("集团周年庆，全组工位跳手势舞拍完再走~") },
-		};
-
-		if (const FString* Found = ConciseMap.Find(EventId))
-		{
-			return *Found;
-		}
-		return SanitizePixelString(FullDialogue);
-	}
-
-	FString GetConciseCardQuote(FName CardId, bool bBackSide, const FString& FullQuote)
-	{
-		static const TMap<FName, TPair<FString, FString>> ConciseQuotes = {
-			{ FName(TEXT("card_01")), { TEXT("今晚熬夜排查修好！"), TEXT("老张祖传接口埋的雷！") } },
-			{ FName(TEXT("card_02")), { TEXT("马上加班推倒重写。"), TEXT("按陈哥飞书文档写的！") } },
-			{ FName(TEXT("card_03")), { TEXT("这活我顺手一起做了。"), TEXT("派给小李锻炼新人！") } },
-			{ FName(TEXT("card_04")), { TEXT("肚子痛，去洗手间缓一缓…"), TEXT("快让陈哥汇报竞品动向！") } },
-			{ FName(TEXT("card_05")), { TEXT("顺手重构底层，稳如老狗。"), TEXT("底层收尾交接给老张！") } },
-			{ FName(TEXT("card_06")), { TEXT("请大家喝冰美式提神~"), TEXT("小李拿咖啡顺便写纪要！") } },
-			{ FName(TEXT("card_07")), { TEXT("睡行军床也按期交付！"), TEXT("卡在陈哥没签字验收！") } },
-			{ FName(TEXT("card_08")), { TEXT("盯监控跑满三轮压测。"), TEXT("小李配错脚本，让他重跑！") } },
-			{ FName(TEXT("card_09")), { TEXT("导备份库把环境拉起来。"), TEXT("老张改坏配置，让他修！") } },
-			{ FName(TEXT("card_10")), { TEXT("切回稳定镜像发热修！"), TEXT("老张强推报错，快锁他权限！") } },
-			{ FName(TEXT("card_11")), { TEXT("马上配合把考勤材料补齐！"), TEXT("人事对接找小李就行！") } },
-			{ FName(TEXT("card_12")), { TEXT("汇总一页周报准时发群。"), TEXT("汇报麦交给陈哥来开！") } },
-			{ FName(TEXT("card_13")), { TEXT("紧跟战略保质落实到位！"), TEXT("沉淀AI方法论，下周闭环！") } },
-			{ FName(TEXT("card_14")), { TEXT("收到！已后台建单排期~"), TEXT("先拉个专项调研群！") } },
-		};
-
-		if (const TPair<FString, FString>* Found = ConciseQuotes.Find(CardId))
-		{
-			return bBackSide ? Found->Value : Found->Key;
-		}
-		return SanitizePixelString(FullQuote);
 	}
 
 	void DestroyDynamicWidgetSubtree(UWidgetTree* ActiveTree, UWidget* SubtreeRoot)
@@ -793,7 +814,7 @@ namespace ShiftPixelWidgetUtils
 		ChipText->SetColorAndOpacity(FSlateColor(TextColor));
 		ApplyPixelTextStyle(
 			ChipText,
-			Theme ? Theme->PixelFontAsset.Get() : nullptr,
+			Theme ? Theme->GetActivePixelFont() : nullptr,
 			FontSizePt,
 			FVector2D(1.0f, 1.0f));
 		PillBorder->SetContent(ChipText);
@@ -855,7 +876,7 @@ namespace ShiftPixelWidgetUtils
 		ChipText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		ApplyPixelTextStyle(
 			ChipText,
-			Theme ? Theme->PixelFontAsset.Get() : nullptr,
+			Theme ? Theme->GetActivePixelFont() : nullptr,
 			FontSizePt,
 			FVector2D(1.0f, 1.0f));
 		if (UHorizontalBoxSlot* TextSlot = InnerRow->AddChildToHorizontalBox(ChipText))
@@ -881,12 +902,17 @@ namespace ShiftPixelWidgetUtils
 		}
 
 		FString Work = InRaw;
+		Work.ReplaceInline(TEXT("\u2018"), TEXT("'"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("\u2019"), TEXT("'"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("\u201C"), TEXT("\""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("\u201D"), TEXT("\""), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("\u2014"), TEXT("--"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("▶"), TEXT(">>"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⏭"), TEXT(">>"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("✓"), TEXT("已应对"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("✅"), TEXT("已应对"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("✓"), ShiftLoc::Pick(TEXT("DONE"), TEXT("已应对")), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("✅"), ShiftLoc::Pick(TEXT("DONE"), TEXT("已应对")), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("⇄"), TEXT("<->"), ESearchCase::CaseSensitive);
-		Work.ReplaceInline(TEXT("⚡"), TEXT("变脸!"), ESearchCase::CaseSensitive);
+		Work.ReplaceInline(TEXT("⚡"), ShiftLoc::Pick(TEXT("SHIFT!"), TEXT("变脸!")), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("💬"), TEXT(">>"), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("☕"), TEXT(""), ESearchCase::CaseSensitive);
 		Work.ReplaceInline(TEXT("🎯"), TEXT(""), ESearchCase::CaseSensitive);
@@ -942,6 +968,33 @@ namespace ShiftPixelWidgetUtils
 
 		static float GetCharVisualUnits(TCHAR Ch)
 		{
+			if (ShiftLoc::IsEN())
+			{
+				if (Ch == TEXT(' '))
+				{
+					return 0.36f;
+				}
+				switch (Ch)
+				{
+				case TEXT('i'): case TEXT('l'): case TEXT('!'):
+				case TEXT('.'): case TEXT('\''): case TEXT(':'):
+					return 0.30f;
+				case TEXT('m'): case TEXT('w'): case TEXT('M'): case TEXT('W'):
+					return 0.62f;
+				default:
+					break;
+				}
+				if (Ch >= TEXT('A') && Ch <= TEXT('Z'))
+				{
+					return 0.54f;
+				}
+				if (static_cast<uint32>(Ch) <= 0x7Fu)
+				{
+					return 0.46f;
+				}
+				return 1.0f;
+			}
+
 			if (Ch == TEXT(' '))
 			{
 				return 0.45f;
@@ -1097,7 +1150,8 @@ namespace ShiftPixelWidgetUtils
 				BracketDepthAfter[Idx] = CurDepth;
 			}
 
-			auto MeasureLine = [&Tokens](int32 StartIdx, int32 EndExclusive) -> float
+			const float SpaceUnit = GetCharVisualUnits(TEXT(' '));
+			auto MeasureLine = [&Tokens, SpaceUnit](int32 StartIdx, int32 EndExclusive) -> float
 			{
 				float Width = 0.0f;
 				for (int32 Idx = StartIdx; Idx < EndExclusive; ++Idx)
@@ -1105,7 +1159,7 @@ namespace ShiftPixelWidgetUtils
 					Width += Tokens[Idx].Width;
 					if (Idx + 1 < EndExclusive && Tokens[Idx].bFollowedBySpace)
 					{
-						Width += 0.45f;
+						Width += SpaceUnit;
 					}
 				}
 				return Width;
@@ -1127,7 +1181,7 @@ namespace ShiftPixelWidgetUtils
 					// 单个不可拆词块即超宽时回退原文本交由 Slate 兜底
 					return Trimmed;
 				}
-				const float SpaceAdd = (CurLineW > 0.0f && Idx > 0 && Tokens[Idx - 1].bFollowedBySpace) ? 0.45f : 0.0f;
+				const float SpaceAdd = (CurLineW > 0.0f && Idx > 0 && Tokens[Idx - 1].bFollowedBySpace) ? SpaceUnit : 0.0f;
 				if (CurLineW > 0.0f && (CurLineW + SpaceAdd + Tokens[Idx].Width) > MaxUnits)
 				{
 					++MinLines;
@@ -1320,14 +1374,35 @@ namespace ShiftPixelWidgetUtils
 		return Cleaned.IsEmpty() ? RawTitle : Cleaned;
 	}
 
+	FString StripColleagueSuffix(const FString& RawName)
+	{
+		FString Cleaned = RawName;
+		Cleaned.TrimStartAndEndInline();
+		static const TCHAR* Suffixes[] = {
+			TEXT(" · 小李"), TEXT(" · 老张"), TEXT(" · 陈哥"), TEXT(" · 陈总"), TEXT(" · 陈"), TEXT(" · 王哥"),
+			TEXT("·小李"),   TEXT("·老张"),   TEXT("·陈哥"),   TEXT("·陈总"),   TEXT("·陈"),   TEXT("·王哥"),
+			TEXT(" · Leo"),  TEXT(" · Hank"), TEXT(" · Chad"),
+			TEXT("·Leo"),    TEXT("·Hank"),   TEXT("·Chad")
+		};
+		for (const TCHAR* Suffix : Suffixes)
+		{
+			if (Cleaned.RemoveFromEnd(Suffix, ESearchCase::IgnoreCase))
+			{
+				break;
+			}
+		}
+		Cleaned.TrimEndInline();
+		return Cleaned;
+	}
+
 	FString GetEventTypeShortTag(EShiftEventType Type)
 	{
 		switch (Type)
 		{
-		case EShiftEventType::TypeA: return TEXT("稳步推进");
-		case EShiftEventType::TypeB: return TEXT("翻车倒后");
-		case EShiftEventType::TypeC: return TEXT("飞来横事");
-		default: return TEXT("职场事件");
+		case EShiftEventType::TypeA: return ShiftLoc::Str(TEXT("STEADY PUSH"), TEXT("稳步推进"));
+		case EShiftEventType::TypeB: return ShiftLoc::Str(TEXT("DUMPSTER FIRE"), TEXT("翻车倒后"));
+		case EShiftEventType::TypeC: return ShiftLoc::Str(TEXT("RANDOM NOISE"), TEXT("飞来横事"));
+		default: return ShiftLoc::Str(TEXT("WORK EVENT"), TEXT("职场事件"));
 		}
 	}
 
@@ -1335,10 +1410,10 @@ namespace ShiftPixelWidgetUtils
 	{
 		switch (Type)
 		{
-		case EShiftEventType::TypeA: return TEXT("推进");
-		case EShiftEventType::TypeB: return TEXT("翻车");
-		case EShiftEventType::TypeC: return TEXT("横事");
-		default: return TEXT("事件");
+		case EShiftEventType::TypeA: return ShiftLoc::Str(TEXT("PUSH"), TEXT("推进"));
+		case EShiftEventType::TypeB: return ShiftLoc::Str(TEXT("FIRE"), TEXT("翻车"));
+		case EShiftEventType::TypeC: return ShiftLoc::Str(TEXT("NOISE"), TEXT("横事"));
+		default: return ShiftLoc::Str(TEXT("EVENT"), TEXT("事件"));
 		}
 	}
 
@@ -1346,9 +1421,9 @@ namespace ShiftPixelWidgetUtils
 	{
 		switch (Id)
 		{
-		case EShiftColleagueId::Li:    return TEXT("小李");
-		case EShiftColleagueId::Zhang: return TEXT("老张");
-		case EShiftColleagueId::Chen:  return TEXT("陈哥");
+		case EShiftColleagueId::Li:    return ShiftLoc::Str(TEXT("Leo"), TEXT("小李"));
+		case EShiftColleagueId::Zhang: return ShiftLoc::Str(TEXT("Hank"), TEXT("老张"));
+		case EShiftColleagueId::Chen:  return ShiftLoc::Str(TEXT("Chad"), TEXT("陈哥"));
 		default: return FString();
 		}
 	}
@@ -1362,17 +1437,23 @@ namespace ShiftPixelWidgetUtils
 		}
 		if (Side.CardAttribute.Energy != 0)
 		{
-			Parts.Add(FString::Printf(TEXT("精力%+d"), Side.CardAttribute.Energy));
+			Parts.Add(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("SAN%+d"), Side.CardAttribute.Energy)
+				: FString::Printf(TEXT("精力%+d"), Side.CardAttribute.Energy));
 		}
 		if (Side.CardAttribute.Blame != 0)
 		{
-			Parts.Add(FString::Printf(TEXT("黑锅%+d"), Side.CardAttribute.Blame));
+			Parts.Add(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("BLAME%+d"), Side.CardAttribute.Blame)
+				: FString::Printf(TEXT("黑锅%+d"), Side.CardAttribute.Blame));
 		}
 		if (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame != 0 && !TargetShortName.IsEmpty())
 		{
-			Parts.Add(FString::Printf(TEXT("%s锅%+d"), *TargetShortName, Side.ColleagueBlame));
+			Parts.Add(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s Blame%+d"), *TargetShortName, Side.ColleagueBlame)
+				: FString::Printf(TEXT("%s锅%+d"), *TargetShortName, Side.ColleagueBlame));
 		}
-		return Parts.IsEmpty() ? TEXT("平稳过渡") : FString::Join(Parts, TEXT(" "));
+		return Parts.IsEmpty() ? ShiftLoc::Str(TEXT("Steady"), TEXT("平稳过渡")) : FString::Join(Parts, TEXT(" "));
 	}
 
 	FVector2D ComputeCardFanPose(int32 HandIdx, int32 TotalCount)
@@ -1942,6 +2023,304 @@ namespace ShiftPixelWidgetUtils
 				ScaleY = FMath::Lerp(1.015f, 1.0f, SubT);
 			}
 			Inner->SetRenderScale(FVector2D(ScaleX, ScaleY));
+		}
+
+		return !ActiveAnims.IsEmpty();
+	}
+
+	namespace SmoothDialogueExpandInternal
+	{
+		struct FDialogueExpandState
+		{
+			TWeakObjectPtr<USizeBox> SizeClip;
+			TWeakObjectPtr<URichTextBlock> RichActive;
+			TWeakObjectPtr<URichTextBlock> RichOutgoing;
+			TWeakObjectPtr<UWidget> OuterElasticWidget;
+			float Elapsed = 0.0f;
+			float Duration = 0.24f;
+			float StartHeight = 44.0f;
+			float CurrentHeight = 44.0f;
+			float TargetHeight = 96.0f;
+			bool bExpanding = true;
+		};
+
+		static TArray<FDialogueExpandState>& GetActiveExpandAnims()
+		{
+			static TArray<FDialogueExpandState> ActiveAnims;
+			return ActiveAnims;
+		}
+	}
+
+	void TriggerSmoothDialogueExpand(
+		USizeBox* SizeClip,
+		URichTextBlock* RichActive,
+		URichTextBlock* RichOutgoing,
+		UWidget* OuterElasticWidget,
+		const FString& PreviousMarkup,
+		const FString& TargetMarkup,
+		bool bExpanding,
+		const FVector2D& OuterBouncePivot)
+	{
+		using namespace SmoothDialogueExpandInternal;
+		if (!SizeClip || !RichActive)
+		{
+			if (RichActive)
+			{
+				RichActive->SetText(FText::FromString(TargetMarkup));
+				RichActive->SetRenderOpacity(1.0f);
+				RichActive->SetRenderTranslation(FVector2D::ZeroVector);
+			}
+			return;
+		}
+
+		TArray<FDialogueExpandState>& ActiveAnims = GetActiveExpandAnims();
+
+		// 1. 捕获起始高度：若正在半途动画中，直接接管当前实时像素高，实现连点无缝反向过渡
+		float StartHeight = 0.0f;
+		bool bHadActive = false;
+		for (int32 i = ActiveAnims.Num() - 1; i >= 0; --i)
+		{
+			if (!ActiveAnims[i].SizeClip.IsValid() || !ActiveAnims[i].RichActive.IsValid())
+			{
+				ActiveAnims.RemoveAtSwap(i);
+				continue;
+			}
+			if (ActiveAnims[i].SizeClip.Get() == SizeClip || ActiveAnims[i].RichActive.Get() == RichActive)
+			{
+				StartHeight = ActiveAnims[i].CurrentHeight;
+				bHadActive = true;
+				ActiveAnims.RemoveAtSwap(i);
+			}
+		}
+
+		if (!bHadActive)
+		{
+			const float ClipGeoH = static_cast<float>(SizeClip->GetCachedGeometry().GetLocalSize().Y);
+			const float ActiveGeoH = static_cast<float>(RichActive->GetCachedGeometry().GetLocalSize().Y);
+			const float ActiveDesH = static_cast<float>(RichActive->GetDesiredSize().Y);
+			StartHeight = (ClipGeoH > 8.0f) ? ClipGeoH : ((ActiveGeoH > 8.0f) ? ActiveGeoH : ActiveDesH);
+			StartHeight = FMath::Max(16.0f, StartHeight);
+		}
+
+		// 2. 准备退场旧文本层（在 0.10s 内快速柔和淡出并轻微错位，避免非前缀摘要首行闪切）
+		if (RichOutgoing)
+		{
+			if (!PreviousMarkup.IsEmpty() && PreviousMarkup != TargetMarkup)
+			{
+				RichOutgoing->SetText(FText::FromString(PreviousMarkup));
+				RichOutgoing->SetRenderOpacity(1.0f);
+				RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+				RichOutgoing->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+			else
+			{
+				RichOutgoing->SetVisibility(ESlateVisibility::Collapsed);
+				RichOutgoing->SetRenderOpacity(0.0f);
+				RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+			}
+		}
+
+		// 3. 写入目标文本并预量自然高度（后续 Tick 中亦会实时对齐 Slate 折行后的精确高度，收尾零跳变）
+		SizeClip->ClearHeightOverride();
+		SizeClip->SetClipping(EWidgetClipping::Inherit);
+		RichActive->SetText(FText::FromString(TargetMarkup));
+		RichActive->SetVisibility(ESlateVisibility::HitTestInvisible);
+		RichActive->ForceLayoutPrepass();
+		const float MeasuredTargetH = static_cast<float>(RichActive->GetDesiredSize().Y);
+		const float TargetHeight = FMath::Max(16.0f, MeasuredTargetH > 8.0f ? MeasuredTargetH : StartHeight);
+
+		// 4. 设定第 0 帧裁剪容器与新文本进场初态
+		SizeClip->SetClipping(EWidgetClipping::ClipToBounds);
+		SizeClip->SetHeightOverride(StartHeight);
+		RichActive->SetRenderOpacity(0.0f);
+		RichActive->SetRenderTranslation(FVector2D(0.0, bExpanding ? 6.0 : -5.0));
+
+		if (OuterElasticWidget)
+		{
+			OuterElasticWidget->SetRenderTransformPivot(OuterBouncePivot);
+			OuterElasticWidget->SetRenderScale(FVector2D(1.0, 1.0));
+		}
+
+		FDialogueExpandState State;
+		State.SizeClip = SizeClip;
+		State.RichActive = RichActive;
+		State.RichOutgoing = RichOutgoing;
+		State.OuterElasticWidget = OuterElasticWidget;
+		State.Elapsed = 0.0f;
+		State.Duration = 0.24f;
+		State.StartHeight = StartHeight;
+		State.CurrentHeight = StartHeight;
+		State.TargetHeight = TargetHeight;
+		State.bExpanding = bExpanding;
+		ActiveAnims.Add(State);
+	}
+
+	void CancelSmoothDialogueExpand(
+		USizeBox* SizeClip,
+		URichTextBlock* RichActive,
+		URichTextBlock* RichOutgoing,
+		UWidget* OuterElasticWidget)
+	{
+		using namespace SmoothDialogueExpandInternal;
+		TArray<FDialogueExpandState>& ActiveAnims = GetActiveExpandAnims();
+		ActiveAnims.RemoveAll([SizeClip, RichActive](const FDialogueExpandState& Entry)
+		{
+			return !Entry.SizeClip.IsValid() || !Entry.RichActive.IsValid()
+				|| (SizeClip && Entry.SizeClip.Get() == SizeClip)
+				|| (RichActive && Entry.RichActive.Get() == RichActive);
+		});
+
+		if (SizeClip)
+		{
+			SizeClip->ClearHeightOverride();
+			SizeClip->SetClipping(EWidgetClipping::Inherit);
+		}
+		if (RichActive)
+		{
+			RichActive->SetRenderOpacity(1.0f);
+			RichActive->SetRenderTranslation(FVector2D::ZeroVector);
+		}
+		if (RichOutgoing)
+		{
+			RichOutgoing->SetVisibility(ESlateVisibility::Collapsed);
+			RichOutgoing->SetRenderOpacity(0.0f);
+			RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+		}
+		if (OuterElasticWidget)
+		{
+			OuterElasticWidget->SetRenderScale(FVector2D(1.0, 1.0));
+		}
+	}
+
+	bool TickSmoothDialogueExpandAnims(float InDeltaTime)
+	{
+		using namespace SmoothDialogueExpandInternal;
+		TArray<FDialogueExpandState>& ActiveAnims = GetActiveExpandAnims();
+		if (ActiveAnims.IsEmpty())
+		{
+			return false;
+		}
+
+		for (int32 Idx = ActiveAnims.Num() - 1; Idx >= 0; --Idx)
+		{
+			FDialogueExpandState& State = ActiveAnims[Idx];
+			USizeBox* SizeClip = State.SizeClip.Get();
+			URichTextBlock* RichActive = State.RichActive.Get();
+			URichTextBlock* RichOutgoing = State.RichOutgoing.Get();
+			UWidget* OuterElastic = State.OuterElasticWidget.Get();
+
+			if (!SizeClip || !RichActive || !SizeClip->IsVisible())
+			{
+				if (SizeClip)
+				{
+					SizeClip->ClearHeightOverride();
+					SizeClip->SetClipping(EWidgetClipping::Inherit);
+				}
+				if (RichActive)
+				{
+					RichActive->SetRenderOpacity(1.0f);
+					RichActive->SetRenderTranslation(FVector2D::ZeroVector);
+				}
+				if (RichOutgoing)
+				{
+					RichOutgoing->SetVisibility(ESlateVisibility::Collapsed);
+					RichOutgoing->SetRenderOpacity(0.0f);
+					RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+				}
+				if (OuterElastic)
+				{
+					OuterElastic->SetRenderScale(FVector2D(1.0, 1.0));
+				}
+				ActiveAnims.RemoveAtSwap(Idx);
+				continue;
+			}
+
+			// Slate 完成本帧宽度折行后实时校准目标自然高度，保证动画结束解除 HeightOverride 时像素严丝合缝零跳变
+			const float LiveDesiredH = static_cast<float>(RichActive->GetDesiredSize().Y);
+			if (LiveDesiredH >= 16.0f && LiveDesiredH <= 640.0f && FMath::Abs(LiveDesiredH - State.TargetHeight) > 0.5f)
+			{
+				State.TargetHeight = LiveDesiredH;
+			}
+
+			State.Elapsed += InDeltaTime;
+			const float T = FMath::Clamp(State.Elapsed / FMath::Max(0.05f, State.Duration), 0.0f, 1.0f);
+
+			if (T >= 1.0f)
+			{
+				SizeClip->ClearHeightOverride();
+				SizeClip->SetClipping(EWidgetClipping::Inherit);
+				RichActive->SetRenderOpacity(1.0f);
+				RichActive->SetRenderTranslation(FVector2D::ZeroVector);
+				if (RichOutgoing)
+				{
+					RichOutgoing->SetVisibility(ESlateVisibility::Collapsed);
+					RichOutgoing->SetRenderOpacity(0.0f);
+					RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+				}
+				if (OuterElastic)
+				{
+					OuterElastic->SetRenderScale(FVector2D(1.0, 1.0));
+				}
+				ActiveAnims.RemoveAtSwap(Idx);
+				continue;
+			}
+
+			// 1. 手风琴高度过渡：展开带 1.8% 极轻弹性呼吸再回落，收起走纯粹四次方缓出避免底行被裁
+			float HeightAlpha = 0.0f;
+			if (State.bExpanding)
+			{
+				if (T < 0.76f)
+				{
+					const float SubT = T / 0.76f;
+					HeightAlpha = 1.018f * (1.0f - FMath::Pow(1.0f - SubT, 4.0f));
+				}
+				else
+				{
+					const float SubT = (T - 0.76f) / 0.24f;
+					HeightAlpha = FMath::Lerp(1.018f, 1.0f, FMath::InterpEaseInOut(0.0f, 1.0f, SubT, 2.0f));
+				}
+			}
+			else
+			{
+				HeightAlpha = 1.0f - FMath::Pow(1.0f - T, 4.0f);
+			}
+			State.CurrentHeight = FMath::Max(16.0f, FMath::Lerp(State.StartHeight, State.TargetHeight, HeightAlpha));
+			SizeClip->SetHeightOverride(State.CurrentHeight);
+
+			// 2. 旧文本层快速柔隐（0.00s ~ 0.10s）
+			if (RichOutgoing && RichOutgoing->IsVisible())
+			{
+				const float OutT = FMath::Clamp(State.Elapsed / 0.10f, 0.0f, 1.0f);
+				if (OutT >= 1.0f)
+				{
+					RichOutgoing->SetVisibility(ESlateVisibility::Collapsed);
+					RichOutgoing->SetRenderOpacity(0.0f);
+					RichOutgoing->SetRenderTranslation(FVector2D::ZeroVector);
+				}
+				else
+				{
+					RichOutgoing->SetRenderOpacity(FMath::Pow(1.0f - OutT, 1.6f));
+					const double OutShiftY = (State.bExpanding ? -4.0 : 4.0) * static_cast<double>(OutT);
+					RichOutgoing->SetRenderTranslation(FVector2D(0.0, OutShiftY));
+				}
+			}
+
+			// 3. 新文本层错峰柔显 + 轻上浮落位（0.03s ~ 0.22s）
+			const float InT = FMath::Clamp((State.Elapsed - 0.03f) / 0.19f, 0.0f, 1.0f);
+			const float InEase = 1.0f - FMath::Pow(1.0f - InT, 3.0f);
+			RichActive->SetRenderOpacity(InEase);
+			const double InStartY = State.bExpanding ? 6.0 : -5.0;
+			RichActive->SetRenderTranslation(FVector2D(0.0, InStartY * static_cast<double>(1.0f - InEase)));
+
+			// 4. 气泡外框极轻弹性张力（0.00s ~ 0.22s，避免呆板机械伸缩）
+			if (OuterElastic)
+			{
+				const float BounceT = FMath::Clamp(State.Elapsed / 0.22f, 0.0f, 1.0f);
+				const float Wave = FMath::Sin(BounceT * PI) * (1.0f - BounceT * 0.35f);
+				const float ScaleY = State.bExpanding ? (1.0f + Wave * 0.015f) : (1.0f - Wave * 0.012f);
+				const float ScaleX = State.bExpanding ? (1.0f - Wave * 0.005f) : (1.0f + Wave * 0.005f);
+				OuterElastic->SetRenderScale(FVector2D(ScaleX, ScaleY));
+			}
 		}
 
 		return !ActiveAnims.IsEmpty();

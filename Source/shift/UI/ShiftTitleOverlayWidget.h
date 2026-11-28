@@ -60,6 +60,9 @@ protected:
 	UFUNCTION()
 	void OnShiftKeycapClicked();
 
+	UFUNCTION()
+	void OnLanguageToggleClicked();
+
 private:
 	struct FAnimButtonEntry
 	{
@@ -138,6 +141,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_FooterCredit;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> Btn_LanguageToggle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_LanguageToggleLabel;
 
 	TArray<FAnimButtonEntry> AnimatedButtons;
 	bool bTreeBuilt = false;

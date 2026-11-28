@@ -4,6 +4,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
@@ -83,13 +84,15 @@ void UShiftCardWidget::SetupCardView(
 	const FShiftCardSide& Side = bIsFlipped ? InDef.BackSide : InDef.FrontSide;
 	ActiveTargetColleagueId = Side.TargetColleagueId;
 
-	// 解析目标同事短名并采集当前生效的同事怨念掩码（用于数值胶囊事前预览与悬停提醒）
+	// 解析目标同事短名并采集当前生效的同事怨念掩码（用于数值胶囊事前预览与悬停提醒）与周一分类便签状态
 	FString TargetShortName;
 	uint32 ActiveDebuffMask = 0u;
+	bool bShowMondayCategoryTag = false;
 	if (const UGameInstance* GI = GetGameInstance())
 	{
 		if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
+			bShowMondayCategoryTag = (Subsystem->GetDayIndex() == 0);
 			for (const FShiftActiveColleagueDebuff& Debuff : Subsystem->GetActiveColleagueDebuffs())
 			{
 				switch (Debuff.DebuffType)
@@ -147,14 +150,65 @@ void UShiftCardWidget::SetupCardView(
 		}
 	}
 
-	// 2. V3.1 精简：隐藏顶部切题标签胶囊（不切题!/通用/推进·翻车），让玩家直接读台词判断切题
-	if (Border_FitChip)
+	// 2. [V5 周一训练轮] 仅周一（DayIndex == 0）展示中性卡牌分类便签（通用 / 推进 / 翻车 / 横事），
+	//    绝不剧透「不切题！」；周二起自动摘除便签，回归纯粹读台词潜台词体验
+	if (Border_FitChip && Txt_FitTag)
 	{
-		Border_FitChip->SetVisibility(ESlateVisibility::Collapsed);
+		if (bShowMondayCategoryTag)
+		{
+			FString CategoryLabel;
+			FLinearColor PillColor = ShiftPixelStyle::FromHex(TEXT("#3E5A7A"));
+			if (InDef.FitEventTypes.IsEmpty())
+			{
+				CategoryLabel = ShiftLoc::Str(TEXT("ANY"), TEXT("通用"));
+				PillColor = ShiftPixelStyle::FromHex(TEXT("#2D7A5E"));
+			}
+			else
+			{
+				TArray<FString> Parts;
+				for (EShiftEventType EvType : InDef.FitEventTypes)
+				{
+					Parts.AddUnique(ShiftPixelWidgetUtils::GetEventTypeCompactTag(EvType));
+				}
+				CategoryLabel = FString::Join(Parts, ShiftLoc::Pick(TEXT("/"), TEXT("·")));
+				if (Parts.Num() == 1)
+				{
+					switch (InDef.FitEventTypes[0])
+					{
+					case EShiftEventType::TypeA: PillColor = ShiftPixelStyle::FromHex(TEXT("#2B6CB0")); break;
+					case EShiftEventType::TypeB: PillColor = ShiftPixelStyle::FromHex(TEXT("#C05621")); break;
+					case EShiftEventType::TypeC: PillColor = ShiftPixelStyle::FromHex(TEXT("#6B46C1")); break;
+					default: break;
+					}
+				}
+			}
+
+			ShiftPixelWidgetUtils::ApplyChipPill(
+				Border_FitChip,
+				ThemeAsset.Get(),
+				PillColor,
+				FMargin(6.0f, 1.0f, 6.0f, 1.0f));
+			Border_FitChip->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+			Txt_FitTag->SetText(FText::FromString(CategoryLabel));
+			Txt_FitTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
+			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+				Txt_FitTag,
+				ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
+				ShiftPixelStyle::FontSizeXS,
+				FVector2D(1.0f, 1.0f));
+			Txt_FitTag->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		}
+		else
+		{
+			Border_FitChip->SetVisibility(ESlateVisibility::Collapsed);
+			Txt_FitTag->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
-	if (Txt_FitTag)
+	else
 	{
-		Txt_FitTag->SetVisibility(ESlateVisibility::Collapsed);
+		if (Border_FitChip) { Border_FitChip->SetVisibility(ESlateVisibility::Collapsed); }
+		if (Txt_FitTag)     { Txt_FitTag->SetVisibility(ESlateVisibility::Collapsed); }
 	}
 
 	// 3. [V4 A方案 + 2A怨念预览] 卡面精炼台词（悬停/拖拽时展开并附带极短怨念提醒）+ 中央专属像素图标 + 实时修正数值胶囊
@@ -162,20 +216,37 @@ void UShiftCardWidget::SetupCardView(
 	if (Txt_Quote)
 	{
 		const FString CleanDesc = ShiftPixelWidgetUtils::SanitizePixelString(Side.CardDesc.ToString());
-		const FString ConciseDesc = ShiftPixelWidgetUtils::GetConciseCardQuote(InInstance.CardId, bIsFlipped, CleanDesc);
+		const FString ConciseDesc = Side.ConciseDesc.IsEmpty()
+			? CleanDesc
+			: ShiftPixelWidgetUtils::SanitizePixelString(Side.ConciseDesc.ToString());
 
+		const UShiftGameSubsystem* SubForHints = GetGameInstance()
+			? GetGameInstance()->GetSubsystem<UShiftGameSubsystem>()
+			: nullptr;
 		TArray<FString> DebuffHints;
+		auto AppendDebuffCardHint = [&DebuffHints, SubForHints](EShiftColleagueDebuffType Type)
+		{
+			if (SubForHints)
+			{
+				const FString Hint = ShiftPixelWidgetUtils::SanitizePixelString(
+					SubForHints->ResolveColleagueDebuffCardHint(Type).ToString());
+				if (!Hint.IsEmpty())
+				{
+					DebuffHints.Add(Hint);
+				}
+			}
+		};
 		if (((ActiveDebuffMask & (1u << 0)) != 0u) && Side.CardAttribute.Energy < 0)
 		{
-			DebuffHints.Add(TEXT("小李怨念:本牌耗精翻倍"));
+			AppendDebuffCardHint(EShiftColleagueDebuffType::Li_DoubleEnergyLoss);
 		}
 		if (((ActiveDebuffMask & (1u << 1)) != 0u) && Side.CardAttribute.KPI > 0)
 		{
-			DebuffHints.Add(TEXT("老张摆烂:本牌KPI-1"));
+			AppendDebuffCardHint(EShiftColleagueDebuffType::Zhang_ReduceKPIGain);
 		}
 		if (((ActiveDebuffMask & (1u << 2)) != 0u) && Side.CardAttribute.Blame > 0)
 		{
-			DebuffHints.Add(TEXT("陈哥小报告:本牌多背1锅"));
+			AppendDebuffCardHint(EShiftColleagueDebuffType::Chen_ExtraBlameGain);
 		}
 
 		FString OpticalDesc = ConciseDesc;
@@ -194,7 +265,9 @@ void UShiftCardWidget::SetupCardView(
 		const FString BalancedQuote = ShiftPixelWidgetUtils::FormatBalancedLines(QuoteWithAlert, 8.4f);
 		const FString FinalQuoteText = Box_EffectChips
 			? BalancedQuote
-			: FString::Printf(TEXT("「%s」\n[%s]"), *BalancedQuote, *EffectPreview);
+			: (ShiftLoc::IsEN()
+				? FString::Printf(TEXT("\"%s\"\n[%s]"), *BalancedQuote, *EffectPreview)
+				: FString::Printf(TEXT("「%s」\n[%s]"), *BalancedQuote, *EffectPreview));
 		const FLinearColor QuoteColor = bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::BubbleInk();
 
 		Txt_Quote->SetText(FText::FromString(FinalQuoteText));
@@ -241,7 +314,7 @@ void UShiftCardWidget::SetupCardView(
 				TArray<FString> QuoteLines;
 				FinalQuoteText.ParseIntoArray(QuoteLines, TEXT("\n"), true);
 
-				const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+				const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 				const FVector2D BodyShadow = bIsFlipped ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector;
 				const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
 				const float HalfLineGap = (QuoteLines.Num() >= 4) ? 1.0f : 2.0f;
@@ -314,14 +387,18 @@ void UShiftCardWidget::SetupCardView(
 		{
 			if (!bCanPlay)
 			{
-				Txt_TargetWarning->SetText(FText::FromString(FString::Printf(TEXT("@%s·离场"), *TargetShortName)));
+				Txt_TargetWarning->SetText(FText::FromString(ShiftLoc::IsEN()
+					? FString::Printf(TEXT("@%s - GONE"), *TargetShortName)
+					: FString::Printf(TEXT("@%s·离场"), *TargetShortName)));
 				Txt_TargetWarning->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Red()));
 				Txt_TargetWarning->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			}
 			else if (!Box_EffectChips)
 			{
 				const FString Suffix = Side.ColleagueBlame != 0
-					? FString::Printf(TEXT(" 锅%+d"), Side.ColleagueBlame)
+					? (ShiftLoc::IsEN()
+						? FString::Printf(TEXT(" Blame%+d"), Side.ColleagueBlame)
+						: FString::Printf(TEXT(" 锅%+d"), Side.ColleagueBlame))
 					: TEXT("");
 				Txt_TargetWarning->SetText(FText::FromString(FString::Printf(TEXT("@%s%s"), *TargetShortName, *Suffix)));
 				Txt_TargetWarning->SetColorAndOpacity(FSlateColor(
@@ -515,10 +592,30 @@ void UShiftCardWidget::PlayShuffleOut(float InDuration)
 	bIsCardHovered = false;
 	SetTargetHighlightActive(false);
 	SetNewBadgeVisible(false);
+	RefreshRmbHintVisual(false);
 
 	bIsShuffleOutAnimating = true;
 	ShuffleOutElapsed = 0.0f;
 	ShuffleOutDuration = FMath::Max(0.06f, InDuration);
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::SetHiddenForBounceReturn(bool bHidden)
+{
+	bHiddenForBounceReturn = bHidden;
+	UpdateAnimatedTransformAndTint();
+}
+
+void UShiftCardWidget::PlayBounceLandingPop()
+{
+	bHiddenForBounceReturn = false;
+	bIsDealAnimating = true;
+	DealDelayRemaining = 0.0f;
+	DealElapsed = 0.0f;
+	DealDuration = 0.22f;
+	DealStartOffset = FVector2D(0.0, -18.0);
+	DealStartAngle = -4.0f;
+	DealGlintRemaining = DealGlintDuration;
 	UpdateAnimatedTransformAndTint();
 }
 
@@ -863,6 +960,7 @@ void UShiftCardWidget::NativeOnDragDetected(
 
 	SettleDealEntranceForInteraction();
 	SetNewBadgeVisible(false);
+	RefreshRmbHintVisual(false);
 
 	const TArray<FShiftHandCardInstance>& HandCards = Subsystem->GetHandCards();
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
@@ -893,8 +991,10 @@ void UShiftCardWidget::NativeOnDragDetected(
 		DragVisual->InitTheme(ThemeAsset.Get());
 		DragVisual->SetupCardView(HandIndex, TotalHandCount, Instance, CardDef, bCanPlay, bCardRelevant, true);
 		DragVisual->SetVisibility(ESlateVisibility::HitTestInvisible);
-		DragVisual->SetRenderOpacity(0.94f);
+		DragVisual->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		DragVisual->SetRenderOpacity(0.95f);
 		DragOp->DefaultDragVisual = DragVisual;
+		DragOp->DragVisualWidget = DragVisual;
 	}
 
 	bIsDraggingCard = true;
@@ -1171,7 +1271,7 @@ void UShiftCardWidget::RebuildEffectChipPills(
 			WidgetTree,
 			Box_EffectChips,
 			ThemeAsset.Get(),
-			TEXT("平稳"),
+			ShiftLoc::Str(TEXT("CALM"), TEXT("平稳")),
 			ShiftPixelStyle::PillSlate(),
 			ChipPad,
 			0.0f,
@@ -1184,6 +1284,7 @@ void UShiftCardWidget::ApplyHoverVisuals(bool bShowHoverVisual)
 {
 	RefreshCardFrameVisuals(bShowHoverVisual);
 	RefreshQuoteReveal(bShowHoverVisual);
+	RefreshRmbHintVisual(bShowHoverVisual);
 
 	if (bIsDragVisual)
 	{
@@ -1298,7 +1399,7 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 
 	if (!bIsDraggingCard)
 	{
-		const float BaseOpacity = bCanPlay ? 1.0f : 0.45f;
+		const float BaseOpacity = bHiddenForBounceReturn ? 0.0f : (bCanPlay ? 1.0f : 0.45f);
 		const float TargetOpacity = FMath::Lerp(BaseOpacity, 0.16f, CurrentInspectBlurAlpha) * OpacityMult;
 		SetRenderOpacity(TargetOpacity);
 	}
@@ -1386,7 +1487,7 @@ void UShiftCardWidget::SetTargetHighlightActive(bool bActive)
 
 void UShiftCardWidget::ApplyCardTypography()
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D SmShadow(1.0f, 1.0f);
 	const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
 	const FVector2D BodyShadow = bIsFlipped ? SmShadow : FVector2D::ZeroVector;
@@ -1476,13 +1577,100 @@ void UShiftCardWidget::RefreshNewBadgeVisual()
 	Border_NewBadge->SetBrushColor(FLinearColor::White);
 	Border_NewBadge->SetPadding(FMargin(7.0f, 2.0f, 7.0f, 2.0f));
 
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 		Txt_NewBadge,
 		FontAsset,
 		ShiftPixelStyle::FontSizeSM,
 		FVector2D::ZeroVector);
 	Txt_NewBadge->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
+}
+
+void UShiftCardWidget::EnsureRmbHintWidget()
+{
+	if (Border_RmbHint || !WidgetTree || !Border_CardFace)
+	{
+		return;
+	}
+
+	UOverlay* RootOverlay = Cast<UOverlay>(Border_CardFace->GetParent());
+	if (!RootOverlay)
+	{
+		return;
+	}
+
+	Border_RmbHint = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_RmbHint"));
+	Txt_RmbHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_RmbHint"));
+	if (!Border_RmbHint || !Txt_RmbHint)
+	{
+		return;
+	}
+
+	Txt_RmbHint->SetText(FText::FromString(ShiftLoc::Pick(TEXT("RMB FLIP"), TEXT("右键单翻"))));
+	Txt_RmbHint->SetJustification(ETextJustify::Center);
+	Border_RmbHint->SetContent(Txt_RmbHint);
+	Border_RmbHint->SetVisibility(ESlateVisibility::Collapsed);
+
+	if (UOverlaySlot* HintSlot = RootOverlay->AddChildToOverlay(Border_RmbHint))
+	{
+		HintSlot->SetHorizontalAlignment(HAlign_Right);
+		HintSlot->SetVerticalAlignment(VAlign_Top);
+		// 复用顶部 24px 留白右侧角标位（悬停时 NEW 已自动消退，零重叠、不挡卡名与居中箭头）
+		HintSlot->SetPadding(FMargin(0.0f, 5.0f, 3.0f, 0.0f));
+	}
+}
+
+void UShiftCardWidget::RefreshRmbHintVisual(bool bShowHoverVisual)
+{
+	bool bCanShow = bShowHoverVisual && !bIsDraggingCard && !bIsDragVisual && !bNewBadgeActive && !bIsShuffleOutAnimating && CurrentInspectBlurAlpha <= 0.05f;
+	if (bCanShow)
+	{
+		if (const UGameInstance* GI = GetGameInstance())
+		{
+			if (const UShiftGameSubsystem* Subsystem = GI->GetSubsystem<UShiftGameSubsystem>())
+			{
+				const EShiftTutorialStep TutStep = Subsystem->GetTutorialStep();
+				const bool bFlipBlockedByTut =
+					TutStep == EShiftTutorialStep::P1_DragCard ||
+					TutStep == EShiftTutorialStep::P2_FlipDark ||
+					TutStep == EShiftTutorialStep::P2_DragBlameCard ||
+					TutStep == EShiftTutorialStep::P3_TryMismatch;
+				bCanShow = (Subsystem->GetFlowState() == EShiftFlowState::HandReady)
+					&& !Subsystem->IsMismatchBeatActive()
+					&& !Subsystem->IsTutorialCognitiveBeatActive()
+					&& !bFlipBlockedByTut;
+			}
+		}
+	}
+
+	if (!bCanShow)
+	{
+		if (Border_RmbHint)
+		{
+			Border_RmbHint->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
+	EnsureRmbHintWidget();
+	if (!Border_RmbHint || !Txt_RmbHint)
+	{
+		return;
+	}
+
+	ShiftPixelWidgetUtils::ApplyChipPill(
+		Border_RmbHint,
+		ThemeAsset.Get(),
+		bIsFlipped ? ShiftPixelStyle::PillPurple() : ShiftPixelStyle::PillSlate(),
+		FMargin(6.0f, 1.5f, 6.0f, 1.5f));
+	Txt_RmbHint->SetText(FText::FromString(ShiftLoc::Pick(TEXT("RMB FLIP"), TEXT("右键单翻"))));
+	Txt_RmbHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+		Txt_RmbHint,
+		ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
+		ShiftPixelStyle::FontSizeXS,
+		FVector2D(1.0f, 1.0f));
+	Border_RmbHint->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
 void UShiftCardWidget::EnsureCardIconWidget()

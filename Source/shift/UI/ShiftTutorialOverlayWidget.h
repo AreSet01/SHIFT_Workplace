@@ -22,6 +22,7 @@ struct FShiftTutorialSpotlightLayout
 {
 	bool bShowSpotlight = false;
 	bool bShowDailyDraftBanner = false;
+	bool bTopTipIsSoftTarget = false;
 	bool bIsCognitiveBeat = false;
 	bool bPassThroughAllInput = false;
 	bool bUseAngryHR = false;
@@ -46,6 +47,8 @@ struct FShiftTutorialSpotlightLayout
 	FString TitleText;
 	FString BodyText;
 	FString ActionHintText;
+	FString TopTipTitle;
+	FString TopTipBody;
 };
 
 /**
@@ -90,6 +93,9 @@ protected:
 
 	UFUNCTION()
 	void OnSkipTutorialClicked();
+
+	UFUNCTION()
+	void OnDraftTipDismissClicked();
 
 private:
 	static constexpr int32 ScrimPoolCount = 16;

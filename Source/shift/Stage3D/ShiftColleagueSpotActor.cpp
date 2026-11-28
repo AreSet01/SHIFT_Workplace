@@ -246,10 +246,21 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 	{
 		BlameHighlightRemaining = FMath::Max(0.0f, BlameHighlightRemaining - DeltaTime);
 	}
-	// 前 2.5s 满亮度脉冲锁定被甩锅角色，末尾 1.1s 平滑淡出，甩锅反馈清晰饱满
+	const float TargetAimAlpha = (!bDisplayedLeaves && bIsAimedTarget) ? 1.0f : 0.0f;
+	if (!FMath::IsNearlyEqual(AimedRampAlpha, TargetAimAlpha, 0.002f))
+	{
+		AimedRampAlpha = FMath::FInterpTo(AimedRampAlpha, TargetAimAlpha, DeltaTime, TargetAimAlpha > AimedRampAlpha ? 15.0f : 11.0f);
+		if (FMath::Abs(AimedRampAlpha - TargetAimAlpha) < 0.005f)
+		{
+			AimedRampAlpha = TargetAimAlpha;
+		}
+	}
+
+	// 前 2.5s 满亮度脉冲锁定被甩锅角色，末尾 1.1s 平滑淡出；被卡牌瞄准期间叠加受惊警示脉冲
 	const float HighlightAlpha = bDisplayedLeaves ? 0.0f : FMath::Clamp(BlameHighlightRemaining / 1.1f, 0.0f, 1.0f);
 	const float HighlightPulse = (HighlightAlpha > KINDA_SMALL_NUMBER) ? (0.76f + 0.24f * FMath::Sin(AnimElapsed * 14.0f)) : 0.0f;
-	const float ActiveHighlightStrength = HighlightAlpha * HighlightPulse;
+	const float AimedPulse = (AimedRampAlpha > KINDA_SMALL_NUMBER) ? (AimedRampAlpha * (0.42f + 0.18f * FMath::Sin(AnimElapsed * 18.0f))) : 0.0f;
+	const float ActiveHighlightStrength = FMath::Max(HighlightAlpha * HighlightPulse, AimedPulse);
 
 	if (BlameHighlightLight)
 	{
@@ -327,6 +338,15 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 				ScaleXMul += HighlightScaleBoost;
 				ScaleYMul += HighlightScaleBoost;
 				PosOffset.Z = 3.2f * ActiveHighlightStrength;
+			}
+
+			// [V5] 被甩锅牌瞄准时的实时高频受惊颤抖与缩脖惊慌
+			if (AimedRampAlpha > 0.02f)
+			{
+				PosOffset.Y += FMath::Sin(AnimElapsed * 56.0f) * 2.4f * AimedRampAlpha;
+				PosOffset.Z += FMath::Abs(FMath::Sin(AnimElapsed * 28.0f)) * 1.4f * AimedRampAlpha;
+				ScaleXMul += 0.032f * AimedRampAlpha;
+				ScaleYMul -= 0.024f * AimedRampAlpha;
 			}
 
 			// [V5] 低锅 -> 高锅破防变脸瞬间的短促受惊抖动与轻微腾空
@@ -414,7 +434,12 @@ void AShiftColleagueSpotActor::RefreshSpotVisual(int32 CurrentBlame, bool bIsLea
 
 	DisplayedBlame = ClampedBlame;
 	bDisplayedLeaves = bIsLeaves;
-	UpdateStandeeExpressionTexture(bWantHighBlame);
+	if (bIsLeaves)
+	{
+		bIsAimedTarget = false;
+		AimedRampAlpha = 0.0f;
+	}
+	UpdateStandeeExpressionTexture(bWantHighBlame || (!bIsLeaves && bIsAimedTarget));
 
 	if (!bIsLeaves && ColleagueBodyMesh)
 	{
@@ -451,6 +476,18 @@ void AShiftColleagueSpotActor::TriggerBlameHighlight(float DurationSeconds)
 	const float Dur = (DurationSeconds > 0.0f) ? DurationSeconds : DefaultDur;
 	BlameHighlightRemaining = FMath::Max(BlameHighlightRemaining, FMath::Max(0.2f, Dur));
 	BounceRemaining = FMath::Max(BounceRemaining, 0.48f);
+}
+
+void AShiftColleagueSpotActor::SetAimedTarget(bool bInAimed)
+{
+	const bool bEffective = bInAimed && !bDisplayedLeaves;
+	if (bIsAimedTarget == bEffective)
+	{
+		return;
+	}
+	bIsAimedTarget = bEffective;
+	const bool bWantHighBlame = bDisplayedLeaves || (DisplayedBlame >= HighBlameExpressionThreshold) || bIsAimedTarget;
+	UpdateStandeeExpressionTexture(bWantHighBlame);
 }
 
 FLinearColor AShiftColleagueSpotActor::GetColleagueHighlightColor() const

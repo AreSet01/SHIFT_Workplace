@@ -16,6 +16,7 @@ class UShiftStatusBarWidget;
 class UShiftWhiteboardWidget;
 class UShiftUIThemeDataAsset;
 class ADirectionalLight;
+class UMaterialInstanceDynamic;
 
 /**
  * 3D 工位主控舞台 Actor（全关卡放置 1 个）：
@@ -358,6 +359,11 @@ private:
 	float LightFlashDecayRate = 6.0f;
 	FLinearColor LightFlashColor = FLinearColor(1.0f, 0.20f, 0.30f, 1.0f);
 
+	// [V5] 二段 [SHIFT] 蓄力推镜张力 + 拍桌顿帧（Hitstop）
+	float ChargeTensionAlpha = 0.0f;
+	float ChargeTensionElapsed = 0.0f;
+	float HitstopRemaining = 0.0f;
+
 	float TargetLookYawOffset = 0.0f;
 	float TargetLookPitchOffset = 0.0f;
 	float CurrentLookYawOffset = 0.0f;
@@ -384,6 +390,24 @@ private:
 	TWeakObjectPtr<UShiftWhiteboardWidget> CachedWhiteboardWidget;
 	TWeakObjectPtr<UShiftStatusBarWidget> CachedMonitorStatusWidget;
 	FTimerHandle WhiteboardEchoTimerHandle;
+
+	enum class EShiftPosterKind : uint8
+	{
+		Align = 0,
+		KPI
+	};
+
+	struct FCachedPosterMID
+	{
+		TWeakObjectPtr<UMaterialInstanceDynamic> MID;
+		EShiftPosterKind Kind = EShiftPosterKind::Align;
+	};
+
+	TArray<FCachedPosterMID> CachedPosterMIDs;
+	bool bPostersScanned = false;
+
+	void ScanAndCacheStagePosters();
+	void RefreshLocalizedStagePosters();
 
 	UShiftUIThemeDataAsset* ResolveUITheme();
 	UShiftWhiteboardWidget* EnsureWhiteboardWidgetReady();

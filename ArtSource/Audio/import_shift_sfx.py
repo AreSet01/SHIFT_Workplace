@@ -36,6 +36,8 @@ AUDIO_SLOTS = [
     ("SW_SFX_UIClick",        None),
     ("SW_SFX_UICancel",       None),
     ("SW_SFX_ClockPunch",     None),
+    ("SW_SFX_ShiftCharge",    "sfx_shift_charge"),
+    ("SW_SFX_ComboBonus",     "sfx_combo_bonus"),
 ]
 
 tasks = []

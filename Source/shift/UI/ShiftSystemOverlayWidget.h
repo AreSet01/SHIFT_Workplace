@@ -7,6 +7,7 @@
 class UBorder;
 class UButton;
 class UHorizontalBox;
+class UScrollBox;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class USizeBox;
@@ -70,6 +71,9 @@ protected:
 	void OnPrimaryCloseClicked();
 
 	// --- Settings 控件回调 ---
+	UFUNCTION()
+	void OnToggleLanguageClicked();
+
 	UFUNCTION()
 	void OnCycleWindowModeClicked();
 
@@ -136,6 +140,12 @@ private:
 	TObjectPtr<UBorder> Border_Divider;
 
 	UPROPERTY(Transient)
+	TObjectPtr<USizeBox> Size_BodyScrollWrap;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UScrollBox> Scroll_BodyContent;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> Box_BodyContent;
 
 	UPROPERTY(Transient)
@@ -145,6 +155,7 @@ private:
 	TObjectPtr<UTextBlock> Txt_CloseFooterLabel;
 
 	// Settings 动态值控件指针（随每次构建更新）
+	TWeakObjectPtr<UTextBlock> Txt_ValLanguage;
 	TWeakObjectPtr<UTextBlock> Txt_ValWindowMode;
 	TWeakObjectPtr<UTextBlock> Txt_ValResolution;
 	TWeakObjectPtr<UTextBlock> Txt_ValMouseLock;
@@ -158,6 +169,7 @@ private:
 	EShiftSystemOverlayMode CurrentMode = EShiftSystemOverlayMode::None;
 	bool bReturnToPauseOnClose = false;
 	bool bTreeBuilt = false;
+	bool bLastBuiltEnglish = false;
 
 	void EnsureWidgetTreeBuilt();
 	void RebuildContentForCurrentMode();

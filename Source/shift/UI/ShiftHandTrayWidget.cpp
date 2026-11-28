@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "shift.h"
 #include "Components/Border.h"
@@ -613,7 +614,7 @@ void UShiftHandTrayWidget::EnsureCardWidgetClassResolved()
 
 void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFinalPhase, bool bHandInteractive, int32 ExtraSlackBlame)
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
 	if (Size_EndCard)
 	{
@@ -681,7 +682,7 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 	// 2. 顶部打卡票类别条（12pt 纯白字 + 硬边阴影，精确垂直居中于 24px 橙色票头带中轴 y=14px）
 	if (Txt_EndPhaseHeader)
 	{
-		Txt_EndPhaseHeader->SetText(FText::FromString(TEXT("摸鱼通道")));
+		Txt_EndPhaseHeader->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SLACK PASS"), TEXT("摸鱼通道"))));
 		Txt_EndPhaseHeader->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 		Txt_EndPhaseHeader->SetJustification(ETextJustify::Center);
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
@@ -717,7 +718,7 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 	// 4. 打卡票主副文案（单卡单阶段下固定为「摸鱼」二字 + 快捷键提示）
 	if (Txt_EndPhaseLabel)
 	{
-		Txt_EndPhaseLabel->SetText(FText::FromString(TEXT("摸鱼")));
+		Txt_EndPhaseLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SLACK OFF"), TEXT("摸鱼"))));
 		Txt_EndPhaseLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EndPhaseLabel,
@@ -729,7 +730,9 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 	if (Txt_EndPhaseSub)
 	{
 		const FString SubStr = (ExtraSlackBlame > 0)
-			? FString::Printf(TEXT("[Space]\n高压锅+%d"), ExtraSlackBlame)
+			? (ShiftLoc::IsEN()
+				? FString::Printf(TEXT("[Space]\nCRUNCH +%d"), ExtraSlackBlame)
+				: FString::Printf(TEXT("[Space]\n高压锅+%d"), ExtraSlackBlame))
 			: FString(TEXT("[Space]"));
 		Txt_EndPhaseSub->SetText(FText::FromString(SubStr));
 		Txt_EndPhaseSub->SetColorAndOpacity(FSlateColor(

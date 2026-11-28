@@ -7,9 +7,11 @@
 class UBorder;
 class UDataTable;
 class UImage;
+class UOverlay;
 class URichTextBlock;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
+class USizeBox;
 class UTextBlock;
 
 /**
@@ -84,6 +86,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|Bubble")
@@ -97,7 +100,16 @@ private:
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
 	UPROPERTY(Transient)
+	TObjectPtr<USizeBox> Size_DialogueBodyClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UOverlay> Overlay_DialogueBody;
+
+	UPROPERTY(Transient)
 	TObjectPtr<URichTextBlock> Rich_DialogueBody;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> Rich_OutgoingBody;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_ExpandToggleHint;
@@ -118,8 +130,12 @@ private:
 	FName LastDisplayedEventId = NAME_None;
 	FString CachedConciseDialogueText;
 	FString CachedFullDialogueText;
+	FString LastRenderedRichMarkup;
 	bool bHasExpandableFullText = false;
 	bool bExpandedFullText = false;
+	float ExpandHoverAlpha = 0.0f;
+	float ExpandHoverPulseClock = 0.0f;
+	float ExpandHintPopRemaining = 0.0f;
 
 	bool bDropHighlighted = false;
 	bool bInteractionVisualMode = false;
@@ -132,7 +148,8 @@ private:
 	bool bPlayerReplyRevealed = true;
 
 	void EnsureRichDialogueWidgets();
-	void RefreshDialogueRichText();
+	void RefreshDialogueRichText(bool bAnimateTransition = false);
+	void UpdateExpandHintInteractiveVisual(float InDeltaTime);
 	void EnsureDynamicPlayerReplyWidgets();
 	void ApplyBubbleChrome();
 	void ApplyTailDirection(bool bPointTailLeft);

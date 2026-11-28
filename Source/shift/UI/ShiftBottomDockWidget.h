@@ -90,6 +90,12 @@ protected:
 	UFUNCTION()
 	void OnShiftToggleClicked();
 
+	UFUNCTION()
+	void OnShiftTogglePressed();
+
+	UFUNCTION()
+	void OnShiftToggleReleased();
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|BottomDock")
 	void BP_OnShiftKeyModeChanged(bool bIsDarkMode, bool bCanInteract);
 
@@ -108,6 +114,13 @@ private:
 	bool bShowingInspectTip = false;
 	float ShiftKeyHoverAlpha = 0.0f;
 	bool bLastShiftPressed = false;
+	bool bMouseShiftCharging = false;
+	bool bIgnoreNextShiftClick = false;
+	double MouseShiftDownRealTime = 0.0;
+	float ActiveChargeAlpha = 0.0f;
+	float KeycapReboundRemaining = 0.0f;
+	float ChargeTremorTime = 0.0f;
+	int32 LastChargeLabelStage = -1;
 
 	void ApplyStaticChromeAndTypography();
 	void ApplyTipsCopy();

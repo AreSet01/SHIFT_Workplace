@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -45,14 +46,18 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 	// 1. 数值标签（低精力 / 触及当日训话红线自动转警戒红）
 	if (Txt_Energy)
 	{
-		Txt_Energy->SetText(FText::FromString(FString::Printf(TEXT("精力 %d/%d"), Attr.Energy, MaxEnergy)));
+		Txt_Energy->SetText(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("SAN %d/%d"), Attr.Energy, MaxEnergy)
+			: FString::Printf(TEXT("精力 %d/%d"), Attr.Energy, MaxEnergy)));
 		Txt_Energy->SetColorAndOpacity(FSlateColor(
 			bLowEnergy ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
 
 	if (Txt_Blame)
 	{
-		Txt_Blame->SetText(FText::FromString(FString::Printf(TEXT("黑锅 %d/%d"), Attr.Blame, MaxBlame)));
+		Txt_Blame->SetText(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("BLAME %d/%d"), Attr.Blame, MaxBlame)
+			: FString::Printf(TEXT("黑锅 %d/%d"), Attr.Blame, MaxBlame)));
 		Txt_Blame->SetColorAndOpacity(FSlateColor(
 			bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
@@ -176,7 +181,7 @@ void UShiftStatusBarWidget::ApplyStaticChromeAndTypography()
 	ApplyTrackStyle(Border_BlameTrack);
 
 	// 4. Zpix 18pt 像素大字号（贴合 3D 电脑显示器 420x236 分辨率清晰可读）
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D MdShadow(2.0f, 2.0f);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Energy, FontAsset, ShiftPixelStyle::FontSizeLG, MdShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Blame, FontAsset, ShiftPixelStyle::FontSizeLG, MdShadow);

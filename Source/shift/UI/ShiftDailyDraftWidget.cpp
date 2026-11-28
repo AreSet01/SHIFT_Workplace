@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/BackgroundBlur.h"
@@ -121,12 +122,14 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
 	const TArray<FName>& DraftIds = Subsystem->GetPendingDraftPerkIds();
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
 	if (Txt_Title)
 	{
 		const FString DayName = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetDayNameText().ToString());
-		Txt_Title->SetText(FText::FromString(FString::Printf(TEXT("%s复盘 · 选择一项下班锦囊"), *DayName)));
+		Txt_Title->SetText(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("%s Wrap-Up - Pick 1 After-Hours Perk"), *DayName)
+			: FString::Printf(TEXT("%s复盘 · 选择一项下班锦囊"), *DayName)));
 		Txt_Title->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 	}
 
@@ -210,11 +213,15 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		// 2. 顶部类别条文案（落在卡框顶部的彩色标题带内）
 		if (SlotW.TxtHeaderTag)
 		{
-			const FString CatTag = bIsInstant ? TEXT("即时补给") : TEXT("常驻被动");
+			const FString CatTag = bIsInstant
+				? ShiftLoc::Str(TEXT("INSTANT"), TEXT("即时补给"))
+				: ShiftLoc::Str(TEXT("PASSIVE"), TEXT("常驻被动"));
 			const FString SubTag = ShiftPixelWidgetUtils::SanitizePixelString(Def.TagLabel.ToString());
 			const FString HeaderStr = SubTag.IsEmpty()
 				? CatTag
-				: FString::Printf(TEXT("%s · %s"), *CatTag, *SubTag);
+				: (ShiftLoc::IsEN()
+					? FString::Printf(TEXT("%s - %s"), *CatTag, *SubTag)
+					: FString::Printf(TEXT("%s · %s"), *CatTag, *SubTag));
 			SlotW.TxtHeaderTag->SetText(FText::FromString(HeaderStr));
 			SlotW.TxtHeaderTag->SetColorAndOpacity(FSlateColor(
 				bIsDarkPassive ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
@@ -301,7 +308,9 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			const FString FlavorClean = ShiftPixelWidgetUtils::SanitizePixelString(Def.FlavorText.ToString());
 			const FString FlavorQuoted = FlavorClean.IsEmpty()
 				? FString()
-				: FString::Printf(TEXT("「%s」"), *FlavorClean);
+				: (ShiftLoc::IsEN()
+					? FString::Printf(TEXT("\"%s\""), *FlavorClean)
+					: FString::Printf(TEXT("「%s」"), *FlavorClean));
 			const FString FlavorBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(FlavorQuoted, 16.5f);
 			SlotW.TxtFlavor->SetText(FText::FromString(FlavorBalanced));
 			SlotW.TxtFlavor->SetColorAndOpacity(FSlateColor(
@@ -330,9 +339,13 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		if (SlotW.TxtKeyHint)
 		{
 			const TCHAR* ChargeNote = (Def.Category == EShiftPerkCategory::Passive && Def.DailyCharges > 0)
-				? TEXT("每日限1次")
-				: (bIsInstant ? TEXT("一次性") : TEXT("全程常驻"));
-			SlotW.TxtKeyHint->SetText(FText::FromString(FString::Printf(TEXT("[%d] 选取 · %s"), i + 1, ChargeNote)));
+				? ShiftLoc::Pick(TEXT("1/Day"), TEXT("每日限1次"))
+				: (bIsInstant
+					? ShiftLoc::Pick(TEXT("One-Time"), TEXT("一次性"))
+					: ShiftLoc::Pick(TEXT("Always On"), TEXT("全程常驻")));
+			SlotW.TxtKeyHint->SetText(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("[%d] PICK - %s"), i + 1, ChargeNote)
+				: FString::Printf(TEXT("[%d] 选取 · %s"), i + 1, ChargeNote)));
 			SlotW.TxtKeyHint->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				SlotW.TxtKeyHint, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
@@ -560,7 +573,9 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 	UBorder* FooterHintPill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_DraftFooterHintPill"));
 	Txt_FooterHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_DraftFooterHint"));
 	Txt_FooterHint->SetJustification(ETextJustify::Center);
-	Txt_FooterHint->SetText(FText::FromString(TEXT("点击卡片或按数字键 [1] [2] [3] 选取")));
+	Txt_FooterHint->SetText(FText::FromString(ShiftLoc::Pick(
+		TEXT("Click a card or press [1] [2] [3] to pick"),
+		TEXT("点击卡片或按数字键 [1] [2] [3] 选取"))));
 	if (FooterHintPill)
 	{
 		FSlateBrush PillBrush;
@@ -594,7 +609,13 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 
 void UShiftDailyDraftWidget::ApplyStaticChromeAndTypography()
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
+	if (Txt_FooterHint)
+	{
+		Txt_FooterHint->SetText(FText::FromString(ShiftLoc::Pick(
+			TEXT("Click a card or press [1] [2] [3] to pick"),
+			TEXT("点击卡片或按数字键 [1] [2] [3] 选取"))));
+	}
 
 	if (Border_ModalFrame)
 	{

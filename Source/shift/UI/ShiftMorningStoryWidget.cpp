@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -86,13 +87,13 @@ namespace ShiftMorningStoryInternal
 	{
 		switch (Speaker)
 		{
-		case EShiftMorningSpeaker::Player: return TEXT("我");
-		case EShiftMorningSpeaker::Li:     return TEXT("小李");
-		case EShiftMorningSpeaker::Zhang:  return TEXT("老张");
-		case EShiftMorningSpeaker::Chen:   return TEXT("陈哥");
-		case EShiftMorningSpeaker::Boss:   return TEXT("王总监");
-		case EShiftMorningSpeaker::HR:     return TEXT("HR姐姐");
-		default:                           return TEXT("同事");
+		case EShiftMorningSpeaker::Player: return ShiftLoc::Str(TEXT("Me"), TEXT("我"));
+		case EShiftMorningSpeaker::Li:     return ShiftLoc::Str(TEXT("Leo"), TEXT("小李"));
+		case EShiftMorningSpeaker::Zhang:  return ShiftLoc::Str(TEXT("Hank"), TEXT("老张"));
+		case EShiftMorningSpeaker::Chen:   return ShiftLoc::Str(TEXT("Chad"), TEXT("陈哥"));
+		case EShiftMorningSpeaker::Boss:   return ShiftLoc::Str(TEXT("Director Vance"), TEXT("王总监"));
+		case EShiftMorningSpeaker::HR:     return ShiftLoc::Str(TEXT("HR Brenda"), TEXT("HR姐姐"));
+		default:                           return ShiftLoc::Str(TEXT("Colleague"), TEXT("同事"));
 		}
 	}
 
@@ -100,13 +101,13 @@ namespace ShiftMorningStoryInternal
 	{
 		switch (Speaker)
 		{
-		case EShiftMorningSpeaker::Player: return TEXT("超级全栈");
-		case EShiftMorningSpeaker::Li:     return TEXT("校招新人");
-		case EShiftMorningSpeaker::Zhang:  return TEXT("驻场开发");
-		case EShiftMorningSpeaker::Chen:   return TEXT("产品经理");
-		case EShiftMorningSpeaker::Boss:   return TEXT("部门总监");
-		case EShiftMorningSpeaker::HR:     return TEXT("人事专员");
-		default:                           return TEXT("同事");
+		case EShiftMorningSpeaker::Player: return ShiftLoc::Str(TEXT("Full-Stack Dev"), TEXT("超级全栈"));
+		case EShiftMorningSpeaker::Li:     return ShiftLoc::Str(TEXT("New Hire"), TEXT("校招新人"));
+		case EShiftMorningSpeaker::Zhang:  return ShiftLoc::Str(TEXT("Contractor"), TEXT("驻场开发"));
+		case EShiftMorningSpeaker::Chen:   return ShiftLoc::Str(TEXT("PM"), TEXT("产品经理"));
+		case EShiftMorningSpeaker::Boss:   return ShiftLoc::Str(TEXT("Director"), TEXT("部门总监"));
+		case EShiftMorningSpeaker::HR:     return ShiftLoc::Str(TEXT("HR Specialist"), TEXT("人事专员"));
+		default:                           return ShiftLoc::Str(TEXT("Colleague"), TEXT("同事"));
 		}
 	}
 
@@ -222,7 +223,8 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 	{
 		Border_ChapterRibbon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		Border_ChapterRibbon->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
-		Border_ChapterRibbon->SetPadding(FMargin(18.0f, 10.0f, 18.0f, 10.0f));
+		// T_UI_ModalHeader (192x64 @ 2x) 左右未拉伸装饰区各 36px（双竖金条+角铆钉），左右内边距 >=42px 彻底避让不遮挡
+		Border_ChapterRibbon->SetPadding(FMargin(42.0f, 11.0f, 42.0f, 11.0f));
 
 		Border_DayPill->SetContent(Txt_DayPill);
 		if (UHorizontalBoxSlot* S = RibbonRow->AddChildToHorizontalBox(Border_DayPill))
@@ -322,7 +324,7 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
 		}
 
-		Txt_DarkThoughtPill->SetText(FText::FromString(TEXT("内心 OS")));
+		Txt_DarkThoughtPill->SetText(FText::FromString(ShiftLoc::Pick(TEXT("INNER VOICE"), TEXT("内心 OS"))));
 		Border_DarkThoughtPill->SetContent(Txt_DarkThoughtPill);
 		Border_DarkThoughtPill->SetVisibility(ESlateVisibility::Collapsed);
 		if (UHorizontalBoxSlot* S = HeaderRow->AddChildToHorizontalBox(Border_DarkThoughtPill))
@@ -341,7 +343,7 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		}
 
-		Txt_SkipLabel->SetText(FText::FromString(TEXT("跳过早会")));
+		Txt_SkipLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SKIP STANDUP"), TEXT("跳过早会"))));
 		Txt_SkipLabel->SetJustification(ETextJustify::Center);
 		Btn_SkipStory->SetContent(Txt_SkipLabel);
 		if (UButtonSlot* BSlot = Cast<UButtonSlot>(Btn_SkipStory->GetContentSlot()))
@@ -471,7 +473,7 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		return;
 	}
 
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const int32 DayIdx = Subsystem->GetDayIndex();
 	const int32 LineIdx = Subsystem->GetMorningStoryLineIndex();
 	const int32 LineTotal = FMath::Max(1, Subsystem->GetMorningStoryLineCount());
@@ -513,10 +515,10 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 			ThemeAsset.Get(),
 			bDarkThought ? ShiftPixelStyle::PillRed() : ShiftPixelStyle::PillSky(),
 			FMargin(9.0f, 3.0f, 9.0f, 3.0f));
-		const FString DayPillStr = FString::Printf(
-			TEXT("DAY %d · %s"),
-			DayIdx + 1,
-			*ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetDayNameText().ToString()));
+		const FString DayStrClean = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetDayNameText().ToString());
+		const FString DayPillStr = ShiftLoc::IsEN()
+			? FString::Printf(TEXT("DAY %d - %s"), DayIdx + 1, *DayStrClean)
+			: FString::Printf(TEXT("DAY %d · %s"), DayIdx + 1, *DayStrClean);
 		Txt_DayPill->SetText(FText::FromString(DayPillStr));
 		Txt_DayPill->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_DayPill, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
@@ -524,7 +526,9 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 	if (Txt_ChapterSubtitle)
 	{
 		const FString SubClean = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetMorningChapterSubtitle().ToString());
-		Txt_ChapterSubtitle->SetText(FText::FromString(SubClean.IsEmpty() ? TEXT("晨间早会") : SubClean));
+		Txt_ChapterSubtitle->SetText(FText::FromString(SubClean.IsEmpty()
+			? ShiftLoc::Str(TEXT("Morning Standup"), TEXT("晨间早会"))
+			: SubClean));
 		Txt_ChapterSubtitle->SetColorAndOpacity(FSlateColor(bDarkThought ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::BrassHighlight()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ChapterSubtitle, FontAsset, ShiftPixelStyle::FontSizeMD, FVector2D(1.0f, 1.0f));
 	}
@@ -535,7 +539,9 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 			ThemeAsset.Get(),
 			bDarkThought ? ShiftPixelStyle::PillPurple() : ShiftPixelStyle::PillSlate(),
 			FMargin(8.0f, 3.0f, 8.0f, 3.0f));
-		Txt_ClockTag->SetText(FText::FromString(bDarkThought ? TEXT("腹黑模式 · 内心独白") : TEXT("09:00 早会")));
+		Txt_ClockTag->SetText(FText::FromString(bDarkThought
+			? ShiftLoc::Pick(TEXT("SHADY MODE - INNER VOICE"), TEXT("腹黑模式 · 内心独白"))
+			: ShiftLoc::Pick(TEXT("09:00 STANDUP"), TEXT("09:00 早会"))));
 		Txt_ClockTag->SetColorAndOpacity(FSlateColor(bDarkThought ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::SlateLight()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ClockTag, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 	}
@@ -621,6 +627,7 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		Border_DarkThoughtPill->SetVisibility(bDarkThought ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 		if (bDarkThought)
 		{
+			Txt_DarkThoughtPill->SetText(FText::FromString(ShiftLoc::Pick(TEXT("INNER VOICE"), TEXT("内心 OS"))));
 			ShiftPixelWidgetUtils::ApplyChipPill(Border_DarkThoughtPill, ThemeAsset.Get(), ShiftPixelStyle::PillRed(), FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 			Txt_DarkThoughtPill->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_DarkThoughtPill, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
@@ -644,6 +651,7 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 			ShiftPixelStyle::BgDark(),
 			1.0f);
 		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_SkipStory, FMargin(12.0f, 5.0f, 12.0f, 6.0f), 1.0f);
+		Txt_SkipLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SKIP STANDUP"), TEXT("跳过早会"))));
 		Txt_SkipLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::SlateLight()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_SkipLabel, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 	}
@@ -686,8 +694,9 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 				1.0f);
 			ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ShiftThought, FMargin(14.0f, 7.0f, 14.0f, 9.0f), 1.5f);
 
-			Txt_ShiftThoughtLabel->SetText(FText::FromString(
-				bDarkThought ? TEXT("[SHIFT] 切回职场客套话") : TEXT("[SHIFT] 偷看腹黑内心 OS")));
+			Txt_ShiftThoughtLabel->SetText(FText::FromString(bDarkThought
+				? ShiftLoc::Pick(TEXT("[SHIFT] Back to Polite"), TEXT("[SHIFT] 切回职场客套话"))
+				: ShiftLoc::Pick(TEXT("[SHIFT] Peek Inner Voice"), TEXT("[SHIFT] 偷看腹黑内心 OS"))));
 			Txt_ShiftThoughtLabel->SetColorAndOpacity(FSlateColor(
 				bDarkThought ? ShiftPixelStyle::PaperCream() : ShiftPixelStyle::BrassHighlight()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ShiftThoughtLabel, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
@@ -710,8 +719,9 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 			1.0f);
 		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_Continue, FMargin(16.0f, 7.0f, 16.0f, bIsLastLine ? 10.0f : 9.0f), 1.5f);
 
-		Txt_ContinueLabel->SetText(FText::FromString(
-			bIsLastLine ? TEXT("打卡开工 [Space] >>") : TEXT("继续 [Space] >")));
+		Txt_ContinueLabel->SetText(FText::FromString(bIsLastLine
+			? ShiftLoc::Pick(TEXT("CLOCK IN [Space] >>"), TEXT("打卡开工 [Space] >>"))
+			: ShiftLoc::Pick(TEXT("NEXT [Space] >"), TEXT("继续 [Space] >"))));
 		Txt_ContinueLabel->SetColorAndOpacity(FSlateColor(
 			bIsLastLine ? ShiftPixelStyle::InkDark() : ShiftPixelStyle::BrassHighlight()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(

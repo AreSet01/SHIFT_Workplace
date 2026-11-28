@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -246,12 +247,16 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 	{
 		if (bGone)
 		{
-			Txt_Name->SetText(FText::FromString(FString::Printf(TEXT("%s·离场"), *ShortName)));
+			Txt_Name->SetText(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s - GONE"), *ShortName)
+				: FString::Printf(TEXT("%s·离场"), *ShortName)));
 			Txt_Name->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Muted()));
 		}
 		else if (bInCoverSafeZone)
 		{
-			Txt_Name->SetText(FText::FromString(FString::Printf(TEXT("%s·顶班"), *ShortName)));
+			Txt_Name->SetText(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s - COVER"), *ShortName)
+				: FString::Printf(TEXT("%s·顶班"), *ShortName)));
 			Txt_Name->SetColorAndOpacity(FSlateColor(bBoomWarn ? ShiftPixelStyle::Orange() : ShiftPixelStyle::Lime()));
 		}
 		else
@@ -353,11 +358,11 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 			}
 			else if (bTargeted)
 			{
-				TagLabel = TEXT("背锅目标");
+				TagLabel = ShiftLoc::Pick(TEXT("TARGET"), TEXT("背锅目标"));
 			}
 			else if (bBoomWarn)
 			{
-				TagLabel = TEXT("满锅危!");
+				TagLabel = ShiftLoc::Pick(TEXT("MAX!"), TEXT("满锅危!"));
 			}
 			else
 			{
@@ -380,7 +385,7 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 
 void UShiftColleagueBadgeWidget::ApplyTypography()
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D SmShadow(1.0f, 1.0f);
 
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Name, FontAsset, ShiftPixelStyle::FontSizeSM, SmShadow);
@@ -490,12 +495,18 @@ FString UShiftColleagueBadgeWidget::GetCompactDebuffTagText(bool bJustBlamed) co
 	switch (ColleagueId)
 	{
 	case EShiftColleagueId::Li:
-		return bJustBlamed ? TEXT("背锅! 耗精翻倍") : TEXT("怨念:耗精翻倍");
+		return bJustBlamed
+			? ShiftLoc::Pick(TEXT("BLAME! 2x SAN"), TEXT("背锅! 耗精翻倍"))
+			: ShiftLoc::Pick(TEXT("GRUDGE: 2x SAN"), TEXT("怨念:耗精翻倍"));
 	case EShiftColleagueId::Zhang:
-		return bJustBlamed ? TEXT("背锅! 得KPI-1") : TEXT("摆烂:得KPI-1");
+		return bJustBlamed
+			? ShiftLoc::Pick(TEXT("BLAME! KPI-1"), TEXT("背锅! 得KPI-1"))
+			: ShiftLoc::Pick(TEXT("SLACK: KPI-1"), TEXT("摆烂:得KPI-1"));
 	case EShiftColleagueId::Chen:
-		return bJustBlamed ? TEXT("背锅! 背锅+1") : TEXT("报告:背锅+1");
+		return bJustBlamed
+			? ShiftLoc::Pick(TEXT("BLAME! +1 POT"), TEXT("背锅! 背锅+1"))
+			: ShiftLoc::Pick(TEXT("SNITCH: +1 POT"), TEXT("报告:背锅+1"));
 	default:
-		return TEXT("背锅命中!");
+		return ShiftLoc::Pick(TEXT("BLAME HIT!"), TEXT("背锅命中!"));
 	}
 }

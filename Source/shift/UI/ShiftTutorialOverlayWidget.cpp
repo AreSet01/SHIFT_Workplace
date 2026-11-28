@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -129,7 +130,7 @@ void UShiftTutorialOverlayWidget::NativeConstruct()
 	}
 	if (Btn_DraftDismiss)
 	{
-		Btn_DraftDismiss->OnClicked.AddUniqueDynamic(this, &UShiftTutorialOverlayWidget::OnSkipTutorialClicked);
+		Btn_DraftDismiss->OnClicked.AddUniqueDynamic(this, &UShiftTutorialOverlayWidget::OnDraftTipDismissClicked);
 	}
 }
 
@@ -145,7 +146,7 @@ void UShiftTutorialOverlayWidget::NativeDestruct()
 	}
 	if (Btn_DraftDismiss)
 	{
-		Btn_DraftDismiss->OnClicked.RemoveDynamic(this, &UShiftTutorialOverlayWidget::OnSkipTutorialClicked);
+		Btn_DraftDismiss->OnClicked.RemoveDynamic(this, &UShiftTutorialOverlayWidget::OnDraftTipDismissClicked);
 	}
 	Super::NativeDestruct();
 }
@@ -344,7 +345,7 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetVerticalAlignment(VAlign_Center);
 			S->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
 		}
-		Txt_HRRole->SetText(FText::FromString(TEXT("HR姐姐 · 培新官")));
+		Txt_HRRole->SetText(FText::FromString(ShiftLoc::Pick(TEXT("HR Brenda - Trainer"), TEXT("HR姐姐 · 培新官"))));
 		if (UHorizontalBoxSlot* S = TopMetaRow->AddChildToHorizontalBox(Txt_HRRole))
 		{
 			S->SetVerticalAlignment(VAlign_Center);
@@ -354,7 +355,7 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		}
 
-		Txt_SkipTutorial->SetText(FText::FromString(TEXT("跳过培新")));
+		Txt_SkipTutorial->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SKIP"), TEXT("跳过培新"))));
 		Txt_SkipTutorial->SetJustification(ETextJustify::Center);
 		Btn_SkipTutorial->SetContent(Txt_SkipTutorial);
 		if (UButtonSlot* BSlot = Cast<UButtonSlot>(Btn_SkipTutorial->GetContentSlot()))
@@ -455,12 +456,14 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 12.0f, 0.0f));
 		}
 
-		Txt_DraftTipTitle->SetText(FText::FromString(TEXT("HR姐姐 · 下班锦囊小贴士")));
+		Txt_DraftTipTitle->SetText(FText::FromString(ShiftLoc::Pick(TEXT("HR Brenda - Perk Tips"), TEXT("HR姐姐 · 下班锦囊小贴士"))));
 		if (UVerticalBoxSlot* S = DraftTextCol->AddChildToVerticalBox(Txt_DraftTipTitle))
 		{
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 3.0f));
 		}
-		Txt_DraftTipBody->SetText(FText::FromString(TEXT("左边 2 张是全周生效的【常驻被动】，右边 1 张是【一次性补给】；任选一张即结业！")));
+		Txt_DraftTipBody->SetText(FText::FromString(ShiftLoc::Pick(
+			TEXT("The 2 cards on the left are week-long [PASSIVES]; the 1 on the right is an [INSTANT] boost. Pick 1 to graduate!"),
+			TEXT("左边 2 张是全周生效的【常驻被动】，右边 1 张是【一次性补给】；任选一张即结业！"))));
 		Txt_DraftTipBody->SetAutoWrapText(true);
 		if (UVerticalBoxSlot* S = DraftTextCol->AddChildToVerticalBox(Txt_DraftTipBody))
 		{
@@ -473,7 +476,7 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 14.0f, 0.0f));
 		}
 
-		Txt_DraftDismiss->SetText(FText::FromString(TEXT("知道了")));
+		Txt_DraftDismiss->SetText(FText::FromString(ShiftLoc::Pick(TEXT("GOT IT"), TEXT("知道了"))));
 		Txt_DraftDismiss->SetJustification(ETextJustify::Center);
 		Btn_DraftDismiss->SetContent(Txt_DraftDismiss);
 		if (UButtonSlot* BSlot = Cast<UButtonSlot>(Btn_DraftDismiss->GetContentSlot()))
@@ -515,7 +518,29 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 
 void UShiftTutorialOverlayWidget::ApplyStaticTheme()
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
+	if (Txt_HRRole)
+	{
+		Txt_HRRole->SetText(FText::FromString(ShiftLoc::Pick(TEXT("HR Brenda - Trainer"), TEXT("HR姐姐 · 培新官"))));
+	}
+	if (Txt_SkipTutorial)
+	{
+		Txt_SkipTutorial->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SKIP"), TEXT("跳过培新"))));
+	}
+	if (Txt_DraftTipTitle)
+	{
+		Txt_DraftTipTitle->SetText(FText::FromString(ShiftLoc::Pick(TEXT("HR Brenda - Perk Tips"), TEXT("HR姐姐 · 下班锦囊小贴士"))));
+	}
+	if (Txt_DraftTipBody)
+	{
+		Txt_DraftTipBody->SetText(FText::FromString(ShiftLoc::Pick(
+			TEXT("The 2 cards on the left are week-long [PASSIVES]; the 1 on the right is an [INSTANT] boost. Pick 1 to graduate!"),
+			TEXT("左边 2 张是全周生效的【常驻被动】，右边 1 张是【一次性补给】；任选一张即结业！"))));
+	}
+	if (Txt_DraftDismiss)
+	{
+		Txt_DraftDismiss->SetText(FText::FromString(ShiftLoc::Pick(TEXT("GOT IT"), TEXT("知道了"))));
+	}
 
 	if (Img_FocusArrow)
 	{
@@ -650,7 +675,7 @@ void UShiftTutorialOverlayWidget::SyncSpotlightLayout(const FShiftTutorialSpotli
 		LastRenderedStep = InLayout.Step;
 	}
 
-	// 1. 仅展示 DailyDraft 顶部无压暗轻提示横幅
+	// 1. 仅展示顶部无压暗轻提示横幅（DailyDraft 锦囊提示 或 首次触发「软柿子惯性」提醒）
 	if (!InLayout.bShowSpotlight && InLayout.bShowDailyDraftBanner)
 	{
 		SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -664,6 +689,8 @@ void UShiftTutorialOverlayWidget::SyncSpotlightLayout(const FShiftTutorialSpotli
 		if (Img_FocusArrow)            { Img_FocusArrow->SetVisibility(ESlateVisibility::Collapsed); }
 		if (Border_MentorCard)         { Border_MentorCard->SetVisibility(ESlateVisibility::Collapsed); }
 		UpdateDraftTipBanner(InLayout);
+		const bool bDraftButtonsActive = Border_DraftTipBanner && Border_DraftTipBanner->IsVisible();
+		ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_DraftDismiss, bDraftButtonsActive, 0.94f);
 		return;
 	}
 
@@ -1152,12 +1179,46 @@ void UShiftTutorialOverlayWidget::UpdateDraftTipBanner(const FShiftTutorialSpotl
 	{
 		return;
 	}
+
+	const bool bAlertMode = Layout.bTopTipIsSoftTarget;
+	ShiftTutorialOverlayInternal::ApplyOutlinedBox(
+		Border_DraftTipBanner,
+		bAlertMode ? ShiftPixelStyle::FromHex(TEXT("#3B0E1A")) : FLinearColor(0.07f, 0.10f, 0.19f, 0.94f),
+		bAlertMode ? ShiftPixelStyle::Red() : ShiftPixelStyle::BrassGold(),
+		2.5f);
+	Border_DraftTipBanner->SetPadding(FMargin(16.0f, 10.0f, 16.0f, 10.0f));
+
 	if (Img_DraftHRAvatar)
 	{
+		UTexture2D* HRAvatar = ThemeAsset
+			? ((bAlertMode && ThemeAsset->Spr_HR_Angry) ? ThemeAsset->Spr_HR_Angry.Get() : ThemeAsset->Spr_HR.Get())
+			: nullptr;
 		ShiftPixelWidgetUtils::ApplyCrispImage(
 			Img_DraftHRAvatar,
-			ThemeAsset ? ThemeAsset->Spr_HR.Get() : nullptr,
+			HRAvatar,
 			FVector2D(44.0f, 44.0f));
+	}
+	if (Txt_DraftTipTitle)
+	{
+		const FString TitleStr = !Layout.TopTipTitle.IsEmpty()
+			? Layout.TopTipTitle
+			: ShiftLoc::Str(TEXT("HR Brenda - Perk Tips"), TEXT("HR姐姐 · 下班锦囊小贴士"));
+		Txt_DraftTipTitle->SetText(FText::FromString(TitleStr));
+		Txt_DraftTipTitle->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
+	}
+	if (Txt_DraftTipBody)
+	{
+		const FString BodyStr = !Layout.TopTipBody.IsEmpty()
+			? Layout.TopTipBody
+			: ShiftLoc::Str(
+				TEXT("The 2 cards on the left are week-long [PASSIVES]; the 1 on the right is an [INSTANT] boost. Pick 1 to graduate!"),
+				TEXT("左边 2 张是全周生效的【常驻被动】，右边 1 张是【一次性补给】；任选一张即结业！"));
+		Txt_DraftTipBody->SetText(FText::FromString(BodyStr));
+		Txt_DraftTipBody->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
+	}
+	if (Txt_DraftDismiss)
+	{
+		Txt_DraftDismiss->SetText(FText::FromString(ShiftLoc::Pick(TEXT("GOT IT"), TEXT("知道了"))));
 	}
 	Border_DraftTipBanner->SetVisibility(Layout.bShowDailyDraftBanner
 		? ESlateVisibility::SelfHitTestInvisible
@@ -1180,6 +1241,23 @@ void UShiftTutorialOverlayWidget::OnSkipTutorialClicked()
 	if (UShiftGameSubsystem* GS = GetShiftSubsystem())
 	{
 		GS->SkipTutorial();
+	}
+	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
+}
+
+void UShiftTutorialOverlayWidget::OnDraftTipDismissClicked()
+{
+	ShiftPixelWidgetUtils::PlayUISound(this, ThemeAsset.Get(), ShiftPixelWidgetUtils::EShiftUISoundKind::Click, 0.88f, 1.02f);
+	if (UShiftGameSubsystem* GS = GetShiftSubsystem())
+	{
+		if (GS->IsSoftTargetTipActive())
+		{
+			GS->DismissSoftTargetTip();
+		}
+		else
+		{
+			GS->SkipTutorial();
+		}
 	}
 	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 }

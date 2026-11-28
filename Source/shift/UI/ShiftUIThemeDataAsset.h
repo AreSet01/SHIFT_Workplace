@@ -27,6 +27,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Font")
 	TObjectPtr<UObject> PixelFontAsset;
 
+	/** 英文比例像素字体资产（默认回退 /Game/UI/Fonts/Font_ShiftPixel_EN 或 F_ShiftPixel_EN） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Font")
+	TObjectPtr<UObject> PixelFontAsset_EN;
+
 	// =========================================================================
 	// 2. 角色头像 (7 张低锅常态 + 7 张高锅破防/暴怒态 = 14 张 128x128)
 	// =========================================================================
@@ -150,6 +154,27 @@ public:
 	/** 开始标题界面双面像素 Logo：里·腹黑态《谁爱上谁上！》（640x240 @ 2x） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|TitleScreen")
 	TObjectPtr<UTexture2D> UI_TitleLogo_Dark;
+
+	/** 开始标题界面英文双面像素 Logo：表·老实态 "LIVE TO WORK"（640x240 @ 2x） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|TitleScreen")
+	TObjectPtr<UTexture2D> UI_TitleLogo_Normal_EN;
+
+	/** 开始标题界面英文双面像素 Logo：里·腹黑态 "NOT MY JOB!"（640x240 @ 2x） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|TitleScreen")
+	TObjectPtr<UTexture2D> UI_TitleLogo_Dark_EN;
+
+	/** 3D 办公室墙面海报贴图（中英文动态切换） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Stage3D")
+	TObjectPtr<UTexture2D> Poster_Align_ZH;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Stage3D")
+	TObjectPtr<UTexture2D> Poster_Align_EN;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Stage3D")
+	TObjectPtr<UTexture2D> Poster_KPI_ZH;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Stage3D")
+	TObjectPtr<UTexture2D> Poster_KPI_EN;
 
 	// =========================================================================
 	// 4. 面板外壳与暗角 (9 张存量 + 1 张 V3 桌面电脑职聊弹窗)
@@ -405,6 +430,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Audio")
 	TSoftObjectPtr<USoundBase> SFX_GameOver;
 
+	/** [V5] 可选音效：二段 [SHIFT] 长按蓄力上升嗡鸣 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Audio")
+	TSoftObjectPtr<USoundBase> SFX_ShiftCharge;
+
+	/** [V5] 可选音效：每满 3 连顺风轻奖励清脆琶音 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|Theme|Audio")
+	TSoftObjectPtr<USoundBase> SFX_ComboBonus;
+
 	/** 按反馈分级解析可选音效（未配置时返回 nullptr，静默跳过） */
 	UFUNCTION(BlueprintPure, Category = "Shift|Theme|Audio")
 	USoundBase* ResolveFeedbackSFX(EShiftFeedbackCue Cue) const;
@@ -436,6 +469,14 @@ public:
 
 	/** 尝试加载 /Game/Blueprint/UI/DA_ShiftUITheme，若不存在则构造临时默认主题并补全资产 */
 	static UShiftUIThemeDataAsset* LoadOrCreateDefaultTheme(UObject* Outer = nullptr);
+
+	/** 返回当前激活语言对应的像素字体资产 */
+	UFUNCTION(BlueprintPure, Category = "Shift|Theme")
+	UObject* GetActivePixelFont() const;
+
+	/** 返回当前激活语言及表/里态对应的标题像素 Logo 贴图 */
+	UFUNCTION(BlueprintPure, Category = "Shift|Theme")
+	UTexture2D* GetActiveTitleLogo(bool bDarkMode) const;
 
 	/** [V3 核心] 从发言人姓名/职级解析其对应的在座同事 ID（非在座高层/HR 返回 EShiftColleagueId::None） */
 	UFUNCTION(BlueprintPure, Category = "Shift|Theme")

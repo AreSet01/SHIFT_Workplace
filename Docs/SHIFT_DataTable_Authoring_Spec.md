@@ -13,19 +13,23 @@
 
 ## 1. 目标资产拓扑与挂载关系
 
-当前关卡 GameMode（`/Game/Blueprint/Core/BP_ShiftGameMode`）已绑定全局配置资产 `/Game/Blueprint/Data/DA_ShiftConfig`，但 `DA_ShiftConfig` 的 4 张 `UDataTable` 槽位目前均为 `null`（运行时退回 C++ 测试桩 `InitMinimalTestStubData()`）。
+当前关卡 GameMode（`/Game/Blueprint/Core/BP_ShiftGameMode`）已绑定全局配置资产 `/Game/Blueprint/Data/DA_ShiftConfig`，全部 **8 张正式 DataTable** 均存放于 `/Game/Table/`，源 CSV 统一存放于 `E:\SHIFT\DesignData\`，并已显式挂载到 `DA_ShiftConfig`（同时 `UShiftGameDataAsset::LoadOrInitData()` 会在槽位留空时自动按 `/Game/Table/DT_Shift*` 路径加载，C++ 内不再保留重复的正式文案硬编码）：
 
-配表 Agent 需创建以下 **4 张 DataTable**，并同时挂载到 `DA_ShiftConfig`：
-
-| DataTable 资产路径 | 绑定 RowStruct 路径 | `DA_ShiftConfig` 属性名 | 推荐行数 | 用途 |
+| DataTable 资产路径 | 绑定 RowStruct 路径 | `DA_ShiftConfig` 属性名 | 当前行数 | 用途 |
 |---|---|---|---|---|
-| `/Game/Blueprint/Data/DT_ShiftColleagues` | `/Script/shift.ShiftColleagueDefinition` | `ColleagueTable` | **严格 3 行** | 3 位替罪羊同事档案、发火惩罚与日终顶班规则 |
-| `/Game/Blueprint/Data/DT_ShiftEvents` | `/Script/shift.ShiftEventDefinition` | `EventTable` | **18 ~ 24 行** | 阶段突发职场事件池（A/B/C 三类） |
-| `/Game/Blueprint/Data/DT_ShiftCards` | `/Script/shift.ShiftCardDefinition` | `CardTable` | **12 ~ 16 行** | 双面手牌池（正面认怂 / 背面腹黑甩锅） |
-| `/Game/Blueprint/Data/DT_ShiftReplies` | `/Script/shift.ShiftReplyBranch` | `ReplyTable` | **50 ~ 72 行** | 出牌后的二段交锋分支池（按 `ReplyGroupId` 分组） |
+| `/Game/Table/DT_ShiftColleagues` | `/Script/shift.ShiftColleagueDefinition` | `ColleagueTable` | **严格 3 行** | 3 位同事档案、发火/顶班规则与甩锅怨念负面文案 |
+| `/Game/Table/DT_ShiftEvents` | `/Script/shift.ShiftEventDefinition` | `EventTable` | **21 行** | 阶段突发职场事件池（含 `ConciseText` 气泡折叠精炼句） |
+| `/Game/Table/DT_ShiftCards` | `/Script/shift.ShiftCardDefinition` | `CardTable` | **14 行** | 双面手牌池（正反面均含 `ConciseDesc` 悬停精炼短句） |
+| `/Game/Table/DT_ShiftReplies` | `/Script/shift.ShiftReplyBranch` | `ReplyTable` | **56 行** | 出牌后的二段交锋分支池（按 `ReplyGroupId` 分组） |
+| `/Game/Table/DT_ShiftPerks` | `/Script/shift.ShiftPerkDefinition` | `PerkTable` | **17 行** | 每日下班 3 选 1 职场锦囊池（10 常驻被动 + 7 一次性即时） |
+| `/Game/Table/DT_ShiftMorningStory` | `/Script/shift.ShiftMorningLineDefinition` | `MorningStoryTable` | **29 行** | 每日早会小剧场（19 行五天主线 + 1 行周五双离职替身 + 9 行昨日局势动态彩蛋） |
+| `/Game/Table/DT_ShiftRichKeywords` | `/Script/shift.ShiftRichKeywordRule` | `RichKeywordTable` | **97 行** | 气泡/职聊富文本高信号关键词自动高亮词库（同时支持文案手写 `<kw>/<warn>/<col>/<dim>` 标签覆盖） |
+| `/Game/Table/DT_ShiftPlaystyleTitles` | `/Script/shift.ShiftPlaystyleTitleDefinition` | `PlaystyleTitleTable` | **14 行** | 周五通关/失败职场周报打法称号评定条件与文案 |
 
-> **关键警告（不可部分挂载）**：
-> `UShiftGameDataAsset::LoadOrInitData()` 会先执行 `InitMinimalTestStubData()`，再对**每个非空 DataTable 单独清空并覆写对应缓存**。若只挂了 `CardTable` 而 `ReplyTable` 仍为空，`Card.ReplyGroupId` 将在测试桩回复池中查不到任何分支，导致所有卡牌跳过二段交锋！**4 张表必须同时挂载完毕。**
+> **关键注意事项**：
+> - `Card.FrontSide.ReplyGroupId` / `BackSide.ReplyGroupId` 须在 `DT_ShiftReplies` 中存在对应分组。
+> - `DT_ShiftEvents.ConciseText` 留空或与 `DialogueText` 相同时，气泡/职聊窗直接显示全文并隐藏「展开原文 ▼」。
+> - 任意事件/追问台词若手写了 `<kw>词</>`、`<warn>词</>` 或 `<col>词</>`，UI 优先按手写标签渲染；未手写时自动按 `DT_ShiftRichKeywords` 词库高亮最多 3 处。
 
 ---
 
@@ -173,6 +177,12 @@ flowchart TD
 | `CoverShiftMinBlame` | `int32` (`>= 1`) | 是 | 顶班生效最低锅数，默认 `1`（安全区 `[1, 3]`）。 |
 | `CoverShiftEffectType` | `EShiftCoverShiftEffectType` | 是 | 建议保持 3 人各司一职：小李 `ShieldLowKPIOvertime`、老张 `ModifyPlayerAttributes`、陈哥 `ShieldHighBlameScolding`。 |
 | `CoverShiftBonus` | `FShiftStateAttribute` | 条件 | 仅 `ModifyPlayerAttributes` 生效（如老张 `{"KPI":0,"Energy":0,"Blame":-1}`）；其余填全 0。 |
+| `DebuffType` | `EShiftColleagueDebuffType` | 是 | 甩锅给该同事后触发的怨念效果类型（`Li_DoubleEnergyLoss` / `Zhang_ReduceKPIGain` / `Chen_ExtraBlameGain`）。 |
+| `DebuffTitle` | `FText` | 是 | 怨念短标题（如 `小李怨念`、`老张摆烂`、`陈哥小报告`）。 |
+| `DebuffShortRule` | `FText` | 是 | 工位底栏徽章上的规则短签（如 `下次耗精翻倍`、`下次得KPI-1`、`下次背锅+1`）。 |
+| `DebuffDesc` | `FText` | 是 | 鼠标悬停怨念徽章时的完整规则描述。 |
+| `DebuffGrantToast` | `FText` | 是 | 甩锅生效附加怨念时的白板回显短提示。 |
+| `DebuffCardHint` | `FText` | 是 | 悬停受影响手牌时的预警短句（如 `小李怨念:本牌耗精翻倍`）。 |
 
 **标准参考 JSON 行示例**：
 ```json
@@ -208,7 +218,8 @@ flowchart TD
 | `EventType` | `EShiftEventType` | 是 | `"TypeA"` / `"TypeB"` / `"TypeC"`；三类均必须至少有 1 行（推荐各 ≥ 6 行）。 |
 | `SpeakerName` | `FText` | 是 | 2–5 字说话人名（**驱动头像路由**，见第 4.1 节关键词表）。 |
 | `SpeakerRole` | `FText` | 是 | 2–6 字职称，**不要自带前导 `"· "`**（UI 会自动拼成 `· 部门总监`）。 |
-| `DialogueText` | `FText` | 是 | 18–42 字事件台词（事件框 15pt 显示 2–3 行），需明确体现事件类型氛围，让玩家一眼识别是推进/翻车/横事。 |
+| `DialogueText` | `FText` | 是 | 18–48 字完整事件台词（点击气泡「展开原文 ▼」后以丝滑手风琴动画展示）。 |
+| `ConciseText` | `FText` | 否 | 12–24 字折叠态默认精炼核心句；留空或与 `DialogueText` 相同时直接展示全文并自动隐藏「展开原文 ▼」。 |
 | `RawPunish` | `FShiftStateAttribute` | 是 | 不出牌直接按 `[Space]` 硬扛摸鱼时的属性变化。 |
 | `RawReplyText` | `FText` | 是 | 12–28 字硬扛后的吐槽反馈（显示在右下角 2.4 秒回显胶囊，单行不折行）。 |
 
@@ -252,7 +263,8 @@ flowchart TD
 |---|---|---|---|
 | `CardAttribute` | `FShiftStateAttribute` | 是 | 打出此面立即结算的**一段属性变化**。 |
 | `CardType` | `FText` | 是 | **2–4 汉字**态度短签（如 `认怂`、`自扛`、`摸鱼`、`画饼`、`甩锅`、`背刺`）；若写成 `甩锅·老张`，UI 会自动剥离 `·老张` 只显示 `甩锅`。 |
-| `CardDesc` | `FText` | 是 | **10–22 汉字**玩家出牌话术（12pt 气泡内 2–3 行）。 |
+| `CardDesc` | `FText` | 是 | **10–24 汉字**玩家出牌完整话术。 |
+| `ConciseDesc` | `FText` | 否 | **8–18 汉字**卡面悬停与拖拽虚影展示的精炼短句；留空时自动回退使用 `CardDesc`。 |
 | `TargetColleagueId` | `EShiftColleagueId` | 是 | 一段甩锅目标（`"None"` / `"Li"` / `"Zhang"` / `"Chen"`）。 |
 | `ColleagueBlame` | `int32` | 是 | 一段给该同事增加的锅数（`TargetColleagueId == "None"` 时填 `0`；否则通常为 `1` 或 `2`，也可做安抚牌填 `-1`）。 |
 | `ReplyGroupId` | `FName` | 是 | **外键**：关联 `DT_ShiftReplies` 中同 `ReplyGroupId` 的回复分支池。推荐命名：`rg_{CardId}_front`、`rg_{CardId}_back`。 |
@@ -386,6 +398,22 @@ flowchart TD
   }
 ]
 ```
+
+---
+
+### 3.6 新增 3 张内容配表（早会剧场 / 富文本词库 / 结局称号）
+
+1. **`DT_ShiftMorningStory`（`/Script/shift.ShiftMorningLineDefinition`）**
+   - 统一维护五天固定早会剧本（`TriggerType = ScheduledDay`，按 `DayIndex = 0..4` 与 `LineOrder` 升序播放）与昨日局势动态彩蛋（`DayIndex = -1` 表示周二~周五通用，按 `ReactivePriority` 升序匹配最高优 1 条自动插在主角收尾前）。
+   - `TriggerType` 支持：`ScheduledDay`、`ColleaguesLeftMultiple`、`ColleagueNewlyLeft`、`YesterdayOvertime`、`HighPlayerBlame`、`YesterdayCoverShift`、`FridayBothColleaguesLeft`。
+   - 角色已爆煲离场时自动使用 `FallbackSpeakerIfLeft` + `FallbackLineIfLeft` 防穿帮；主角行配置 `DarkThoughtText` 即可在早会中点亮 `[SHIFT]` 偷看内心 OS。
+
+2. **`DT_ShiftRichKeywords`（`/Script/shift.ShiftRichKeywordRule`）**
+   - 列：`Keyword`（关键词）、`StyleTag`（`kw` / `warn` / `col` / `dim`）、`SortOrder`（匹配优先级，长词建议靠前）。
+   - 若台词中已手写 `<kw>词</>`、`<warn>词</>`、`<col>词</>` 或 `<dim>词</>`，UI 直接保留手写标记；未手写时自动按本表高亮最多 3 处。
+
+3. **`DT_ShiftPlaystyleTitles`（`/Script/shift.ShiftPlaystyleTitleDefinition`）**
+   - 列：`Priority`（升序命中第一条）、`OutcomeFilter`（`Any` / `VictoryOnly` / `DefeatOnly`）、`bRequireEnergyZero`、`bRequireNearLimitOrSecondWind`、数值门槛列（`MinTotalKPI`、`MinShiftCount`、`MinBlamePassCount`、`MaxBlamePassCount`、`MinSlackCount`、`MinCoverShiftCount`、`MinColleaguesLeft`、`MaxColleaguesLeft`，填 `-1` 表示不限制）、`TitleText`。
 
 ---
 

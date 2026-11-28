@@ -941,6 +941,64 @@ def gen_game_over() -> np.ndarray:
     return finalize_audio(add_room_verb(buf, 0.20, bright_hz=4200.0), target_peak_db=-2.0)
 
 
+def gen_shift_charge() -> np.ndarray:
+    """NEW V5: Rising desk-slam tension charge hum (tightening synth swell + subtle mechanical spring)."""
+    rng = np.random.default_rng(222)
+    dur = 0.52
+    t = make_time(dur)
+    n = len(t)
+    u = np.linspace(0.0, 1.0, n)
+
+    # 1. Rising sub-bass pressure glide (92 Hz -> 240 Hz)
+    f_sub = 92.0 * (2.6 ** (u ** 1.35))
+    ph_sub = phase_from_freq(f_sub, n)
+    sub = 0.65 * np.sin(ph_sub) + 0.35 * osc_triangle_phase(ph_sub * 2.0)
+
+    # 2. Tense resonant filter sweep sawtooth (courtroom build-up)
+    f_lead = 184.0 * (2.15 ** (u ** 1.45))
+    ph_lead = phase_from_freq(f_lead, n)
+    raw = 0.55 * osc_saw_phase(ph_lead) + 0.45 * osc_pulse_phase(ph_lead, 0.32)
+    fc = 320.0 + 2600.0 * (u ** 1.8)
+    swell = svf_time_varying(raw, fc, q=2.8, mode="lowpass")
+
+    # 3. Crisp rhythmic micro-ticks accelerating as charge nears peak
+    ticks = np.zeros(n, dtype=np.float64)
+    for st in [0.06, 0.16, 0.25, 0.33, 0.40, 0.46]:
+        t_k = make_time(0.014)
+        k = biquad_filter(rng.standard_normal(len(t_k)), "bandpass", 3600.0 + st * 2800.0, 3.0) * env_exp(t_k, 0.0003, 0.0025)
+        place(ticks, k, st, 0.25 + st * 0.45)
+
+    env = (u ** 0.75) * (1.0 - 0.15 * np.exp(-(1.0 - u) * 18.0))
+    fade_out = min(n, int(0.025 * SR))
+    env[-fade_out:] *= np.linspace(1.0, 0.0, fade_out)
+
+    buf = (sub * 0.62 + swell * 0.52) * env + ticks * 0.55
+    return finalize_audio(add_room_verb(buf, 0.12), target_peak_db=-4.0)
+
+
+def gen_combo_bonus() -> np.ndarray:
+    """NEW V5: Crisp Balatro-inspired 3-streak golden chime reward arpeggio (sparkling, uplifting!)."""
+    rng = np.random.default_rng(223)
+    buf = np.zeros(int(0.42 * SR), dtype=np.float64)
+
+    # Sparkling E-major9 rising bell triad + octave shimmer (E5 -> G#5 -> B5 -> E6 -> G#6)
+    notes = [
+        (0.000, 76, 0.48),
+        (0.042, 80, 0.54),
+        (0.084, 83, 0.60),
+        (0.126, 88, 0.72),
+        (0.168, 92, 0.56),
+    ]
+    for st, m, amp in notes:
+        bell = fm_tone(midi_to_hz(m), 0.24, mod_ratio=3.0, mod_index_start=2.4, mod_index_end=0.12,
+                       index_tau_s=0.024, amp_tau_s=0.095, pitch_bend_start=0.97, bend_tau_s=0.010)
+        pluck = karplus_pluck(midi_to_hz(m), 0.14, brightness=0.68, decay=0.96, rng=rng)
+        place(buf, bell, st, amp * 0.78)
+        place(buf, pluck, st, amp * 0.28)
+
+    return finalize_audio(add_room_verb(buf, 0.16, bright_hz=6200.0), target_peak_db=-2.4)
+
+
 RECIPES = [
     ("SW_SFX_CardPlay",       gen_card_play,        "切题出牌（甩牌破风+木桌拍击+清脆三连闪）"),
     ("SW_SFX_GlobalFlip",     gen_global_flip,      "全局 SHIFT 翻面（机械大键+4张错峰翻牌+两面派滑音）"),
@@ -963,6 +1021,8 @@ RECIPES = [
     ("SW_SFX_UIClick",        gen_ui_click,         "[新增] 全界面通用按钮/设置切换（润轴机械键帽咔哒）"),
     ("SW_SFX_UICancel",       gen_ui_cancel,        "[新增] 返回/关闭/跳过/收起（下行机械软退音）"),
     ("SW_SFX_ClockPunch",     gen_clock_punch,      "[新增] 打卡上班/摸鱼打卡结束阶段（机械打卡机咔嚓+铜铃叮）"),
+    ("SW_SFX_ShiftCharge",    gen_shift_charge,     "[V5新增] 二段 SHIFT 长按蓄力压迫低频嗡鸣"),
+    ("SW_SFX_ComboBonus",     gen_combo_bonus,      "[V5新增] 职场顺风 3 连准轻奖励闪耀琶音"),
 ]
 
 

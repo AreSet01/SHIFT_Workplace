@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -18,6 +19,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Font.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Text/TextLayout.h"
@@ -122,22 +124,24 @@ void UShiftTitleOverlayWidget::NativeConstruct()
 	Super::NativeConstruct();
 	EnsureWidgetTreeBuilt();
 
-	if (Btn_StartGame)   { Btn_StartGame->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnStartClicked); }
-	if (Btn_Manual)      { Btn_Manual->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnManualClicked); }
-	if (Btn_Settings)    { Btn_Settings->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnSettingsClicked); }
-	if (Btn_Quit)        { Btn_Quit->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnQuitClicked); }
-	if (Btn_ShiftKeycap) { Btn_ShiftKeycap->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnShiftKeycapClicked); }
+	if (Btn_StartGame)      { Btn_StartGame->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnStartClicked); }
+	if (Btn_Manual)         { Btn_Manual->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnManualClicked); }
+	if (Btn_Settings)       { Btn_Settings->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnSettingsClicked); }
+	if (Btn_Quit)           { Btn_Quit->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnQuitClicked); }
+	if (Btn_ShiftKeycap)    { Btn_ShiftKeycap->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnShiftKeycapClicked); }
+	if (Btn_LanguageToggle) { Btn_LanguageToggle->OnClicked.AddUniqueDynamic(this, &UShiftTitleOverlayWidget::OnLanguageToggleClicked); }
 
 	ApplyDualModeVisuals(bLastRenderedDarkMode);
 }
 
 void UShiftTitleOverlayWidget::NativeDestruct()
 {
-	if (Btn_StartGame)   { Btn_StartGame->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnStartClicked); }
-	if (Btn_Manual)      { Btn_Manual->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnManualClicked); }
-	if (Btn_Settings)    { Btn_Settings->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnSettingsClicked); }
-	if (Btn_Quit)        { Btn_Quit->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnQuitClicked); }
-	if (Btn_ShiftKeycap) { Btn_ShiftKeycap->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnShiftKeycapClicked); }
+	if (Btn_StartGame)      { Btn_StartGame->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnStartClicked); }
+	if (Btn_Manual)         { Btn_Manual->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnManualClicked); }
+	if (Btn_Settings)       { Btn_Settings->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnSettingsClicked); }
+	if (Btn_Quit)           { Btn_Quit->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnQuitClicked); }
+	if (Btn_ShiftKeycap)    { Btn_ShiftKeycap->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnShiftKeycapClicked); }
+	if (Btn_LanguageToggle) { Btn_LanguageToggle->OnClicked.RemoveDynamic(this, &UShiftTitleOverlayWidget::OnLanguageToggleClicked); }
 
 	Super::NativeDestruct();
 }
@@ -197,9 +201,10 @@ void UShiftTitleOverlayWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		if (!Btn || !Btn->IsVisible()) { continue; }
 
 		float HoverPitch = 1.0f;
-		if (Btn == Btn_StartGame)        { HoverPitch = 1.06f; }
-		else if (Btn == Btn_Quit)        { HoverPitch = 0.92f; }
-		else if (Btn == Btn_ShiftKeycap) { HoverPitch = 1.04f; }
+		if (Btn == Btn_StartGame)           { HoverPitch = 1.06f; }
+		else if (Btn == Btn_Quit)           { HoverPitch = 0.92f; }
+		else if (Btn == Btn_ShiftKeycap)    { HoverPitch = 1.04f; }
+		else if (Btn == Btn_LanguageToggle) { HoverPitch = 1.08f; }
 		ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn, Btn->GetIsEnabled(), HoverPitch);
 
 		const bool bPressed = Btn->IsPressed();
@@ -349,6 +354,23 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 			LogoSlot->SetAutoSize(true);
 			LogoSlot->SetPosition(FVector2D(0.0, 26.0));
 			LogoSlot->SetZOrder(2);
+		}
+	}
+
+	// 2B. Top-right crisp pixel language pill [EN | 中文]
+	Btn_LanguageToggle = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("Btn_TitleLanguageToggle"));
+	Txt_LanguageToggleLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_TitleLanguageToggleLabel"));
+	if (Btn_LanguageToggle && Txt_LanguageToggleLabel)
+	{
+		Txt_LanguageToggleLabel->SetJustification(ETextJustify::Center);
+		Btn_LanguageToggle->SetContent(Txt_LanguageToggleLabel);
+		if (UCanvasPanelSlot* LangSlot = RootCanvas->AddChildToCanvas(Btn_LanguageToggle))
+		{
+			LangSlot->SetAnchors(FAnchors(1.0f, 0.0f, 1.0f, 0.0f));
+			LangSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+			LangSlot->SetAutoSize(true);
+			LangSlot->SetPosition(FVector2D(-28.0, 24.0));
+			LangSlot->SetZOrder(5);
 		}
 	}
 
@@ -545,18 +567,20 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 	}
 
 	AnimatedButtons.Reset();
-	if (Btn_ShiftKeycap) { AnimatedButtons.Add({ Btn_ShiftKeycap, 0.0f, false, 3.0f, 0.04f }); }
-	if (Btn_StartGame)   { AnimatedButtons.Add({ Btn_StartGame,   0.0f, false, 5.0f, 0.055f }); }
-	if (Btn_Manual)      { AnimatedButtons.Add({ Btn_Manual,      0.0f, false, 4.0f, 0.045f }); }
-	if (Btn_Settings)    { AnimatedButtons.Add({ Btn_Settings,    0.0f, false, 4.0f, 0.045f }); }
-	if (Btn_Quit)        { AnimatedButtons.Add({ Btn_Quit,        0.0f, false, 4.0f, 0.045f }); }
+	if (Btn_ShiftKeycap)    { AnimatedButtons.Add({ Btn_ShiftKeycap,    0.0f, false, 3.0f, 0.04f }); }
+	if (Btn_StartGame)      { AnimatedButtons.Add({ Btn_StartGame,      0.0f, false, 5.0f, 0.055f }); }
+	if (Btn_Manual)         { AnimatedButtons.Add({ Btn_Manual,         0.0f, false, 4.0f, 0.045f }); }
+	if (Btn_Settings)       { AnimatedButtons.Add({ Btn_Settings,       0.0f, false, 4.0f, 0.045f }); }
+	if (Btn_Quit)           { AnimatedButtons.Add({ Btn_Quit,           0.0f, false, 4.0f, 0.045f }); }
+	if (Btn_LanguageToggle) { AnimatedButtons.Add({ Btn_LanguageToggle, 0.0f, false, 3.0f, 0.045f }); }
 }
 
 void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 {
 	using namespace ShiftTitleOverlayInternal;
 
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
+	const UObject* CjkCapableFont = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : FontAsset;
 
 	// 1. 平滑上下纵向渐隐暗影托底（1x64 渐隐贴图，边缘柔和过渡至 0% 透明，杜绝硬边色带分层）
 	if (Border_TopVignette)
@@ -583,9 +607,7 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 	}
 
 	// 2. 双面像素 Logo（优先使用 Aseprite 导出的 640x240 原生像素图，缺贴图时降级为像素标题框）
-	UTexture2D* LogoTex = ThemeAsset
-		? (bIsDarkMode ? ThemeAsset->UI_TitleLogo_Dark.Get() : ThemeAsset->UI_TitleLogo_Normal.Get())
-		: nullptr;
+	UTexture2D* LogoTex = ThemeAsset ? ThemeAsset->GetActiveTitleLogo(bIsDarkMode) : nullptr;
 	if (Img_TitleLogo && Border_LogoFallbackBox)
 	{
 		if (LogoTex)
@@ -606,7 +628,10 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 			Border_LogoFallbackBox->SetPadding(FMargin(36.0f, 18.0f, 36.0f, 18.0f));
 			if (Txt_LogoFallbackTitle)
 			{
-				Txt_LogoFallbackTitle->SetText(FText::FromString(bIsDarkMode ? TEXT("谁爱上谁上！") : TEXT("我爱上班")));
+				const TCHAR* TitleFallback = ShiftLoc::IsEN()
+					? (bIsDarkMode ? TEXT("NOT MY JOB!") : TEXT("LIVE TO WORK"))
+					: (bIsDarkMode ? TEXT("谁爱上谁上！") : TEXT("我爱上班"));
+				Txt_LogoFallbackTitle->SetText(FText::FromString(TitleFallback));
 				Txt_LogoFallbackTitle->SetColorAndOpacity(FSlateColor(bIsDarkMode ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::InkDark()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_LogoFallbackTitle, FontAsset, ShiftPixelStyle::FontSizeLG, FVector2D(2.0f, 2.0f));
 			}
@@ -616,6 +641,59 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 				Txt_LogoFallbackSub->SetColorAndOpacity(FSlateColor(bIsDarkMode ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::OceanBlue()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_LogoFallbackSub, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
 			}
+		}
+	}
+
+	// 2B. Top-right crisp language pill [EN | 中文]
+	if (Btn_LanguageToggle)
+	{
+		UTexture2D* LangTex = ThemeAsset ? ThemeAsset->UI_ChoiceKeep.Get() : nullptr;
+		const FLinearColor LangCol = bIsDarkMode ? ShiftPixelStyle::BubbleBackBg() : ShiftPixelStyle::PanelMid();
+		ShiftPixelWidgetUtils::ApplyNineSliceButton(
+			Btn_LanguageToggle,
+			LangTex,
+			ShiftSliceMargins::ChoiceBtn,
+			LangCol,
+			ScaleRGB(LangCol, 1.25f),
+			ScaleRGB(LangCol, 0.82f),
+			1.0f);
+		if (LangTex)
+		{
+			ShiftPixelWidgetUtils::OverrideButtonStateTints(
+				Btn_LanguageToggle,
+				bIsDarkMode ? FLinearColor(1.06f, 0.90f, 0.96f, 1.0f) : FLinearColor::White,
+				FLinearColor(1.24f, 1.30f, 1.46f, 1.0f),
+				FLinearColor(0.76f, 0.76f, 0.80f, 1.0f));
+		}
+		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_LanguageToggle, FMargin(14.0f, 7.0f, 14.0f, 9.0f), 1.5f);
+	}
+	if (Txt_LanguageToggleLabel)
+	{
+		Txt_LanguageToggleLabel->SetText(FText::FromString(
+			ShiftLoc::IsEN() ? TEXT("[EN] | 中文") : TEXT("EN | [中文]")));
+		Txt_LanguageToggleLabel->SetColorAndOpacity(FSlateColor(
+			bIsDarkMode ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PaperCream()));
+		// Keep CJK-capable font face so "中文" renders cleanly while EN mode is active.
+		if (CjkCapableFont)
+		{
+			FSlateFontInfo LangFont = Txt_LanguageToggleLabel->GetFont();
+			if (const UFont* FontObj = Cast<UFont>(CjkCapableFont))
+			{
+				LangFont.FontObject = FontObj;
+				LangFont.CompositeFont.Reset();
+			}
+			else
+			{
+				LangFont = ShiftPixelWidgetUtils::MakePixelFontInfo(CjkCapableFont, ShiftPixelStyle::FontSizeSM);
+			}
+			LangFont.Size = ShiftPixelStyle::FontSizeSM;
+			Txt_LanguageToggleLabel->SetFont(LangFont);
+			Txt_LanguageToggleLabel->SetShadowOffset(FVector2D(1.0f, 1.0f));
+			Txt_LanguageToggleLabel->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
+		}
+		else
+		{
+			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_LanguageToggleLabel, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
 		}
 	}
 
@@ -660,7 +738,9 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 	if (Txt_ProtagonistMood)
 	{
 		Txt_ProtagonistMood->SetText(FText::FromString(
-			bIsDarkMode ? TEXT("「谁爱卷谁卷，先看这锅甩给谁！」") : TEXT("「早安！今天也要元气满满搬砖~」")));
+			bIsDarkMode
+				? ShiftLoc::Pick(TEXT("\"Grind away -- let's see who takes the blame!\""), TEXT("「谁爱卷谁卷，先看这锅甩给谁！」"))
+				: ShiftLoc::Pick(TEXT("\"Morning! Ready to grind at full KPI today!\""), TEXT("「早安！今天也要元气满满搬砖~」"))));
 		Txt_ProtagonistMood->SetColorAndOpacity(FSlateColor(
 			bIsDarkMode ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::InkDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
@@ -750,7 +830,10 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 	}
 	if (Txt_StartGameLabel)
 	{
-		Txt_StartGameLabel->SetText(FText::FromString(bIsDarkMode ? TEXT("开演摸鱼！") : TEXT("打卡上班")));
+		Txt_StartGameLabel->SetText(FText::FromString(
+			bIsDarkMode
+				? ShiftLoc::Pick(TEXT("SLACK OFF!"), TEXT("开演摸鱼！"))
+				: ShiftLoc::Pick(TEXT("CLOCK IN"), TEXT("打卡上班"))));
 		Txt_StartGameLabel->SetColorAndOpacity(FSlateColor(
 			bIsDarkMode ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::InkDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
@@ -798,16 +881,31 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 		}
 	};
 
-	StyleSecondary(Btn_Manual,   Txt_ManualLabel,   TEXT("职场手册"), TEXT("甩锅秘籍"), false);
-	StyleSecondary(Btn_Settings, Txt_SettingsLabel, TEXT("工位配置"), TEXT("摸鱼参数"), false);
-	StyleSecondary(Btn_Quit,     Txt_QuitLabel,     TEXT("提桶跑路"), TEXT("光速润了"), true);
+	StyleSecondary(
+		Btn_Manual,
+		Txt_ManualLabel,
+		ShiftLoc::Pick(TEXT("HANDBOOK"), TEXT("职场手册")),
+		ShiftLoc::Pick(TEXT("BLAME GUIDE"), TEXT("甩锅秘籍")),
+		false);
+	StyleSecondary(
+		Btn_Settings,
+		Txt_SettingsLabel,
+		ShiftLoc::Pick(TEXT("SETTINGS"), TEXT("工位配置")),
+		ShiftLoc::Pick(TEXT("SLACK SPECS"), TEXT("摸鱼参数")),
+		false);
+	StyleSecondary(
+		Btn_Quit,
+		Txt_QuitLabel,
+		ShiftLoc::Pick(TEXT("QUIT JOB"), TEXT("提桶跑路")),
+		ShiftLoc::Pick(TEXT("BAIL OUT!"), TEXT("光速润了")),
+		true);
 
 	if (Txt_FooterCredit)
 	{
 		Txt_FooterCredit->SetText(FText::FromString(
 			bIsDarkMode
-				? TEXT("SHIFT HAPPENS  ·  表里不一，才是打工人最高境界")
-				: TEXT("SHIFT HAPPENS  ·  按键盘 [SHIFT] 体验办公室双面变脸")));
+				? ShiftLoc::Pick(TEXT("SHIFT HAPPENS  |  Two faces are better than one"), TEXT("SHIFT HAPPENS  ·  表里不一，才是打工人最高境界"))
+				: ShiftLoc::Pick(TEXT("SHIFT HAPPENS  |  Press [SHIFT] to flip your office face"), TEXT("SHIFT HAPPENS  ·  按键盘 [SHIFT] 体验办公室双面变脸"))));
 		Txt_FooterCredit->SetColorAndOpacity(FSlateColor(
 			bIsDarkMode ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::SlateLight()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_FooterCredit, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
@@ -849,6 +947,17 @@ void UShiftTitleOverlayWidget::OnShiftKeycapClicked()
 	if (UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
 	{
 		Subsystem->ToggleGlobalFaceMode();
+	}
+	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
+}
+
+void UShiftTitleOverlayWidget::OnLanguageToggleClicked()
+{
+	ShiftPixelWidgetUtils::PlayUISound(this, ThemeAsset.Get(), ShiftPixelWidgetUtils::EShiftUISoundKind::Click, 0.90f, 1.06f);
+	if (UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
+	{
+		Subsystem->ToggleLanguage();
+		RefreshFromSubsystem(Subsystem);
 	}
 	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 }

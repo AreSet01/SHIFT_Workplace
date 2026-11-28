@@ -13,6 +13,8 @@ class UButton;
 class UDragDropOperation;
 class UHorizontalBox;
 class UShiftBottomDockWidget;
+class UShiftCardDragDropOp;
+class UShiftCardWidget;
 class UShiftChoicePanelWidget;
 class UShiftColleagueBadgeWidget;
 class UShiftCutInWidget;
@@ -163,9 +165,43 @@ private:
 	EShiftColleagueId HoveredCardTargetColleague = EShiftColleagueId::None;
 	EShiftColleagueId DraggedCardTargetColleague = EShiftColleagueId::None;
 
+	// [V5] 拖拽操作手感：弹性倾斜、像素虚线瞄准线、空中 SHIFT 翻面与松手甩拍/弹回飞行
+	TWeakObjectPtr<UShiftCardDragDropOp> ActiveCardDragOp;
+	FVector2D LastDragLocalPos = FVector2D::ZeroVector;
+	FVector2D SmoothedDragVelocity = FVector2D::ZeroVector;
+	double LastDragSampleRealTime = -1.0;
+	float CurrentDragTiltDeg = 0.0f;
+	float DragAerialFlipRemaining = 0.0f;
+	bool bHasLastDragPos = false;
+	bool bWasShiftDownDuringDrag = false;
+	bool bDraggedCardIsDark = false;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> PrimaryAimDots;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> BlameAimDots;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShiftCardWidget> FlyingSlamCardWidget;
+
+	TWeakObjectPtr<UShiftCardWidget> BounceReturnSourceCard;
+	bool bFlyingSlamActive = false;
+	bool bFlyingSlamIsBounce = false;
+	float FlyingSlamElapsed = 0.0f;
+	float FlyingSlamDuration = 0.14f;
+	float FlyingSlamStartAngle = 0.0f;
+	FVector2D FlyingSlamStartPos = FVector2D::ZeroVector;
+	FVector2D FlyingSlamImpactPos = FVector2D::ZeroVector;
+	FVector2D FlyingSlamHomePos = FVector2D::ZeroVector;
+
 	float CurrentInspectUIAlpha = 0.0f;
 	int32 ActiveShakeStep = 0;
 	EShiftFeedbackCue ActiveShakeCue = EShiftFeedbackCue::None;
+	float ActiveShakeScaleMult = 1.0f;
+	float UIHitstopRemaining = 0.0f;
+	bool bWasShiftChargingForAudio = false;
+	bool bChargeHumPlayedThisHold = false;
 	int32 LastShownMismatchRevision = 0;
 	FTimerHandle StageShakeTimerHandle;
 	FTimerHandle MismatchClearTimerHandle;
@@ -223,6 +259,17 @@ private:
 	TObjectPtr<UTextBlock> Txt_TopMenuLabel;
 
 	bool bLogicalTopMenuVisible = false;
+
+	// [V5] 右上角「职场顺风」连准火焰徽章（Combo >= 2 浮现，带弹性跳动与 3 连奖励金光反馈）
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Border_ComboBadge;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_ComboBadge;
+
+	int32 LastDisplayedComboCount = 0;
+	int32 LastObservedComboRewardRevision = 0;
+	float ComboBadgePopRemaining = 0.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> ActivePerksBarContainer;
@@ -323,10 +370,31 @@ private:
 	void SetCancelZoneHighlight(bool bIsHovered, bool bForceSync = false);
 	void SetActiveDropHighlight(bool bIsHovered, bool bForceSync = false);
 
+	void EnsureDragAimLinesCreated();
+	void HideAllDragAimDots();
+	void UpdateActiveDragTactileFeedback(float InDeltaTime);
+	void TryAerialFlipDraggedCard();
+	FVector2D ResolveActiveDialogueCenterLocalPos() const;
+	void StartCardSlamFlight(
+		TSubclassOf<UShiftCardWidget> CardClass,
+		const FShiftHandCardInstance& Instance,
+		const FShiftCardDefinition& CardDef,
+		bool bCanPlay,
+		bool bRelevant,
+		const FVector2D& DropPos,
+		const FVector2D& ImpactPos,
+		const FVector2D& HomePos,
+		float StartAngleDeg,
+		bool bIsBounceBack,
+		UShiftCardWidget* SourceToRevealOnLand);
+	void UpdateCardSlamFlightAnim(float InDeltaTime);
+	void StopCardSlamFlightImmediate();
+
 	void ShowMismatchPopup(const UShiftGameSubsystem* Subsystem);
 	void HideMismatchPopup();
 
-	void TriggerStageShake(EShiftFeedbackCue ShakeCue = EShiftFeedbackCue::ConfrontationShift);
+	void TriggerStageShake(EShiftFeedbackCue ShakeCue = EShiftFeedbackCue::ConfrontationShift, float ScaleMult = 1.0f);
+	void UpdateShiftChargeFeedback(const UShiftGameSubsystem* Subsystem, float InDeltaTime);
 	void StepStageShake();
 	void TriggerBackfireWobble();
 	void TriggerWidgetPop(UWidget* TargetWidget, float StartScale = 0.90f, float PeakScale = 1.04f, float Duration = 0.18f);
@@ -346,6 +414,9 @@ private:
 	void UpdateTutorialOverlay(float InDeltaTime);
 	void EnsureTopMenuButtonCreated();
 	void RefreshTopMenuButtonChrome(bool bDarkMode);
+	void EnsureComboBadgeCreated();
+	void RefreshComboBadge(const UShiftGameSubsystem* Subsystem);
+	void UpdateComboBadgeAnim(float InDeltaTime);
 	void EnsureActivePerksHudCreated();
 	void RefreshActivePerksBar(const UShiftGameSubsystem* Subsystem);
 	void UpdateActivePerkTooltipHover();

@@ -9,9 +9,11 @@ class UBorder;
 class UDataTable;
 class UHorizontalBox;
 class UImage;
+class UOverlay;
 class URichTextBlock;
 class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
+class USizeBox;
 class UTextBlock;
 class UVerticalBox;
 
@@ -105,6 +107,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Shift|UI|DesktopIM")
@@ -117,12 +120,21 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
-	/** [V4 D+B方案] 富文本关键词高亮来信主体与「全文 ▾」展开切换 */
+	/** [V4 D+B方案] 富文本关键词高亮来信主体与「展开原文 ▼ / 收起 ▲」丝滑手风琴切换 */
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> DynamicIncomingVBox;
 
 	UPROPERTY(Transient)
+	TObjectPtr<USizeBox> Size_IncomingBodyClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UOverlay> Overlay_IncomingBody;
+
+	UPROPERTY(Transient)
 	TObjectPtr<URichTextBlock> Rich_IncomingMsg;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> Rich_OutgoingMsg;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_ExpandToggleHint;
@@ -135,17 +147,23 @@ private:
 	FName LastDisplayedEventId = NAME_None;
 	FString CachedConciseIncomingText;
 	FString CachedFullIncomingText;
+	FString LastRenderedRichMarkup;
 	bool bHasExpandableFullText = false;
 	bool bExpandedFullText = false;
+	float ExpandHoverAlpha = 0.0f;
+	float ExpandHoverPulseClock = 0.0f;
+	float ExpandHintPopRemaining = 0.0f;
 
 	bool bDropHighlighted = false;
 	bool bUrgentMode = false;
 	bool bMismatchAngryMode = false;
+	bool bBossInterjectMode = false;
 	bool bHasPendingResultReply = false;
 	bool bPlayerReplyRevealed = true;
 
 	void EnsureRichIncomingWidgets();
-	void RefreshIncomingRichText();
+	void RefreshIncomingRichText(bool bAnimateTransition = false);
+	void UpdateExpandHintInteractiveVisual(float InDeltaTime);
 	void ApplyWindowChrome();
 	void ApplySenderHeader(
 		const UShiftGameSubsystem* Subsystem,

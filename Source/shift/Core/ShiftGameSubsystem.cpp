@@ -2,6 +2,7 @@
 
 
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
@@ -19,13 +20,15 @@ namespace ShiftSubsystemInternal
 		}
 		if (Delta.Energy != 0)
 		{
-			Parts.Add(FString::Printf(TEXT("精力%+d"), Delta.Energy));
+			Parts.Add(FString::Printf(TEXT("%s%+d"), ShiftLoc::Pick(TEXT("SAN"), TEXT("精力")), Delta.Energy));
 		}
 		if (Delta.Blame != 0)
 		{
-			Parts.Add(FString::Printf(TEXT("黑锅%+d"), Delta.Blame));
+			Parts.Add(FString::Printf(TEXT("%s%+d"), ShiftLoc::Pick(TEXT("Blame"), TEXT("黑锅")), Delta.Blame));
 		}
-		return Parts.IsEmpty() ? TEXT("无变化") : FString::Join(Parts, TEXT("，"));
+		return Parts.IsEmpty()
+			? ShiftLoc::Str(TEXT("No change"), TEXT("无变化"))
+			: FString::Join(Parts, ShiftLoc::Pick(TEXT(", "), TEXT("，")));
 	}
 }
 
@@ -34,6 +37,7 @@ void UShiftGameSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	LoadShiftUserSettings();
+	ShiftLoc::Set(UserSettings.Language);
 
 	UShiftGameDataAsset* DefaultAsset = NewObject<UShiftGameDataAsset>(this);
 	SetGameDataAsset(DefaultAsset);
@@ -52,6 +56,7 @@ void UShiftGameSubsystem::SetGameDataAsset(UShiftGameDataAsset* InAsset)
 		return;
 	}
 	ActiveDataAsset = InAsset;
+	ShiftLoc::Set(UserSettings.Language);
 	ActiveDataAsset->LoadOrInitData();
 
 	EnterTitleScreen();
@@ -70,12 +75,22 @@ void UShiftGameSubsystem::ToggleGlobalFaceMode()
 	{
 		if (TutorialStep == EShiftTutorialStep::P1_DragCard)
 		{
-			TriggerTutorialNudge(TEXT("全栈大佬先别急着花活！先把正面的【排查线上故障】拖上去交给王总监~"));
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P1_ToggleGlobal);
 			return;
 		}
 		if (TutorialStep == EShiftTutorialStep::P2_DragBlameCard)
 		{
-			TriggerTutorialNudge(TEXT("别又翻回去了！保持腹黑背面，把【需求理解偏差】拖上去甩给陈哥！"));
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_ToggleGlobal);
+			return;
+		}
+		if (TutorialStep == EShiftTutorialStep::P3_TryMismatch)
+		{
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P3_ToggleGlobal);
+			return;
+		}
+		if (TutorialStep == EShiftTutorialStep::P3_RightClickFlip)
+		{
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P3_RightClickGlobal);
 			return;
 		}
 	}
@@ -110,21 +125,31 @@ void UShiftGameSubsystem::FlipSingleHandCard(int32 HandIndex)
 
 	if (TutorialStep == EShiftTutorialStep::P1_DragCard)
 	{
-		TriggerTutorialNudge(TEXT("第一单先老实走流程，直接把正面的【排查线上故障】拖进上方职聊区吧~"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P1_FlipSingle);
 		return;
 	}
 	if (TutorialStep == EShiftTutorialStep::P2_FlipDark)
 	{
-		TriggerTutorialNudge(TEXT("按键盘 [SHIFT] 或点上方亮起的 SHIFT 键帽，整手一起翻面更顺手！"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_FlipSingleNeedShift);
 		return;
 	}
 	if (TutorialStep == EShiftTutorialStep::P2_DragBlameCard)
 	{
-		TriggerTutorialNudge(TEXT("保持背面甩锅姿态，把亮起的【需求理解偏差】拖给陈哥试试！"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_FlipSingleStayDark);
+		return;
+	}
+	if (TutorialStep == EShiftTutorialStep::P3_TryMismatch)
+	{
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P3_FlipSingleNeedMismatch);
 		return;
 	}
 
 	HandCards[HandIndex].bIsFlipped = !HandCards[HandIndex].bIsFlipped;
+	if (TutorialStep == EShiftTutorialStep::P3_RightClickFlip)
+	{
+		TutorialStep = EShiftTutorialStep::P3_FreeRelevant;
+		ClearTutorialNudge();
+	}
 	OnStateChanged.Broadcast();
 }
 
@@ -148,7 +173,9 @@ bool UShiftGameSubsystem::CanPlayCard(int32 HandIndex, FText& OutFailReason) con
 		if(const FShiftColleagueRunTime* Colleague = ColleagueStates.Find(ActiveSide.TargetColleagueId))
 			if (Colleague->bIsLeaves)
 			{
-				OutFailReason = FText::FromString(TEXT("该同事已离职！你还想甩给谁呢？"));
+				OutFailReason = ShiftLoc::Text(
+					TEXT("This coworker already rage-quit! You can't pass tasks to an empty desk."),
+					TEXT("这位同事已经离职撤场，没法再转交事项了！"));
 				return false;
 			}
 
@@ -187,13 +214,13 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	{
 		if (!bMismatchBeatActive && !IsTutorialCognitiveBeatActive() && !bIsGamePaused)
 		{
-			OnFeedbackTriggered.Broadcast(true, FText::FromString(TEXT("这时候可不能插嘴！")));
+			OnFeedbackTriggered.Broadcast(true, ShiftLoc::Text(TEXT("Hold on, can't chime in right now!"), TEXT("这时候可不能插嘴！")));
 		}
 		return false;
 	}
 	if (!HandCards.IsValidIndex(HandIndex))
 	{
-		OnFeedbackTriggered.Broadcast(true, FText::FromString(TEXT("卡牌失效了！")));
+		OnFeedbackTriggered.Broadcast(true, ShiftLoc::Text(TEXT("That card is no longer valid!"), TEXT("卡牌失效了！")));
 		return false;
 	}
 
@@ -203,14 +230,14 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		const FName TargetCardId = GetTutorialTargetCardId();
 		if ((!TargetCardId.IsNone() && HandCards[HandIndex].CardId != TargetCardId) || HandCards[HandIndex].bIsFlipped)
 		{
-			TriggerTutorialNudge(TEXT("这一步先演示把亮起的【排查线上故障】（正面）拖上去应对王总监的发版任务~"));
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P1_PlayWrongCard);
 			OnStateChanged.Broadcast();
 			return false;
 		}
 	}
 	else if (TutorialStep == EShiftTutorialStep::P2_FlipDark)
 	{
-		TriggerTutorialNudge(TEXT("先别急着老实接锅！按 [SHIFT] 或点亮起的 SHIFT 键帽，把牌翻到腹黑背面再出！"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_PlayNeedFlipDark);
 		OnStateChanged.Broadcast();
 		return false;
 	}
@@ -219,10 +246,26 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		const FName TargetCardId = GetTutorialTargetCardId();
 		if ((!TargetCardId.IsNone() && HandCards[HandIndex].CardId != TargetCardId) || !HandCards[HandIndex].bIsFlipped)
 		{
-			TriggerTutorialNudge(TEXT("把亮起的背面【需求理解偏差】拖上去，把需求变更锅甩回给陈哥试试！"));
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_PlayWrongCard);
 			OnStateChanged.Broadcast();
 			return false;
 		}
+	}
+	else if (TutorialStep == EShiftTutorialStep::P3_TryMismatch)
+	{
+		const FName TargetCardId = GetTutorialTargetCardId();
+		if ((!TargetCardId.IsNone() && HandCards[HandIndex].CardId != TargetCardId) || IsCardRelevantToCurrentEvent(HandIndex))
+		{
+			TriggerTutorialNudge(EShiftTutorialNudgeKind::P3_PlayNeedMismatch);
+			OnStateChanged.Broadcast();
+			return false;
+		}
+	}
+	else if (TutorialStep == EShiftTutorialStep::P3_RightClickFlip)
+	{
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P3_PlayNeedRightClick);
+		OnStateChanged.Broadcast();
+		return false;
 	}
 
 	// 检查这张牌能不能出（比如目标同事是否已离职）
@@ -230,7 +273,9 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	if (!CanPlayCard(HandIndex, FailReason))
 	{
 		EventReactionSpeakerName = FText::GetEmpty();
-		EventReactionText = FailReason.IsEmpty() ? FText::FromString(TEXT("当前无法打出该卡牌！")) : FailReason;
+		EventReactionText = FailReason.IsEmpty()
+			? ShiftLoc::Text(TEXT("Can't play that card right now!"), TEXT("当前无法打出该卡牌！"))
+			: FailReason;
 		bEventReactionBad = true;
 		++EventReactionRevision;
 		{
@@ -251,14 +296,17 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		return false;
 	}
 	bool bIsRelevant = IsCardRelevantToCurrentEvent(HandIndex);
-	FString WildcardPerkNote;
+	FShiftCausalNoteRecord WildcardRecord;
+	bool bHasWildcardNote = false;
 	if (!bIsRelevant)
 	{
 		FShiftPerkDefinition WildcardDef;
 		if (TryConsumeDailyPerkCharge(EShiftPerkEffectType::DailyFirstMismatchAsRelevant, &WildcardDef))
 		{
 			bIsRelevant = true;
-			WildcardPerkNote = FString::Printf(TEXT("【%s】强行拉齐颗粒度，按切题生效！"), *WildcardDef.Title.ToString());
+			bHasWildcardNote = true;
+			WildcardRecord.Kind = EShiftCausalNoteKind::WildcardMismatch;
+			WildcardRecord.PerkId = WildcardDef.PerkId;
 		}
 	}
 
@@ -268,6 +316,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	// 分支处理：不切题 vs 切题（【万能话术模板】已在上方优先判为切题）
 	if (!bIsRelevant)
 	{
+		ResetComboStreak();
 		const FText AngrySpeaker = CurrentEvent.SpeakerName;
 		const bool bSoftGrace = (DayIndex == 0) || !bUsedFirstMismatchGrace;
 		if (bSoftGrace)
@@ -277,56 +326,49 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 			bLastMismatchWasSoftGrace = true;
 			LastMismatchPunishAttr = FShiftStateAttribute();
 
-			FString HintStr;
-			switch (CurrentEvent.EventType)
-			{
-			case EShiftEventType::TypeA:
-				HintStr = TEXT("别跑偏！现在在催正事进度，换张推进/交付或万能牌吧！");
-				break;
-			case EShiftEventType::TypeB:
-				HintStr = TEXT("线上都翻车着火了，快换张排雷/修补或万能牌救场！");
-				break;
-			case EShiftEventType::TypeC:
-			default:
-				HintStr = TEXT("这是突发人事/杂事，换张应对人事抽查或太极糊弄牌再回我！");
-				break;
-			}
-
 			EventReactionSpeakerName = AngrySpeaker;
-			EventReactionText = FText::FromString(HintStr);
+			EventReactionText = BuildMismatchHintText(CurrentEvent.EventType);
 			bEventReactionBad = true;
 			++EventReactionRevision;
 			bMismatchBeatActive = true;
 
-			const FText GraceEcho = FText::FromString(
-				DayIndex == 0
-					? TEXT("周一新手容错：卡牌无损退回，读准对方诉求再出牌！")
-					: TEXT("首错容错：卡牌无损退回，读准对方潜台词再出牌！"));
+			const bool bHoldForTutorialMismatchBeat = (TutorialStep == EShiftTutorialStep::P3_TryMismatch);
+			if (bHoldForTutorialMismatchBeat)
+			{
+				TutorialStep = EShiftTutorialStep::P3_Beat_Mismatch;
+				TutorialBeatEnteredRealTime = FPlatformTime::Seconds();
+				ClearTutorialNudge();
+			}
+
+			const FText GraceEcho = BuildMismatchGraceEchoText();
 
 			{
 				FShiftFeedbackCueData GraceCue;
 				GraceCue.Cue = EShiftFeedbackCue::MismatchReject;
-				GraceCue.StampLabel = FText::FromString(TEXT("没读懂空气！"));
+				GraceCue.StampLabel = ShiftLoc::Text(TEXT("OFF-TOPIC!"), TEXT("答非所问！"));
 				GraceCue.bIsBackfire = false;
-				GraceCue.bIsDarkTarget = true; // 标记为软容错就地吐槽，区别于离场顶栏拦截
+				GraceCue.bIsDarkTarget = true; // 标记为软容错暖金印章+原路弹回，区别于离场顶栏拦截
 				OnFeedbackCueTriggered.Broadcast(GraceCue);
 			}
 			OnFeedbackTriggered.Broadcast(false, GraceEcho);
 			OnStateChanged.Broadcast();
 
-			if (UWorld* World = GetWorld())
+			if (!bHoldForTutorialMismatchBeat)
 			{
-				World->GetTimerManager().ClearTimer(MismatchAdvanceTimerHandle);
-				World->GetTimerManager().SetTimer(
-					MismatchAdvanceTimerHandle,
-					this,
-					&UShiftGameSubsystem::FinishMismatchBeat,
-					1.35f,
-					false);
-			}
-			else
-			{
-				FinishMismatchBeat();
+				if (UWorld* World = GetWorld())
+				{
+					World->GetTimerManager().ClearTimer(MismatchAdvanceTimerHandle);
+					World->GetTimerManager().SetTimer(
+						MismatchAdvanceTimerHandle,
+						this,
+						&UShiftGameSubsystem::FinishMismatchBeat,
+						1.35f,
+						false);
+				}
+				else
+				{
+					FinishMismatchBeat();
+				}
 			}
 			return true;
 		}
@@ -335,29 +377,33 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		bLastMismatchWasSoftGrace = false;
 		HandCards.RemoveAt(HandIndex);
 
-		TArray<FString> MismatchPerkNotes;
+		TArray<FShiftCausalNoteRecord> MismatchNoteRecords;
 		const FShiftStateAttribute MismatchPunish = ActiveDataAsset->GetMismatchPunishForDay(DayIndex);
-		const FShiftStateAttribute AppliedPunish = ApplyAttributes(MismatchPunish, &MismatchPerkNotes);
+		const FShiftStateAttribute AppliedPunish = ApplyAttributes(MismatchPunish, &MismatchNoteRecords);
 		LastMismatchPunishAttr = AppliedPunish;
 		EventReactionSpeakerName = AngrySpeaker;
-		EventReactionText = FText::FromString(TEXT("你究竟有没有听我说话啊？！重来！"));
+		EventReactionText = ShiftLoc::Text(
+			TEXT("Totally off-topic! Read what the chat is actually asking before replying!"),
+			TEXT("回得牛头不对马嘴，先看清楚群里在问什么事再接话！"));
 		bEventReactionBad = true;
 		++EventReactionRevision;
 		bMismatchBeatActive = true;
 
-		FString PunishEchoStr = FString::Printf(
-			TEXT("答非所问，卡牌作废并补抽1张：%s"),
-			*ShiftSubsystemInternal::FormatAttrDelta(AppliedPunish));
+		TArray<FString> MismatchPerkNotes;
+		RebuildCausalNoteStrings(MismatchNoteRecords, MismatchPerkNotes);
+		FString PunishEchoStr = ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Off-topic -- card trashed & drew 1: %s"), *ShiftSubsystemInternal::FormatAttrDelta(AppliedPunish))
+			: FString::Printf(TEXT("答非所问，卡牌作废并补抽1张：%s"), *ShiftSubsystemInternal::FormatAttrDelta(AppliedPunish));
 		if (!MismatchPerkNotes.IsEmpty())
 		{
-			PunishEchoStr += TEXT(" ｜ ") + FString::Join(MismatchPerkNotes, TEXT("、"));
+			PunishEchoStr += ShiftLoc::Pick(TEXT(" | "), TEXT(" ｜ ")) + FString::Join(MismatchPerkNotes, ShiftLoc::Pick(TEXT(", "), TEXT("、")));
 		}
 		const FText PunishEcho = FText::FromString(PunishEchoStr);
 
 		{
 			FShiftFeedbackCueData MismatchCue;
 			MismatchCue.Cue = EShiftFeedbackCue::MismatchReject;
-			MismatchCue.StampLabel = FText::FromString(TEXT("答非所问！"));
+			MismatchCue.StampLabel = ShiftLoc::Text(TEXT("OFF-TOPIC!"), TEXT("答非所问！"));
 			MismatchCue.bIsBackfire = true; // 区分真实不切题强反馈 vs 离场拦截/软容错轻提示
 			OnFeedbackCueTriggered.Broadcast(MismatchCue);
 		}
@@ -389,12 +435,12 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	bEventReactionBad = false;
 
 	const FShiftCardSide& Side = PlayedCard.bIsFlipped ? CardDef.BackSide : CardDef.FrontSide;
-	TArray<FString> Stage1PerkNotes;
-	if (!WildcardPerkNote.IsEmpty())
+	TArray<FShiftCausalNoteRecord> Stage1NoteRecords;
+	if (bHasWildcardNote)
 	{
-		Stage1PerkNotes.Add(WildcardPerkNote);
+		Stage1NoteRecords.Add(WildcardRecord);
 	}
-	const FShiftStateAttribute AppliedStage1Attr = ApplyAttributes(Side.CardAttribute, &Stage1PerkNotes);
+	const FShiftStateAttribute AppliedStage1Attr = ApplyAttributes(Side.CardAttribute, &Stage1NoteRecords);
 
 	bool bTriggeredBlameSpike = false;
 	if (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame != 0)
@@ -415,7 +461,10 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 				const FString DebuffNote = GrantColleagueDebuff(Side.TargetColleagueId);
 				if (!DebuffNote.IsEmpty())
 				{
-					Stage1PerkNotes.Add(DebuffNote);
+					FShiftCausalNoteRecord DebuffRec;
+					DebuffRec.Kind = EShiftCausalNoteKind::GrantDebuff;
+					DebuffRec.ColleagueId = Side.TargetColleagueId;
+					Stage1NoteRecords.Add(DebuffRec);
 				}
 			}
 			else if (Side.ColleagueBlame < 0)
@@ -423,13 +472,50 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 				const FString ClearNote = ClearColleagueDebuff(Side.TargetColleagueId);
 				if (!ClearNote.IsEmpty())
 				{
-					Stage1PerkNotes.Add(ClearNote);
+					FShiftCausalNoteRecord ClearRec;
+					ClearRec.Kind = EShiftCausalNoteKind::ClearDebuff;
+					ClearRec.ColleagueId = Side.TargetColleagueId;
+					Stage1NoteRecords.Add(ClearRec);
 				}
 			}
 		}
 	}
 
-	// 抽取二段回复分支
+	TArray<FString> Stage1PerkNotes;
+	RebuildCausalNoteStrings(Stage1NoteRecords, Stage1PerkNotes);
+
+	// 追踪连续正面出牌与连续零甩锅（驱动动态「得寸进尺压榨」与「软柿子惯性」；教学步不计入）
+	if (TutorialStep == EShiftTutorialStep::None)
+	{
+		if (PlayedCard.bIsFlipped)
+		{
+			ConsecutiveFrontPlays = 0;
+			if (bSoftTargetTipActive)
+			{
+				bSoftTargetTipActive = false;
+				if (!UserSettings.bSoftTargetTipSeen)
+				{
+					UserSettings.bSoftTargetTipSeen = true;
+					SaveShiftUserSettings();
+				}
+			}
+		}
+		else
+		{
+			++ConsecutiveFrontPlays;
+		}
+
+		if (Side.TargetColleagueId != EShiftColleagueId::None && Side.ColleagueBlame > 0)
+		{
+			ConsecutiveNoBlamePassPlays = 0;
+		}
+		else
+		{
+			++ConsecutiveNoBlamePassPlays;
+		}
+	}
+
+	// 抽取二段回复分支（已离场同事严禁作为二段回话人出声；若分支池全部已离场则由王总监接管）
 	TArray<FShiftReplyBranch> Branches;
 	if (!Side.ReplyGroupId.IsNone())
 	{
@@ -438,11 +524,28 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 
 	if (!Branches.IsEmpty())
 	{
+		TArray<FShiftReplyBranch> ActiveBranches;
+		ActiveBranches.Reserve(Branches.Num());
+		if (TutorialStep == EShiftTutorialStep::None)
+		{
+			for (const FShiftReplyBranch& Br : Branches)
+			{
+				const EShiftColleagueId RespColId = ResolveSpeakerColleagueIdFromText(Br.ResponderName.ToString());
+				if (!IsColleagueLeft(RespColId))
+				{
+					ActiveBranches.Add(Br);
+				}
+			}
+		}
+		const bool bAllRespondersLeft = (TutorialStep == EShiftTutorialStep::None) && ActiveBranches.IsEmpty();
+		const TArray<FShiftReplyBranch>& EffectiveBranches =
+			(TutorialStep != EShiftTutorialStep::None || bAllRespondersLeft) ? Branches : ActiveBranches;
+
 		ActiveInteraction = FShiftChoiceTimeInteraction();
 		ActiveInteraction.PlayedCardId = PlayedCard.CardId;
 		ActiveInteraction.bPlayedBackSide = PlayedCard.bIsFlipped;
 
-		int32 PickedBranchIdx = FMath::RandRange(0, Branches.Num() - 1);
+		int32 PickedBranchIdx = FMath::RandRange(0, EffectiveBranches.Num() - 1);
 		if (TutorialStep == EShiftTutorialStep::P1_DragCard)
 		{
 			// P1 固定抽 _01（对方得寸进尺 -> 教玩家按 SHIFT 当场变脸反杀甩锅）
@@ -460,12 +563,31 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		else if (TutorialStep == EShiftTutorialStep::P3_FreeRelevant)
 		{
 			// P3 固定抽 _02（对方受用/心虚顺风 -> 教玩家读空气选 Space 顺着说，打破无脑按 SHIFT）
-			PickedBranchIdx = FMath::Min(1, Branches.Num() - 1);
+			PickedBranchIdx = FMath::Min(1, EffectiveBranches.Num() - 1);
 			TutorialStep = EShiftTutorialStep::P3_ReadToneKeep;
 			ClearTutorialNudge();
 		}
+		else if (!PlayedCard.bIsFlipped && EffectiveBranches.Num() >= 2)
+		{
+			// 动态「得寸进尺」：连续零甩锅时，正面牌更容易撞上 _01 压榨/逼宫分支（50% -> 55% -> 64% -> 70%）
+			static const float FrontPushyProbTable[4] = { 0.50f, 0.55f, 0.64f, 0.70f };
+			const float PushyProb = FrontPushyProbTable[FMath::Clamp(ConsecutiveNoBlamePassPlays, 0, 3)];
+			if (FMath::FRand() < PushyProb)
+			{
+				PickedBranchIdx = 0;
+			}
+			else
+			{
+				PickedBranchIdx = (EffectiveBranches.Num() > 2) ? FMath::RandRange(1, EffectiveBranches.Num() - 1) : 1;
+			}
+		}
 
-		ActiveInteraction.CurrentBranch = Branches[PickedBranchIdx];
+		ActiveInteraction.CurrentBranch = EffectiveBranches[PickedBranchIdx];
+		ActiveInteraction.CurrentBranchRowName = ActiveInteraction.CurrentBranch.BranchRowName;
+		if (bAllRespondersLeft)
+		{
+			ActiveInteraction.CurrentBranch.ResponderName = ShiftLoc::Text(TEXT("Director Vance"), TEXT("王总监"));
+		}
 		FlowState = EShiftFlowState::ShiftChoosing;
 	}
 	else
@@ -484,7 +606,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 
 	if (!Stage1PerkNotes.IsEmpty())
 	{
-		OnFeedbackTriggered.Broadcast(false, FText::FromString(FString::Join(Stage1PerkNotes, TEXT(" ｜ "))));
+		OnFeedbackTriggered.Broadcast(false, FText::FromString(FString::Join(Stage1PerkNotes, ShiftLoc::Pick(TEXT(" | "), TEXT(" ｜ ")))));
 	}
 
 	{
@@ -494,22 +616,35 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		PlayCue.TargetColleague = Side.TargetColleagueId;
 		OnFeedbackCueTriggered.Broadcast(PlayCue);
 	}
-	// 无二段分支的一次性切题牌直接结算时，也触发对应的成功庆贺印章与光效，避免一笔带过缺乏爽感
+	// 无二段分支的一次性切题牌直接结算时，也触发对应的成功庆贺印章与光效，并累加连准 Combo
 	if (Branches.IsEmpty() && FlowState == EShiftFlowState::HandReady)
 	{
 		const bool bStage1Backfire = (AppliedStage1Attr.Blame > 0) || (AppliedStage1Attr.KPI < 0);
 		if (!bStage1Backfire)
 		{
+			const FString ComboNote = RecordCleanComboAndGrantBonus();
+			if (!ComboNote.IsEmpty())
+			{
+				OnFeedbackTriggered.Broadcast(false, FText::FromString(ComboNote));
+			}
 			FShiftFeedbackCueData DirectWinCue;
 			DirectWinCue.Cue = EShiftFeedbackCue::KeepReplyCommit;
 			DirectWinCue.TargetColleague = Side.TargetColleagueId;
 			DirectWinCue.bIsBackfire = false;
 			DirectWinCue.bIsDarkTarget = (AppliedStage1Attr.KPI >= 2);
-			DirectWinCue.StampLabel = FText::FromString(
-				AppliedStage1Attr.KPI > 0 ? TEXT("稳健得分！")
-				: (AppliedStage1Attr.Blame < 0 ? TEXT("化险为夷！")
-					: (AppliedStage1Attr.Energy > 0 ? TEXT("带薪回血！") : TEXT("干脆利落！"))));
+			DirectWinCue.ComboCount = CurrentComboStreak;
+			DirectWinCue.StampLabel = AppliedStage1Attr.KPI > 0
+				? ShiftLoc::Text(TEXT("CLEAN KPI!"), TEXT("稳健得分！"))
+				: (AppliedStage1Attr.Blame < 0
+					? ShiftLoc::Text(TEXT("DODGED!"), TEXT("化险为夷！"))
+					: (AppliedStage1Attr.Energy > 0
+						? ShiftLoc::Text(TEXT("PAID BREAK!"), TEXT("带薪回血！"))
+						: ShiftLoc::Text(TEXT("NAILED IT!"), TEXT("干脆利落！"))));
 			OnFeedbackCueTriggered.Broadcast(DirectWinCue);
+		}
+		else
+		{
+			ResetComboStreak();
 		}
 	}
 	if (bTriggeredBlameSpike)
@@ -532,7 +667,7 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	}
 	if (IsSlackingBlockedByTutorial())
 	{
-		TriggerTutorialNudge(TEXT("入职培新还没结业呢，先别急着摸鱼溜号呀！等会儿我会专门教你摸鱼大法~"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::SlackBlocked);
 		return;
 	}
 
@@ -540,6 +675,7 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	OnFeedbackCleared.Broadcast();
 	LastResolvedResultBanner = FText::GetEmpty();
 	LastResolvedCausalNotes.Reset();
+	LastResolvedCausalNoteRecords.Reset();
 	EventReactionSpeakerName = FText::GetEmpty();
 	EventReactionText = FText::GetEmpty();
 	bEventReactionBad = false;
@@ -548,7 +684,7 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	// 单卡单阶段下，右侧行动卡固定为「摸鱼」：回精力并承受事件摸鱼代价（周三起高压冲刺额外加锅），同时整手重抽新牌解卡手
 	const bool bHadSecondWind = bSecondWindAvailable;
 	FShiftStateAttribute EffectiveRawPunish = CurrentEvent.RawPunish;
-	TArray<FString> SlackPerkNotes;
+	TArray<FShiftCausalNoteRecord> SlackNoteRecords;
 	const int32 ExtraSlackBlame = ActiveDataAsset->GetSlackExtraBlameForDay(DayIndex);
 	if (ExtraSlackBlame > 0)
 	{
@@ -562,14 +698,20 @@ void UShiftGameSubsystem::EndCurrentPhase()
 		{
 			EffectiveRawPunish.Blame = 0;
 			bShieldedSlackBlame = true;
-			SlackPerkNotes.Add(FString::Printf(TEXT("【%s】免除摸鱼黑锅"), *SlackDef.Title.ToString()));
+			FShiftCausalNoteRecord ShieldRec;
+			ShieldRec.Kind = EShiftCausalNoteKind::SlackShield;
+			ShieldRec.PerkId = SlackDef.PerkId;
+			SlackNoteRecords.Add(ShieldRec);
 		}
 	}
 	if (ExtraSlackBlame > 0 && !bShieldedSlackBlame)
 	{
-		SlackPerkNotes.Add(FString::Printf(TEXT("【高压冲刺摸鱼】黑锅+%d"), ExtraSlackBlame));
+		FShiftCausalNoteRecord ExtraRec;
+		ExtraRec.Kind = EShiftCausalNoteKind::SlackExtraBlame;
+		ExtraRec.IntA = ExtraSlackBlame;
+		SlackNoteRecords.Add(ExtraRec);
 	}
-	ApplyAttributes(EffectiveRawPunish, &SlackPerkNotes);
+	ApplyAttributes(EffectiveRawPunish, &SlackNoteRecords);
 	const bool bTriggeredSecondWind = bHadSecondWind && !bSecondWindAvailable;
 
 	if (CheckGameOver())
@@ -578,12 +720,14 @@ void UShiftGameSubsystem::EndCurrentPhase()
 		return;
 	}
 
+	TArray<FString> SlackPerkNotes;
+	RebuildCausalNoteStrings(SlackNoteRecords, SlackPerkNotes);
 	FString EchoStr = CurrentEvent.RawReplyText.IsEmpty()
-		? FString(TEXT("带薪摸鱼喘口气：精力恢复，手牌已重洗"))
+		? ShiftLoc::Str(TEXT("Slacked on the clock: SAN restored, hand reshuffled"), TEXT("带薪摸鱼喘口气：精力恢复，手牌已重洗"))
 		: CurrentEvent.RawReplyText.ToString();
 	if (!SlackPerkNotes.IsEmpty())
 	{
-		EchoStr += TEXT(" ｜ ") + FString::Join(SlackPerkNotes, TEXT("、"));
+		EchoStr += ShiftLoc::Pick(TEXT(" | "), TEXT(" ｜ ")) + FString::Join(SlackPerkNotes, ShiftLoc::Pick(TEXT(", "), TEXT("、")));
 	}
 	const FText EchoText = FText::FromString(EchoStr);
 
@@ -598,19 +742,35 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	OnStateChanged.Broadcast();
 }
 
+void UShiftGameSubsystem::SetShiftChargeState(bool bActive, float InChargeAlpha)
+{
+	const bool bEffectiveActive = bActive && !bIsGamePaused && (FlowState == EShiftFlowState::ShiftChoosing);
+	bShiftChargingActive = bEffectiveActive;
+	ShiftChargeAlpha = bEffectiveActive ? FMath::Clamp(InChargeAlpha, 0.0f, 1.0f) : 0.0f;
+}
+
 void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
+{
+	ResolveDialogueChoiceWithCharge(bIsShift, 0.0f);
+}
+
+void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float InChargeAlpha)
 {
 	if (!ActiveDataAsset || bIsGamePaused || FlowState != EShiftFlowState::ShiftChoosing)
 		return;
 
+	bShiftChargingActive = false;
+	ShiftChargeAlpha = 0.0f;
+	const float ClampedChargeAlpha = bIsShift ? FMath::Clamp(InChargeAlpha, 0.0f, 1.0f) : 0.0f;
+
 	if (TutorialStep == EShiftTutorialStep::P1_ShiftReverse && !bIsShift)
 	{
-		TriggerTutorialNudge(TEXT("傻孩子，总监都明着扣绩效了还顺着认罚呀？按 [SHIFT] 当场变脸反杀他！"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P1_ReplyNeedShift);
 		return;
 	}
 	if (TutorialStep == EShiftTutorialStep::P2_ShiftDefuse && !bIsShift)
 	{
-		TriggerTutorialNudge(TEXT("陈哥手里有把柄真要拉总监对峙啦！赶紧按 [SHIFT] 赔笑给台阶拆弹！"));
+		TriggerTutorialNudge(EShiftTutorialNudgeKind::P2_ReplyNeedShift);
 		return;
 	}
 
@@ -618,6 +778,7 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 
 	ActiveInteraction.bChoseShiftFace = bIsShift;
 	LastResolvedCausalNotes.Reset();
+	LastResolvedCausalNoteRecords.Reset();
 	if (bIsShift)
 	{
 		++RunStats.ShiftCount;
@@ -628,7 +789,7 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 	const bool bRawPenalized = (Choice.ChoiceAttribute.Blame > 0 || Choice.ChoiceAttribute.Energy < 0 || Choice.ChoiceAttribute.KPI < 0);
 
 	FShiftStateAttribute EffectiveAttr = Choice.ChoiceAttribute;
-	TArray<FString> PerkNotes;
+	TArray<FShiftCausalNoteRecord> NoteRecords;
 
 	// 周三起高压追责：二段读错空气 / 撞枪口反噬（原选项 Blame > 0）额外加码追责
 	if (bRawBackfire)
@@ -637,9 +798,33 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 		if (!BackfireExtra.IsZero())
 		{
 			EffectiveAttr += BackfireExtra;
-			PerkNotes.Add(FString::Printf(
-				TEXT("【高压追责】反噬加码(%s)"),
-				*ShiftSubsystemInternal::FormatAttrDelta(BackfireExtra)));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::BackfireExtra;
+			Rec.Attr = BackfireExtra;
+			NoteRecords.Add(Rec);
+		}
+	}
+
+	// 动态【软柿子惯性】：连续 3 次及以上只打正面牌后，二段临时按 SHIFT 变脸会遭质疑加压（3~4次精力-1/黑锅+1，>=5次精力-1/黑锅+2）
+	const bool bSoftTargetInertiaActive =
+		(TutorialStep == EShiftTutorialStep::None) &&
+		!ActiveInteraction.bPlayedBackSide &&
+		(ConsecutiveFrontPlays >= 3);
+	if (bSoftTargetInertiaActive && bIsShift)
+	{
+		const int32 ExtraBlame = (ConsecutiveFrontPlays >= 5) ? 2 : 1;
+		const FShiftStateAttribute InertiaPenalty{ 0, -1, ExtraBlame };
+		EffectiveAttr += InertiaPenalty;
+
+		FShiftCausalNoteRecord Rec;
+		Rec.Kind = EShiftCausalNoteKind::SoftTargetInertia;
+		Rec.Attr = InertiaPenalty;
+		Rec.IntA = ConsecutiveFrontPlays;
+		NoteRecords.Add(Rec);
+
+		if (!UserSettings.bSoftTargetTipSeen)
+		{
+			bSoftTargetTipActive = true;
 		}
 	}
 
@@ -648,7 +833,9 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 		HasActivePerkEffect(EShiftPerkEffectType::FreeBackShiftDefuse))
 	{
 		EffectiveAttr.Energy = 0;
-		PerkNotes.Add(TEXT("【打一巴掌给颗糖】拆弹免耗精力"));
+		FShiftCausalNoteRecord Rec;
+		Rec.Kind = EShiftCausalNoteKind::FreeBackShiftDefuse;
+		NoteRecords.Add(Rec);
 	}
 
 	// 被动【影帝的自我修养】：每天首次按 SHIFT 当场变脸且未加黑锅时，额外 KPI+N（满 KPI 时亦可顺延触发溢出转化）
@@ -659,7 +846,11 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 		{
 			const int32 BonusKPI = FMath::Max(1, ShiftKpiDef.Magnitude);
 			EffectiveAttr.KPI += BonusKPI;
-			PerkNotes.Add(FString::Printf(TEXT("【%s】KPI+%d"), *ShiftKpiDef.Title.ToString(), BonusKPI));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::ShiftBonusKPI;
+			Rec.PerkId = ShiftKpiDef.PerkId;
+			Rec.IntA = BonusKPI;
+			NoteRecords.Add(Rec);
 		}
 	}
 
@@ -674,13 +865,17 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 			{
 				const int32 BonusEnergy = FMath::Max(1, KeepEnergyDef.Magnitude);
 				EffectiveAttr.Energy += BonusEnergy;
-				PerkNotes.Add(FString::Printf(TEXT("【%s】精力+%d"), *KeepEnergyDef.Title.ToString(), BonusEnergy));
+				FShiftCausalNoteRecord Rec;
+				Rec.Kind = EShiftCausalNoteKind::KeepBonusEnergy;
+				Rec.PerkId = KeepEnergyDef.PerkId;
+				Rec.IntA = BonusEnergy;
+				NoteRecords.Add(Rec);
 			}
 		}
 	}
 
 	// 统一应用属性并回写实际生效值（使揭晓条的数值胶囊与真实扣加完全一致）
-	Choice.ChoiceAttribute = ApplyAttributes(EffectiveAttr, &PerkNotes);
+	Choice.ChoiceAttribute = ApplyAttributes(EffectiveAttr, &NoteRecords);
 
 	if (Choice.ColleagueId != EShiftColleagueId::None && Choice.ColleagueBlameChange != 0)
 	{
@@ -697,10 +892,14 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 				if (Choice.ColleagueBlameChange > 0)
 				{
 					++RunStats.BlamePassCount;
+					ConsecutiveNoBlamePassPlays = 0;
 					const FString DebuffNote = GrantColleagueDebuff(Choice.ColleagueId);
 					if (!DebuffNote.IsEmpty())
 					{
-						PerkNotes.Add(DebuffNote);
+						FShiftCausalNoteRecord Rec;
+						Rec.Kind = EShiftCausalNoteKind::GrantDebuff;
+						Rec.ColleagueId = Choice.ColleagueId;
+						NoteRecords.Add(Rec);
 					}
 				}
 				else if (Choice.ColleagueBlameChange < 0)
@@ -708,27 +907,40 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 					const FString ClearNote = ClearColleagueDebuff(Choice.ColleagueId);
 					if (!ClearNote.IsEmpty())
 					{
-						PerkNotes.Add(ClearNote);
+						FShiftCausalNoteRecord Rec;
+						Rec.Kind = EShiftCausalNoteKind::ClearDebuff;
+						Rec.ColleagueId = Choice.ColleagueId;
+						NoteRecords.Add(Rec);
 					}
 				}
 			}
 		}
 	}
 
-	LastResolvedCausalNotes = PerkNotes;
+	// [V5] 「职场顺风」连准 Combo 结算：切题且本拍无反噬且未陷软柿子惯性 +1（每日奖励上限 1 次）；反噬则归零
+	const bool bStage2Backfire = bRawBackfire || (Choice.ChoiceAttribute.KPI < 0);
+	if (!bStage2Backfire && !bSoftTargetInertiaActive)
+	{
+		int32 RewardKind = -1;
+		const FString ComboBonusNote = RecordCleanComboAndGrantBonus(&RewardKind);
+		if (!ComboBonusNote.IsEmpty() && RewardKind >= 0)
+		{
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::ComboBonus;
+			Rec.IntA = CurrentComboStreak;
+			Rec.IntB = RewardKind;
+			NoteRecords.Add(Rec);
+		}
+	}
+	else if (bStage2Backfire)
+	{
+		ResetComboStreak();
+	}
 
-	FString SummaryStr = Choice.ResultSummary.ToString().TrimStartAndEnd();
-	if (SummaryStr.IsEmpty())
-	{
-		SummaryStr = ShiftSubsystemInternal::FormatAttrDelta(Choice.ChoiceAttribute);
-	}
-	if (!PerkNotes.IsEmpty())
-	{
-		SummaryStr += TEXT(" ｜ ") + FString::Join(PerkNotes, TEXT("、"));
-	}
-	LastResolvedResultBanner = FText::FromString(bIsShift
-		? FString::Printf(TEXT("当场变脸！%s"), *SummaryStr)
-		: SummaryStr);
+	LastResolvedCausalNoteRecords = MoveTemp(NoteRecords);
+	RebuildCausalNoteStrings(LastResolvedCausalNoteRecords, LastResolvedCausalNotes);
+
+	LastResolvedResultBanner = BuildResolvedResultBanner(bIsShift, Choice, LastResolvedCausalNotes);
 	bLastResolvedWasShift = bIsShift;
 
 	if (bIsShift)
@@ -741,22 +953,24 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 		FShiftFeedbackCueData ChoiceCue;
 		ChoiceCue.TargetColleague = Choice.ColleagueId;
 		ChoiceCue.bIsDarkTarget = bIsShift;
+		ChoiceCue.ChargeAlpha = ClampedChargeAlpha;
+		ChoiceCue.ComboCount = CurrentComboStreak;
 		if (bIsShift)
 		{
 			ChoiceCue.Cue = EShiftFeedbackCue::ConfrontationShift;
 			if (Choice.ColleagueId != EShiftColleagueId::None && Choice.ColleagueBlameChange > 0)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("甩锅反转！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("BLAME SHIFTED!"), TEXT("甩锅反转！"));
 			}
 			else if (Choice.ChoiceAttribute.KPI > 0 || Choice.ChoiceAttribute.Blame < 0)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("我反对！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("OBJECTION!"), TEXT("我反对！"));
 			}
 			else
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("当场变脸！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("SHIFT FACE!"), TEXT("当场变脸！"));
 			}
-			ChoiceCue.bIsBackfire = bRawBackfire || (Choice.ChoiceAttribute.KPI < 0);
+			ChoiceCue.bIsBackfire = bRawBackfire || (Choice.ChoiceAttribute.KPI < 0) || (bSoftTargetInertiaActive && bIsShift);
 		}
 		else
 		{
@@ -772,36 +986,37 @@ void UShiftGameSubsystem::ResolveDialogueChoice(bool bIsShift)
 			ChoiceCue.bIsDarkTarget = bBigSuccess; // 复用标记位表达“大成功”规格（更强推镜与礼花）
 			if (bKeepBackfire)
 			{
-				ChoiceCue.StampLabel = FText::FromString(
-					Choice.ChoiceAttribute.Blame > 0 ? TEXT("当场背锅！") : TEXT("惨遭背刺！"));
+				ChoiceCue.StampLabel = Choice.ChoiceAttribute.Blame > 0
+					? ShiftLoc::Text(TEXT("BACKFIRED!"), TEXT("当场背锅！"))
+					: ShiftLoc::Text(TEXT("AMBUSHED!"), TEXT("惨遭背刺！"));
 			}
 			else if (bBigSuccess)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("大获全胜！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("HUGE WIN!"), TEXT("大获全胜！"));
 			}
 			else if (bGainedKPI && ActiveInteraction.bPlayedBackSide)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("乘胜追击！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("PRESS ON!"), TEXT("乘胜追击！"));
 			}
 			else if (bGainedKPI)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("稳健得分！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("CLEAN KPI!"), TEXT("稳健得分！"));
 			}
 			else if (bClearedBlame)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("化险为夷！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("DODGED!"), TEXT("化险为夷！"));
 			}
 			else if (bSoothedColleague)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("职场高情商！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("SMOOTH MOVE!"), TEXT("职场高情商！"));
 			}
 			else if (bGainedEnergy)
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("带薪回血！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("PAID BREAK!"), TEXT("带薪回血！"));
 			}
 			else
 			{
-				ChoiceCue.StampLabel = FText::FromString(TEXT("漂亮过关！"));
+				ChoiceCue.StampLabel = ShiftLoc::Text(TEXT("NAILED IT!"), TEXT("漂亮过关！"));
 			}
 		}
 		OnFeedbackCueTriggered.Broadcast(ChoiceCue);
@@ -874,7 +1089,18 @@ void UShiftGameSubsystem::ConfirmDialogueResult()
 		}
 		else if (StepBeforeAdvance == EShiftTutorialStep::P2_WaitResult)
 		{
-			TutorialStep = EShiftTutorialStep::P3_FreeRelevant;
+			bool bHasMismatchCard = false;
+			for (int32 Idx = 0; Idx < HandCards.Num(); ++Idx)
+			{
+				if (!IsCardRelevantToCurrentEvent(Idx))
+				{
+					bHasMismatchCard = true;
+					break;
+				}
+			}
+			TutorialStep = bHasMismatchCard
+				? EShiftTutorialStep::P3_TryMismatch
+				: EShiftTutorialStep::P3_FreeRelevant;
 			ClearTutorialNudge();
 		}
 		else if (StepBeforeAdvance == EShiftTutorialStep::P3_WaitResult)
@@ -938,6 +1164,7 @@ void UShiftGameSubsystem::ConfirmModal()
 				{
 					const FText MorningEcho = PendingMorningBriefEcho;
 					PendingMorningBriefEcho = FText::GetEmpty();
+					bHasPendingMorningBriefMeta = false;
 					OnFeedbackTriggered.Broadcast(false, MorningEcho);
 				}
 			}
@@ -1013,11 +1240,13 @@ bool UShiftGameSubsystem::SelectDailyPerk(int32 ChoiceIndex)
 		else
 		{
 			CombinedMorningEcho = FText::FromString(FString::Printf(
-				TEXT("%s ｜ %s"),
+				TEXT("%s%s%s"),
 				*CombinedMorningEcho.ToString(),
+				ShiftLoc::Pick(TEXT(" | "), TEXT(" ｜ ")),
 				*PendingMorningBriefEcho.ToString()));
 		}
 		PendingMorningBriefEcho = FText::GetEmpty();
+		bHasPendingMorningBriefMeta = false;
 	}
 
 	if (TryStartMorningStoryForCurrentDay())
@@ -1047,7 +1276,7 @@ void UShiftGameSubsystem::HandleDraftKeyInput(int32 ChoiceIndex)
 
 void UShiftGameSubsystem::HandleSmartShiftInput()
 {
-	if (bIsGamePaused || bMismatchBeatActive)
+	if (bIsGamePaused)
 	{
 		return;
 	}
@@ -1056,7 +1285,11 @@ void UShiftGameSubsystem::HandleSmartShiftInput()
 		AdvanceTutorialBeat();
 		return;
 	}
-	const double ResultConfirmGuardSec = bLastResolvedWasShift ? 0.62 : 0.45;
+	if (bMismatchBeatActive)
+	{
+		return;
+	}
+	const double ResultConfirmGuardSec = 0.28;
 	switch (FlowState)
 	{
 	case EShiftFlowState::TitleScreen:
@@ -1072,7 +1305,7 @@ void UShiftGameSubsystem::HandleSmartShiftInput()
 		break;
 
 	case EShiftFlowState::ShiftChoosing:
-		ResolveDialogueChoice(true);
+		ResolveDialogueChoiceWithCharge(true, 0.0f);
 		break;
 
 	case EShiftFlowState::ShiftResult:
@@ -1093,7 +1326,7 @@ void UShiftGameSubsystem::HandleSmartShiftInput()
 
 void UShiftGameSubsystem::HandleSmartConfirmInput()
 {
-	if (bIsGamePaused || bMismatchBeatActive)
+	if (bIsGamePaused)
 	{
 		return;
 	}
@@ -1102,7 +1335,11 @@ void UShiftGameSubsystem::HandleSmartConfirmInput()
 		AdvanceTutorialBeat();
 		return;
 	}
-	const double ResultConfirmGuardSec = bLastResolvedWasShift ? 0.62 : 0.45;
+	if (bMismatchBeatActive)
+	{
+		return;
+	}
+	const double ResultConfirmGuardSec = 0.28;
 	switch (FlowState)
 	{
 	case EShiftFlowState::MorningStory:
@@ -1114,7 +1351,7 @@ void UShiftGameSubsystem::HandleSmartConfirmInput()
 		break;
 
 	case EShiftFlowState::ShiftChoosing:
-		ResolveDialogueChoice(false);
+		ResolveDialogueChoiceWithCharge(false, 0.0f);
 		break;
 
 	case EShiftFlowState::ShiftResult:
@@ -1147,22 +1384,7 @@ FShiftColleagueRunTime UShiftGameSubsystem::GetColleagueState(EShiftColleagueId 
 
 FText UShiftGameSubsystem::GetDayNameText() const
 {
-	static const TCHAR* DayNames[] = {
-		TEXT("周一"),
-		TEXT("周二"),
-		TEXT("周三"),
-		TEXT("周四"),
-		TEXT("周五"),
-		TEXT("周六"),
-		TEXT("周日")
-	};
-
-	if (DayIndex >= 0 && DayIndex < UE_ARRAY_COUNT(DayNames))
-	{
-		return FText::FromString(DayNames[DayIndex]);
-	}
-
-	return FText::Format(FText::FromString(TEXT("第 {0} 天")), FText::AsNumber(DayIndex + 1));
+	return BuildDayLabelText(DayIndex);
 }
 
 FText UShiftGameSubsystem::GetPhaseTimeText() const
@@ -1171,35 +1393,69 @@ FText UShiftGameSubsystem::GetPhaseTimeText() const
 
 	if (MaxPhases == 4)
 	{
-		static const TCHAR* FourPhaseTimes[] = {
-			TEXT("10:00 早会"),
-			TEXT("14:00 午后"),
-			TEXT("16:30 下午茶"),
-			TEXT("18:30 下班前")
-		};
-		if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(FourPhaseTimes))
+		if (ShiftLoc::IsEN())
 		{
-			return FText::FromString(FourPhaseTimes[PhaseIndex]);
+			static const TCHAR* FourPhaseTimesEN[] = {
+				TEXT("10:00 Standup"),
+				TEXT("14:00 Afternoon"),
+				TEXT("16:30 Tea Break"),
+				TEXT("18:30 EOD")
+			};
+			if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(FourPhaseTimesEN))
+			{
+				return FText::FromString(FourPhaseTimesEN[PhaseIndex]);
+			}
+		}
+		else
+		{
+			static const TCHAR* FourPhaseTimesZH[] = {
+				TEXT("10:00 早会"),
+				TEXT("14:00 午后"),
+				TEXT("16:30 下午茶"),
+				TEXT("18:30 下班前")
+			};
+			if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(FourPhaseTimesZH))
+			{
+				return FText::FromString(FourPhaseTimesZH[PhaseIndex]);
+			}
 		}
 	}
 	else if (MaxPhases == 6)
 	{
-		static const TCHAR* SixPhaseTimes[] = {
-			TEXT("09:30 打卡"),
-			TEXT("11:00 午间前"),
-			TEXT("14:00 午后"),
-			TEXT("15:30 下午茶"),
-			TEXT("17:00 赶进度"),
-			TEXT("18:30 下班前")
-		};
-		if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(SixPhaseTimes))
+		if (ShiftLoc::IsEN())
 		{
-			return FText::FromString(SixPhaseTimes[PhaseIndex]);
+			static const TCHAR* SixPhaseTimesEN[] = {
+				TEXT("09:30 Clock-In"),
+				TEXT("11:00 Pre-Lunch"),
+				TEXT("14:00 Afternoon"),
+				TEXT("15:30 Tea Break"),
+				TEXT("17:00 Crunch"),
+				TEXT("18:30 EOD")
+			};
+			if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(SixPhaseTimesEN))
+			{
+				return FText::FromString(SixPhaseTimesEN[PhaseIndex]);
+			}
+		}
+		else
+		{
+			static const TCHAR* SixPhaseTimesZH[] = {
+				TEXT("09:30 打卡"),
+				TEXT("11:00 午间前"),
+				TEXT("14:00 午后"),
+				TEXT("15:30 下午茶"),
+				TEXT("17:00 赶进度"),
+				TEXT("18:30 下班前")
+			};
+			if (PhaseIndex >= 0 && PhaseIndex < UE_ARRAY_COUNT(SixPhaseTimesZH))
+			{
+				return FText::FromString(SixPhaseTimesZH[PhaseIndex]);
+			}
 		}
 	}
 
 	return FText::Format(
-		FText::FromString(TEXT("阶段 {0}/{1}")),
+		ShiftLoc::Text(TEXT("Phase {0}/{1}"), TEXT("阶段 {0}/{1}")),
 		FText::AsNumber(PhaseIndex + 1),
 		FText::AsNumber(MaxPhases)
 	);
@@ -1321,7 +1577,15 @@ void UShiftGameSubsystem::RollNextEvent(bool bClearReaction)
 		return;
 	}
 
-	// 1. 选择事件类型：当日最后阶段固定 TypeA；其余阶段防同一类型连续超过 MaxConsecutiveSameEventType 次，且优先选择尚有未用事件的类型
+	auto IsEventSpeakerAvailable = [this](const FShiftEventDefinition& Ev) -> bool
+	{
+		const EShiftColleagueId SpeakerColId = ResolveSpeakerColleagueIdFromText(
+			Ev.SpeakerName.ToString(),
+			Ev.SpeakerRole.ToString());
+		return !IsColleagueLeft(SpeakerColId);
+	};
+
+	// 1. 选择事件类型：当日最后阶段固定 TypeA；其余阶段防同一类型连续超过 MaxConsecutiveSameEventType 次，且优先选择尚有未用可用事件的类型
 	EShiftEventType ChosenType = EShiftEventType::TypeA;
 	if (PhaseIndex != ActiveDataAsset->MaxPhaseOneDay - 1)
 	{
@@ -1344,14 +1608,24 @@ void UShiftGameSubsystem::RollNextEvent(bool bClearReaction)
 				continue;
 			}
 
+			bool bHasAvailable = false;
 			bool bHasUnused = false;
 			for (const FShiftEventDefinition& Ev : TypeEvents)
 			{
+				if (!IsEventSpeakerAvailable(Ev))
+				{
+					continue;
+				}
+				bHasAvailable = true;
 				if (!UsedEventIdsToday.Contains(Ev.EventId))
 				{
 					bHasUnused = true;
 					break;
 				}
+			}
+			if (!bHasAvailable)
+			{
+				continue;
 			}
 
 			const bool bBlockedByStreak = (bShouldAvoidLastType && Type == LastRolledEventType);
@@ -1423,9 +1697,19 @@ void UShiftGameSubsystem::RollNextEvent(bool bClearReaction)
 	CandidatePool.Reserve(AllTypeEvents.Num());
 	for (const FShiftEventDefinition& Ev : AllTypeEvents)
 	{
-		if (!UsedEventIdsToday.Contains(Ev.EventId))
+		if (IsEventSpeakerAvailable(Ev) && !UsedEventIdsToday.Contains(Ev.EventId))
 		{
 			CandidatePool.Add(&Ev);
+		}
+	}
+	if (CandidatePool.IsEmpty())
+	{
+		for (const FShiftEventDefinition& Ev : AllTypeEvents)
+		{
+			if (IsEventSpeakerAvailable(Ev))
+			{
+				CandidatePool.Add(&Ev);
+			}
 		}
 	}
 	if (CandidatePool.IsEmpty())
@@ -1506,6 +1790,7 @@ void UShiftGameSubsystem::AdvancePhaseOrEndDay(bool bPreserveFeedback, bool bDra
 		OnFeedbackCleared.Broadcast();
 		LastResolvedResultBanner = FText::GetEmpty();
 		LastResolvedCausalNotes.Reset();
+		LastResolvedCausalNoteRecords.Reset();
 	}
 
 	if (PhaseIndex >= ActiveDataAsset->MaxPhaseOneDay - 1)
@@ -1585,7 +1870,7 @@ void UShiftGameSubsystem::MarkHandRefreshed(EShiftHandRefreshKind Kind)
 	++HandRefreshRevision;
 }
 
-FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttribute& Delta, TArray<FString>* OutPerkNotes, bool bTriggerColleagueDebuffs)
+FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttribute& Delta, TArray<FShiftCausalNoteRecord>* OutNoteRecords, bool bTriggerColleagueDebuffs)
 {
 	LastKPIOverflowBlameReduced = 0;
 	LastKPIOverflowCarriedNextDay = 0;
@@ -1594,7 +1879,7 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 		return Delta;
 
 	FShiftStateAttribute EffectiveDelta = Delta;
-	TArray<FString> InternalNotes;
+	TArray<FShiftCausalNoteRecord> InternalNoteRecords;
 
 	// 1. 触发已挂在玩家身上的被甩锅同事怨念负面（仅在玩家出牌/选择/摸鱼等主动行动结算时触发，单次消耗）
 	if (bTriggerColleagueDebuffs)
@@ -1603,21 +1888,33 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 		{
 			const int32 OldEnergy = EffectiveDelta.Energy;
 			EffectiveDelta.Energy *= 2;
-			InternalNotes.Add(FString::Printf(TEXT("【小李怨念】耗精翻倍(%d->%d)"), OldEnergy, EffectiveDelta.Energy));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::DebuffLi;
+			Rec.IntA = OldEnergy;
+			Rec.IntB = EffectiveDelta.Energy;
+			InternalNoteRecords.Add(Rec);
 		}
 
 		if (EffectiveDelta.KPI > 0 && ConsumeColleagueDebuff(EShiftColleagueDebuffType::Zhang_ReduceKPIGain))
 		{
 			const int32 OldKPI = EffectiveDelta.KPI;
 			EffectiveDelta.KPI = FMath::Max(0, EffectiveDelta.KPI - 1);
-			InternalNotes.Add(FString::Printf(TEXT("【老张摆烂】得KPI-1(+%d->+%d)"), OldKPI, EffectiveDelta.KPI));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::DebuffZhang;
+			Rec.IntA = OldKPI;
+			Rec.IntB = EffectiveDelta.KPI;
+			InternalNoteRecords.Add(Rec);
 		}
 
 		if (EffectiveDelta.Blame > 0 && ConsumeColleagueDebuff(EShiftColleagueDebuffType::Chen_ExtraBlameGain))
 		{
 			const int32 OldBlame = EffectiveDelta.Blame;
 			EffectiveDelta.Blame += 1;
-			InternalNotes.Add(FString::Printf(TEXT("【陈哥小报告】背锅加码(+%d->+%d)"), OldBlame, EffectiveDelta.Blame));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::DebuffChen;
+			Rec.IntA = OldBlame;
+			Rec.IntB = EffectiveDelta.Blame;
+			InternalNoteRecords.Add(Rec);
 		}
 	}
 
@@ -1629,7 +1926,11 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 		{
 			const int32 Blocked = FMath::Min(EffectiveDelta.Blame, FMath::Max(1, ShieldDef.Magnitude));
 			EffectiveDelta.Blame -= Blocked;
-			InternalNotes.Add(FString::Printf(TEXT("【%s】抵消黑锅-%d"), *ShieldDef.Title.ToString(), Blocked));
+			FShiftCausalNoteRecord Rec;
+			Rec.Kind = EShiftCausalNoteKind::BlameShield;
+			Rec.PerkId = ShieldDef.PerkId;
+			Rec.IntA = Blocked;
+			InternalNoteRecords.Add(Rec);
 		}
 	}
 
@@ -1660,7 +1961,10 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 				RemainingOverflow -= BlameReduced;
 				DailyOverflowBlameReducedToday += BlameReduced;
 				LastKPIOverflowBlameReduced = BlameReduced;
-				InternalNotes.Add(FString::Printf(TEXT("【KPI溢出】转化自身黑锅-%d"), BlameReduced));
+				FShiftCausalNoteRecord Rec;
+				Rec.Kind = EShiftCausalNoteKind::KPIOverflowBlame;
+				Rec.IntA = BlameReduced;
+				InternalNoteRecords.Add(Rec);
 			}
 
 			if (RemainingOverflow > 0 && PlayerAttributes.Blame == 0)
@@ -1673,7 +1977,10 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 					DailyOverflowKPICarriedToday += CarriedNextDay;
 					PendingNextDayBonusKPI += CarriedNextDay;
 					LastKPIOverflowCarriedNextDay = CarriedNextDay;
-					InternalNotes.Add(FString::Printf(TEXT("【KPI溢出】结转明日KPI+%d"), CarriedNextDay));
+					FShiftCausalNoteRecord Rec;
+					Rec.Kind = EShiftCausalNoteKind::KPIOverflowCarry;
+					Rec.IntA = CarriedNextDay;
+					InternalNoteRecords.Add(Rec);
 				}
 			}
 		}
@@ -1685,22 +1992,24 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 
 	PlayerAttributes.Energy = FMath::Clamp((PlayerAttributes.Energy + EffectiveDelta.Energy), 0, EffectiveMaxEnergy);
 
-	if (!InternalNotes.IsEmpty())
+	if (!InternalNoteRecords.IsEmpty())
 	{
-		if (OutPerkNotes)
+		if (OutNoteRecords)
 		{
-			OutPerkNotes->Append(InternalNotes);
+			OutNoteRecords->Append(InternalNoteRecords);
 		}
 		else
 		{
-			OnFeedbackTriggered.Broadcast(false, FText::FromString(FString::Join(InternalNotes, TEXT("、"))));
+			TArray<FString> InternalNotes;
+			RebuildCausalNoteStrings(InternalNoteRecords, InternalNotes);
+			OnFeedbackTriggered.Broadcast(false, FText::FromString(FString::Join(InternalNotes, ShiftLoc::Pick(TEXT(", "), TEXT("、")))));
 		}
 	}
 
 	if (PlayerAttributes.Energy <= 0 && bSecondWindAvailable)
 	{
 		PlayerAttributes.Energy = FMath::Min(2, EffectiveMaxEnergy);
-		OnFeedbackTriggered.Broadcast(true, FText::FromString(TEXT("濒死喘息锁血")));
+		OnFeedbackTriggered.Broadcast(true, ShiftLoc::Text(TEXT("Second Wind Clutch!"), TEXT("濒死喘息锁血")));
 		bSecondWindAvailable = false;
 	}
 
@@ -1751,7 +2060,7 @@ bool UShiftGameSubsystem::CheckColleagueBooms()
 		// 修改完成后再广播最新状态与震屏回显
 		OnColleagueUpdated.Broadcast(ColleagueDef.ColleagueId, RuntimeState->CurrentBlame, RuntimeState->bIsLeaves);
 		const FText EchoText = FText::Format(
-			FText::FromString(TEXT("{0} 发火：{1}！")),
+			ShiftLoc::Text(TEXT("{0} BOILED OVER: {1}!"), TEXT("{0} 发火：{1}！")),
 			ColleagueDef.ShortName,
 			ColleagueDef.BoomTitle
 		);
@@ -1759,27 +2068,14 @@ bool UShiftGameSubsystem::CheckColleagueBooms()
 			FShiftFeedbackCueData BoomCue;
 			BoomCue.Cue = EShiftFeedbackCue::ColleagueBoom;
 			BoomCue.TargetColleague = ColleagueDef.ColleagueId;
-			BoomCue.StampLabel = FText::FromString(TEXT("同事破防！"));
+			BoomCue.StampLabel = ShiftLoc::Text(TEXT("BOIL OVER!"), TEXT("同事破防！"));
 			OnFeedbackCueTriggered.Broadcast(BoomCue);
 		}
 		OnFeedbackTriggered.Broadcast(true, EchoText);
 
 		// 填充模态弹窗并切换为 ModalPopup，单次只处理第一个发火的同事
-		ModalData = FShiftModalData();
-		ModalData.ModalType = EShiftModalType::ColleagueBoom;
-		ModalData.Title = FText::Format(
-			FText::FromString(TEXT("{0} · {1}")),
-			ColleagueDef.FullName,
-			ColleagueDef.BoomTitle
-		);
-		ModalData.BodyText.Add(ColleagueDef.BoomDesc);
-		ModalData.BodyText.Add(
-			ColleagueDef.bLeavesOnBoom
-				? FText::FromString(TEXT("该同事已离场，本局无法再向其甩锅，也无法下班帮你顶班。"))
-				: FText::FromString(TEXT("该同事未离场，但锅槽已清零。"))
-		);
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击继续"));
-		FlowState = EShiftFlowState::ModalPopup;
+		LastBoomColleagueId = ColleagueDef.ColleagueId;
+		PopulateColleagueBoomModal(ColleagueDef);
 		return true;
 	}
 
@@ -1795,25 +2091,13 @@ bool UShiftGameSubsystem::CheckGameOver()
 
 	if (PlayerAttributes.Energy <= 0)
 	{
-		ModalData = FShiftModalData();
-		ModalData.ModalType = EShiftModalType::GameOver_Overwork;
-		ModalData.Title = FText::FromString(TEXT("你过劳倒下了！"));
-		ModalData.BodyText.Add(FText::FromString(TEXT("这一世的你辛苦劳作，精力彻底耗尽。下一世请注意摸鱼保命。")));
-		AppendWeeklyReportToModal(false);
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击重新开始"));
-		FlowState = EShiftFlowState::ModalPopup;
+		PopulateGameOverModal(EShiftModalType::GameOver_Overwork);
 		return true;
 	}
 
 	if (PlayerAttributes.Blame >= ActiveDataAsset->MaxAttributes.Blame)
 	{
-		ModalData = FShiftModalData();
-		ModalData.ModalType = EShiftModalType::GameOver_Dismissal;
-		ModalData.Title = FText::FromString(TEXT("你被优化了！"));
-		ModalData.BodyText.Add(FText::FromString(TEXT("自身黑锅已经堆到顶，HR 连夜请你收拾工位。下回记得提前甩锅。")));
-		AppendWeeklyReportToModal(false);
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击重新开始"));
-		FlowState = EShiftFlowState::ModalPopup;
+		PopulateGameOverModal(EShiftModalType::GameOver_Dismissal);
 		return true;
 	}
 
@@ -1828,6 +2112,7 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 	}
 
 	YesterdayCoveringColleagues.Reset();
+	LastEndOfDayCausalNoteRecords.Reset();
 
 	// 扫描所有在岗且处于顶班安全区的同事，按表内配置的效果类型归类
 	const int32 EffectiveMaxColBlame = GetEffectiveMaxColleagueBlame();
@@ -1883,9 +2168,7 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 
 	RunStats.CoverShiftCount += CoveringColleagueCount;
 
-	// 汇总本日下班结算明细与净属性变化
 	FShiftStateAttribute EndOfDayDelta;
-	TArray<FText> SummaryLines;
 	bWorkedOvertimeToday = false;
 	bFullEnergyRecoverNextMorning = false;
 
@@ -1894,76 +2177,37 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 	const int32 NextDayBaseEnergyRec = bIsLastWorkDay ? EffectiveMaxEnergy : ActiveDataAsset->GetMorningEnergyRecoveryForDay(DayIndex + 1);
 	const int32 TodayOTEnergyPenalty = ActiveDataAsset->GetOvertimeEnergyPenaltyForDay(DayIndex);
 
-	// KPI 达标考核（正常下班按当日疲劳节奏回血；被迫加班不仅少回精力，周二起还追加黑锅追责，均可被小李顶班免除）
-	if (PlayerAttributes.KPI < DailyKPITarget)
+	FShiftDaySummarySnapshot Snap;
+	Snap.bValid = true;
+	Snap.DayIndex = DayIndex;
+	Snap.DailyKPITarget = DailyKPITarget;
+	Snap.EffectiveMaxEnergy = EffectiveMaxEnergy;
+	Snap.NextDayBaseEnergyRec = NextDayBaseEnergyRec;
+	Snap.TodayOTEnergyPenalty = TodayOTEnergyPenalty;
+	Snap.PreEndOfDayEnergy = PlayerAttributes.Energy;
+	Snap.bIsLastWorkDay = bIsLastWorkDay;
+	Snap.bKPIMet = (PlayerAttributes.KPI >= DailyKPITarget);
+	Snap.CoveringColleagueCount = CoveringColleagueCount;
+	Snap.CoveringColleagues = YesterdayCoveringColleagues;
+
+	// KPI 达标考核
+	if (!Snap.bKPIMet)
 	{
 		if (LowKPIShieldColleague)
 		{
 			bFullEnergyRecoverNextMorning = true;
-			SummaryLines.Add(
-				LowKPIShieldColleague->CoverShiftDesc.IsEmpty()
-					? FText::Format(FText::FromString(TEXT("{0} 留下来帮你顶班，免除了未满 KPI 的强制加班与追责，明早精力照常回满！")), LowKPIShieldColleague->ShortName)
-					: LowKPIShieldColleague->CoverShiftDesc
-			);
+			Snap.LowKPIShieldId = LowKPIShieldColleague->ColleagueId;
 		}
 		else
 		{
 			bWorkedOvertimeToday = true;
+			Snap.bWorkedOvertime = true;
 			const FShiftStateAttribute OvertimePunish = ActiveDataAsset->GetLowKPIOvertimePunishForDay(DayIndex);
 			if (!OvertimePunish.IsZero())
 			{
 				EndOfDayDelta += OvertimePunish;
+				Snap.AppliedOvertimePunish = OvertimePunish;
 			}
-			const FString PunishSuffix = OvertimePunish.IsZero()
-				? FString()
-				: FString::Printf(TEXT("并遭老板追责（%s）"), *ShiftSubsystemInternal::FormatAttrDelta(OvertimePunish));
-
-			if (bIsLastWorkDay)
-			{
-				SummaryLines.Add(FText::FromString(FString::Printf(
-					TEXT("今日终极发版 KPI 未达标（%d/%d），%s！"),
-					PlayerAttributes.KPI,
-					DailyKPITarget,
-					OvertimePunish.IsZero() ? TEXT("惊险卡点交差") : *FString::Printf(TEXT("老板震怒追责：%s"), *ShiftSubsystemInternal::FormatAttrDelta(OvertimePunish))
-				)));
-			}
-			else
-			{
-				const int32 ActualRec = FMath::Max(1, NextDayBaseEnergyRec - TodayOTEnergyPenalty);
-				const int32 ProjectedEnergy = FMath::Min(EffectiveMaxEnergy, PlayerAttributes.Energy + ActualRec);
-				SummaryLines.Add(FText::FromString(FString::Printf(
-					TEXT("今日 KPI 未达标（%d/%d），被迫强制加班%s：明早精力仅恢复 +%d（预计 %d/%d）。"),
-					PlayerAttributes.KPI,
-					DailyKPITarget,
-					*PunishSuffix,
-					ActualRec,
-					ProjectedEnergy,
-					EffectiveMaxEnergy
-				)));
-			}
-		}
-	}
-	else
-	{
-		if (bIsLastWorkDay)
-		{
-			SummaryLines.Add(FText::FromString(FString::Printf(
-				TEXT("今日终极发版 KPI 已达标（%d/%d），完美收官准点下班！"),
-				PlayerAttributes.KPI,
-				DailyKPITarget
-			)));
-		}
-		else
-		{
-			const int32 ProjectedEnergy = FMath::Min(EffectiveMaxEnergy, PlayerAttributes.Energy + NextDayBaseEnergyRec);
-			SummaryLines.Add(FText::FromString(FString::Printf(
-				TEXT("今日 KPI 已达标（%d/%d），准点打卡下班！明早精力恢复 +%d（预计 %d/%d）。"),
-				PlayerAttributes.KPI,
-				DailyKPITarget,
-				NextDayBaseEnergyRec,
-				ProjectedEnergy,
-				EffectiveMaxEnergy
-			)));
 		}
 	}
 
@@ -1984,15 +2228,8 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		}
 
 		EndOfDayDelta += Bonus;
-		SummaryLines.Add(
-			BonusColleague->CoverShiftDesc.IsEmpty()
-				? FText::Format(
-					FText::FromString(TEXT("{0} 顶班生效：{1}。")),
-					BonusColleague->ShortName,
-					FText::FromString(ShiftSubsystemInternal::FormatAttrDelta(Bonus))
-				)
-				: BonusColleague->CoverShiftDesc
-		);
+		Snap.BonusColleagueIds.Add(BonusColleague->ColleagueId);
+		Snap.BonusColleagueBonuses.Add(Bonus);
 	}
 
 	// 被动【团建画饼券】：2 位及以上同事同时顶班时额外消除自身黑锅
@@ -2004,15 +2241,11 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		{
 			const int32 ActualReduce = FMath::Min(ProjectedBlame, MultiCoverReduce);
 			EndOfDayDelta.Blame -= ActualReduce;
-			SummaryLines.Add(FText::FromString(FString::Printf(
-				TEXT("【团建画饼券】%d 位同事同时留守顶班，额外消除自身黑锅 -%d！"),
-				CoveringColleagueCount,
-				ActualReduce
-			)));
+			Snap.MultiCoverActualReduce = ActualReduce;
 		}
 	}
 
-	// 高黑锅训话考核（按消锅后的预计黑锅值与当日动态训话线判定）
+	// 高黑锅训话考核
 	const int32 FinalProjectedBlame = FMath::Clamp(
 		PlayerAttributes.Blame + EndOfDayDelta.Blame,
 		0,
@@ -2020,82 +2253,42 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 	);
 	const int32 DailyScoldThreshold = ActiveDataAsset->GetHighBlameScoldingThresholdForDay(DayIndex);
 	const FShiftStateAttribute DailyScoldPunish = ActiveDataAsset->GetHighBlameScoldingPunishForDay(DayIndex);
+	Snap.DailyScoldThreshold = DailyScoldThreshold;
 	if (FinalProjectedBlame >= DailyScoldThreshold)
 	{
+		Snap.bTriggeredScolding = true;
 		if (HighBlameShieldColleague)
 		{
-			SummaryLines.Add(
-				HighBlameShieldColleague->CoverShiftDesc.IsEmpty()
-					? FText::Format(FText::FromString(TEXT("{0} 替你挡下了下班前的老板训话！")), HighBlameShieldColleague->ShortName)
-					: HighBlameShieldColleague->CoverShiftDesc
-			);
+			Snap.HighBlameShieldId = HighBlameShieldColleague->ColleagueId;
 		}
 		else
 		{
 			EndOfDayDelta += DailyScoldPunish;
-			SummaryLines.Add(FText::FromString(FString::Printf(
-				TEXT("自身黑锅触及今日红线（>= %d），下班前被老板叫去训话：%s。"),
-				DailyScoldThreshold,
-				*ShiftSubsystemInternal::FormatAttrDelta(DailyScoldPunish)
-			)));
+			Snap.AppliedScoldPunish = DailyScoldPunish;
 		}
 	}
 
-	// 统一结算日终属性变化（日终自动考核不消耗玩家的“下一次选择”怨念负面），并立即拦截过劳/开除结局
+	// 统一结算日终属性变化，并立即拦截过劳/开除结局
 	if (!EndOfDayDelta.IsZero())
 	{
-		TArray<FString> EndOfDayPerkNotes;
-		ApplyAttributes(EndOfDayDelta, &EndOfDayPerkNotes, false);
-		for (const FString& Note : EndOfDayPerkNotes)
-		{
-			SummaryLines.Add(FText::FromString(Note));
-		}
+		ApplyAttributes(EndOfDayDelta, &LastEndOfDayCausalNoteRecords, false);
 	}
+
+	LastDaySummarySnapshot = MoveTemp(Snap);
 
 	if (CheckGameOver())
 	{
 		return;
 	}
 
-	// 存活：若是本周最后一个工作日则弹出胜利，否则弹出单日结算并预告明日难度升级（便于锦囊三选一针对性构筑）
-	ModalData = FShiftModalData();
 	if (bIsLastWorkDay)
 	{
-		ModalData.ModalType = EShiftModalType::Victory;
-		ModalData.Title = FText::FromString(TEXT("周五打卡下班！平安渡劫！"));
-		ModalData.BodyText = SummaryLines;
-		ModalData.BodyText.Add(FText::FromString(TEXT("恭喜你靠两面派话术与科学分锅，顺利熬过了整整一周！")));
-		AppendWeeklyReportToModal(true);
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击重新开始"));
+		PopulateVictoryModal();
 	}
 	else
 	{
-		ModalData.ModalType = EShiftModalType::DaySummary;
-		ModalData.Title = FText::Format(
-			FText::FromString(TEXT("第 {0} 天下班结算")),
-			FText::AsNumber(DayIndex + 1)
-		);
-		ModalData.BodyText = SummaryLines;
-		if (PendingNextDayBonusKPI > 0)
-		{
-			ModalData.BodyText.Add(FText::FromString(FString::Printf(
-				TEXT("今日超额绩效结转：明日开局自带 KPI+%d！"),
-				PendingNextDayBonusKPI
-			)));
-		}
-		const FText NextDayPreview = GetDailyPressureSummaryText(DayIndex + 1);
-		if (!NextDayPreview.IsEmpty())
-		{
-			ModalData.BodyText.Add(NextDayPreview);
-		}
-		if (ModalData.BodyText.IsEmpty())
-		{
-			ModalData.BodyText.Add(FText::FromString(TEXT("今天风平浪静，准点下班！")));
-		}
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击领取下班锦囊"));
+		PopulateDaySummaryModalFromSnapshot();
 	}
-
-	FlowState = EShiftFlowState::ModalPopup;
 }
 
 void UShiftGameSubsystem::AdvanceToNextDay()
@@ -2109,6 +2302,9 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 	OnFeedbackCleared.Broadcast();
 	LastResolvedResultBanner = FText::GetEmpty();
 	LastResolvedCausalNotes.Reset();
+	LastResolvedCausalNoteRecords.Reset();
+	LastEndOfDayCausalNoteRecords.Reset();
+	LastDaySummarySnapshot = FShiftDaySummarySnapshot();
 
 	const int32 PrevDayIndex = DayIndex;
 	DayIndex++;
@@ -2117,6 +2313,7 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 	DailyOverflowKPICarriedToday = 0;
 	LastKPIOverflowBlameReduced = 0;
 	LastKPIOverflowCarriedNextDay = 0;
+	DailyComboRewardsGranted = 0;
 	ResetDailyPerkCharges();
 
 	const int32 NewDayKPITarget = GetCurrentDailyKPITarget();
@@ -2170,24 +2367,18 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 	}
 
 	// 组装今日清晨 3D 白板高压提示（供 SelectDailyPerk / ConfirmModal 合并播报）
-	TArray<FString> MorningNotes;
-	MorningNotes.Add(FString::Printf(TEXT("今日KPI目标%d"), NewDayKPITarget));
-	if (ActualMorningBlameAdded > 0)
-	{
-		MorningNotes.Add(FString::Printf(TEXT("早会高压遗留黑锅+%d"), ActualMorningBlameAdded));
-	}
-	else if (MorningBlame > 0)
-	{
-		MorningNotes.Add(TEXT("黑锅已达临界警告"));
-	}
-	if (ColleagueDecay == 0)
-	{
-		MorningNotes.Add(TEXT("发版前夜同事怨气未消"));
-	}
-	PendingMorningBriefEcho = FText::FromString(FString::Printf(
-		TEXT("%s开工：%s"),
-		*GetDayNameText().ToString(),
-		*FString::Join(MorningNotes, TEXT("，"))));
+	bHasPendingMorningBriefMeta = true;
+	PendingMorningBriefDayIndex = DayIndex;
+	PendingMorningBriefKPITarget = NewDayKPITarget;
+	PendingMorningBriefBlameAdded = ActualMorningBlameAdded;
+	PendingMorningBriefBlameRequested = MorningBlame;
+	PendingMorningBriefDecay = ColleagueDecay;
+	PendingMorningBriefEcho = BuildMorningBriefEchoText(
+		DayIndex,
+		NewDayKPITarget,
+		ActualMorningBlameAdded,
+		MorningBlame,
+		ColleagueDecay);
 
 	// 跨天滚存已用事件集合（今日 -> 昨日软冷却），重置同类型连出计数，先刷首事件再按权重补牌/重洗
 	UsedEventIdsYesterday = MoveTemp(UsedEventIdsToday);
@@ -2233,6 +2424,13 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 	LastKPIOverflowCarriedNextDay = 0;
 	DailyDraftEnteredRealTime = -100.0;
 	RunStats = FShiftRunStats();
+	CurrentComboStreak = 0;
+	LastComboRewardText = FText::GetEmpty();
+	ComboRewardRevision = 0;
+	DailyComboRewardsGranted = 0;
+	ConsecutiveFrontPlays = 0;
+	ConsecutiveNoBlamePassPlays = 0;
+	bSoftTargetTipActive = false;
 
 	DayIndex = 0;
 	PhaseIndex = 0;
@@ -2242,8 +2440,16 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 	bIsDarkFaceMode = false;
 	bPhaseResolved = false;
 	ShiftResultEnteredRealTime = -100.0;
+	bShiftChargingActive = false;
+	ShiftChargeAlpha = 0.0f;
 	LastResolvedResultBanner = FText::GetEmpty();
 	LastResolvedCausalNotes.Reset();
+	LastResolvedCausalNoteRecords.Reset();
+	LastEndOfDayCausalNoteRecords.Reset();
+	LastDaySummarySnapshot = FShiftDaySummarySnapshot();
+	LastBoomColleagueId = EShiftColleagueId::None;
+	LastComboRewardKind = -1;
+	bHasPendingMorningBriefMeta = false;
 	EventReactionSpeakerName = FText::GetEmpty();
 	EventReactionText = FText::GetEmpty();
 	bEventReactionBad = false;
@@ -2287,14 +2493,7 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 	MarkHandRefreshed(EShiftHandRefreshKind::FullRedraw);
 	if (bShowIntroModal)
 	{
-		ModalData = FShiftModalData();
-		ModalData.ModalType = EShiftModalType::GameIntro;
-		ModalData.Title = FText::FromString(TEXT("新来的！学着点！"));
-		ModalData.BodyText.Add(FText::FromString(TEXT("1. 把切题手牌拖进上方事件区应对（周一与首次答偏无损退回并给提示，之后扣1锅补抽重选）。")));
-		ModalData.BodyText.Add(FText::FromString(TEXT("2. 按 SHIFT 可全局翻面；出牌后的交锋阶段按 SHIFT 还能当场变脸！")));
-		ModalData.BodyText.Add(FText::FromString(TEXT("3. 适当给同事分摊黑锅能让他们下班帮你顶班，但锅槽放满会当场发火反噬！")));
-		ModalData.FooterPrompt = FText::FromString(TEXT("按 SHIFT 或点击开始进入工作！"));
-		FlowState = EShiftFlowState::ModalPopup;
+		PopulateGameIntroModal();
 	}
 	else 
 	{
@@ -2333,7 +2532,20 @@ void UShiftGameSubsystem::EnterTitleScreen()
 	LastKPIOverflowCarriedNextDay = 0;
 	DailyDraftEnteredRealTime = -100.0;
 	RunStats = FShiftRunStats();
+	CurrentComboStreak = 0;
+	LastComboRewardText = FText::GetEmpty();
+	ComboRewardRevision = 0;
+	DailyComboRewardsGranted = 0;
+	ConsecutiveFrontPlays = 0;
+	ConsecutiveNoBlamePassPlays = 0;
+	bSoftTargetTipActive = false;
 	LastResolvedCausalNotes.Reset();
+	LastResolvedCausalNoteRecords.Reset();
+	LastEndOfDayCausalNoteRecords.Reset();
+	LastDaySummarySnapshot = FShiftDaySummarySnapshot();
+	LastBoomColleagueId = EShiftColleagueId::None;
+	LastComboRewardKind = -1;
+	bHasPendingMorningBriefMeta = false;
 
 	DayIndex = 0;
 	PhaseIndex = 0;
@@ -2343,6 +2555,8 @@ void UShiftGameSubsystem::EnterTitleScreen()
 	bIsDarkFaceMode = false;
 	bPhaseResolved = false;
 	ShiftResultEnteredRealTime = -100.0;
+	bShiftChargingActive = false;
+	ShiftChargeAlpha = 0.0f;
 	LastResolvedResultBanner = FText::GetEmpty();
 	EventReactionSpeakerName = FText::GetEmpty();
 	EventReactionText = FText::GetEmpty();
@@ -2394,6 +2608,11 @@ void UShiftGameSubsystem::SetGamePaused(bool bPaused)
 		return;
 	}
 	bIsGamePaused = bEffectivePaused;
+	if (bIsGamePaused)
+	{
+		bShiftChargingActive = false;
+		ShiftChargeAlpha = 0.0f;
+	}
 	OnPauseStateChanged.Broadcast(bIsGamePaused);
 	OnStateChanged.Broadcast();
 }
@@ -2492,10 +2711,35 @@ void UShiftGameSubsystem::LoadShiftUserSettings()
 		{
 			UserSettings.bOnboardingCompleted = bOnboardingDone;
 		}
+		bool bSoftTipSeen = UserSettings.bSoftTargetTipSeen;
+		if (GConfig->GetBool(Section, TEXT("bSoftTargetTipSeen"), bSoftTipSeen, GGameUserSettingsIni))
+		{
+			UserSettings.bSoftTargetTipSeen = bSoftTipSeen;
+		}
 		bool bMorningStoryOn = UserSettings.bEnableMorningStory;
 		if (GConfig->GetBool(Section, TEXT("bEnableMorningStory"), bMorningStoryOn, GGameUserSettingsIni))
 		{
 			UserSettings.bEnableMorningStory = bMorningStoryOn;
+		}
+		FString LangStr;
+		if (GConfig->GetString(Section, TEXT("Language"), LangStr, GGameUserSettingsIni))
+		{
+			LangStr.TrimStartAndEndInline();
+			if (LangStr.Equals(TEXT("ChineseSimplified"), ESearchCase::IgnoreCase) ||
+				LangStr.Equals(TEXT("ZH"), ESearchCase::IgnoreCase) ||
+				LangStr.Equals(TEXT("zh-CN"), ESearchCase::IgnoreCase) ||
+				LangStr == TEXT("1"))
+			{
+				UserSettings.Language = EShiftLanguage::ChineseSimplified;
+			}
+			else
+			{
+				UserSettings.Language = EShiftLanguage::English;
+			}
+		}
+		else
+		{
+			UserSettings.Language = EShiftLanguage::English;
 		}
 	}
 }
@@ -2509,9 +2753,49 @@ void UShiftGameSubsystem::SaveShiftUserSettings() const
 		GConfig->SetFloat(Section, TEXT("EdgePanHoverDelay"), UserSettings.EdgePanHoverDelay, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("SFXVolume"), UserSettings.SFXVolume, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("bOnboardingCompleted"), UserSettings.bOnboardingCompleted, GGameUserSettingsIni);
+		GConfig->SetBool(Section, TEXT("bSoftTargetTipSeen"), UserSettings.bSoftTargetTipSeen, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("bEnableMorningStory"), UserSettings.bEnableMorningStory, GGameUserSettingsIni);
+		GConfig->SetString(
+			Section,
+			TEXT("Language"),
+			UserSettings.Language == EShiftLanguage::ChineseSimplified ? TEXT("ChineseSimplified") : TEXT("English"),
+			GGameUserSettingsIni);
 		GConfig->Flush(false, GGameUserSettingsIni);
 	}
+}
+
+void UShiftGameSubsystem::SetLanguage(EShiftLanguage InLanguage)
+{
+	const bool bChanged = (UserSettings.Language != InLanguage) || (ShiftLoc::Get() != InLanguage);
+	UserSettings.Language = InLanguage;
+	ShiftLoc::Set(InLanguage);
+	SaveShiftUserSettings();
+
+	if (!bChanged)
+	{
+		return;
+	}
+
+	if (ActiveDataAsset)
+	{
+		ActiveDataAsset->LoadOrInitData();
+		RehydrateLocalizedStateAfterLanguageSwitch();
+	}
+
+	for (const TPair<EShiftColleagueId, FShiftColleagueRunTime>& Pair : ColleagueStates)
+	{
+		OnColleagueUpdated.Broadcast(Pair.Key, Pair.Value.CurrentBlame, Pair.Value.bIsLeaves);
+	}
+
+	OnSettingsChanged.Broadcast();
+	OnStateChanged.Broadcast();
+}
+
+void UShiftGameSubsystem::ToggleLanguage()
+{
+	SetLanguage(UserSettings.Language == EShiftLanguage::English
+		? EShiftLanguage::ChineseSimplified
+		: EShiftLanguage::English);
 }
 
 void UShiftGameSubsystem::SetEnableMorningStory(bool bEnabled)
@@ -2594,6 +2878,7 @@ void UShiftGameSubsystem::AdvanceMorningStoryLine()
 		{
 			const FText MorningEcho = PendingMorningBriefEcho;
 			PendingMorningBriefEcho = FText::GetEmpty();
+			bHasPendingMorningBriefMeta = false;
 			OnFeedbackTriggered.Broadcast(false, MorningEcho);
 		}
 	}
@@ -2615,6 +2900,7 @@ void UShiftGameSubsystem::SkipMorningStory()
 	{
 		const FText MorningEcho = PendingMorningBriefEcho;
 		PendingMorningBriefEcho = FText::GetEmpty();
+		bHasPendingMorningBriefMeta = false;
 		OnFeedbackTriggered.Broadcast(false, MorningEcho);
 	}
 	OnStateChanged.Broadcast();
@@ -2633,6 +2919,9 @@ void UShiftGameSubsystem::ClearMorningStoryRuntime(bool bClearCrossDaySnapshots)
 		bYesterdayWorkedOvertime = false;
 		YesterdayCoveringColleagues.Reset();
 		NewlyLeftColleaguesSinceLastMorning.Reset();
+		bLastMorningSnapOvertime = false;
+		LastMorningSnapCoveringColleagues.Reset();
+		LastMorningSnapNewlyLeft.Reset();
 	}
 }
 
@@ -2651,18 +2940,80 @@ bool UShiftGameSubsystem::IsMorningSpeakerLeft(EShiftMorningSpeaker Speaker) con
 	return State && State->bIsLeaves;
 }
 
+EShiftColleagueId UShiftGameSubsystem::ResolveSpeakerColleagueIdFromText(const FString& SpeakerName, const FString& SpeakerRole)
+{
+	const FString Combined = SpeakerName + TEXT(" ") + SpeakerRole;
+	if (Combined.Contains(TEXT("小李")) ||
+		Combined.Contains(TEXT("实习")) ||
+		Combined.Contains(TEXT("Leo"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Intern"), ESearchCase::IgnoreCase))
+	{
+		return EShiftColleagueId::Li;
+	}
+	if (Combined.Contains(TEXT("老张")) ||
+		Combined.Contains(TEXT("张哥")) ||
+		Combined.Contains(TEXT("外包")) ||
+		Combined.Contains(TEXT("Hank"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Contractor"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Vendor"), ESearchCase::IgnoreCase))
+	{
+		return EShiftColleagueId::Zhang;
+	}
+	if (Combined.Contains(TEXT("陈哥")) ||
+		Combined.Contains(TEXT("王哥")) ||
+		Combined.Contains(TEXT("Chad"), ESearchCase::IgnoreCase))
+	{
+		return EShiftColleagueId::Chen;
+	}
+	if (Combined.Contains(TEXT("老板")) ||
+		Combined.Contains(TEXT("总监")) ||
+		Combined.Contains(TEXT("主管")) ||
+		Combined.Contains(TEXT("组长")) ||
+		Combined.Contains(TEXT("领导")) ||
+		Combined.Contains(TEXT("HR"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("人事")) ||
+		Combined.Contains(TEXT("行政")) ||
+		Combined.Contains(TEXT("Vance"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Director"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Boss"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("Brenda"), ESearchCase::IgnoreCase) ||
+		Combined.Contains(TEXT("People Ops"), ESearchCase::IgnoreCase))
+	{
+		return EShiftColleagueId::None;
+	}
+	if (Combined.Contains(TEXT("产品")) ||
+		Combined.Contains(TEXT("Product"), ESearchCase::IgnoreCase) ||
+		SpeakerRole.Equals(TEXT("PM"), ESearchCase::IgnoreCase))
+	{
+		return EShiftColleagueId::Chen;
+	}
+	return EShiftColleagueId::None;
+}
+
+bool UShiftGameSubsystem::IsColleagueLeft(EShiftColleagueId ColleagueId) const
+{
+	if (ColleagueId == EShiftColleagueId::None)
+	{
+		return false;
+	}
+	const FShiftColleagueRunTime* State = ColleagueStates.Find(ColleagueId);
+	return State && State->bIsLeaves;
+}
+
 bool UShiftGameSubsystem::BuildDynamicReactiveMorningLine(FShiftMorningLineDefinition& OutLine)
 {
-	if (DayIndex < 1)
+	if (!ActiveDataAsset || DayIndex < 1)
 	{
 		return false;
 	}
 
-	OutLine = FShiftMorningLineDefinition();
-	OutLine.DayIndex = DayIndex;
-	OutLine.LineOrder = 35;
+	TArray<FShiftMorningLineDefinition> Candidates;
+	ActiveDataAsset->GetMorningReactiveLines(Candidates);
+	if (Candidates.IsEmpty())
+	{
+		return false;
+	}
 
-	// 优先级 1：昨日刚有同事爆煲提桶跑路（空工位强冲击彩蛋）
 	TArray<EShiftColleagueId> ActiveNewlyLeft;
 	for (EShiftColleagueId ColId : NewlyLeftColleaguesSinceLastMorning)
 	{
@@ -2671,115 +3022,85 @@ bool UShiftGameSubsystem::BuildDynamicReactiveMorningLine(FShiftMorningLineDefin
 			ActiveNewlyLeft.AddUnique(ColId);
 		}
 	}
-	if (!ActiveNewlyLeft.IsEmpty())
-	{
-		if (ActiveNewlyLeft.Num() >= 2)
-		{
-			OutLine.Speaker = EShiftMorningSpeaker::HR;
-			OutLine.SpeakerName = FText::FromString(TEXT("HR姐姐"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("人事专员"));
-			OutLine.bAngryExpression = true;
-			OutLine.LineText = FText::FromString(TEXT("早会点名……工位一下子空了一大片，小李和老张都连夜办完离职了！今天剩下的活儿可得靠你们死撑住啊！"));
-			return true;
-		}
 
-		const EShiftColleagueId LeftId = ActiveNewlyLeft[0];
-		if (LeftId == EShiftColleagueId::Li)
-		{
-			OutLine.Speaker = EShiftMorningSpeaker::Chen;
-			OutLine.SpeakerName = FText::FromString(TEXT("陈哥"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("产品经理"));
-			OutLine.bAngryExpression = false;
-			OutLine.LineText = FText::FromString(TEXT("诶，小李那边工位怎么搬空了？昨晚他把工作群退得干干净净……行吧，以后跑腿兜底的活儿只能大家自己扛咯~"));
-			return true;
-		}
-		if (LeftId == EShiftColleagueId::Zhang)
-		{
-			OutLine.Speaker = EShiftMorningSpeaker::Boss;
-			OutLine.SpeakerName = FText::FromString(TEXT("王总监"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("部门总监"));
-			OutLine.bAngryExpression = true;
-			OutLine.LineText = FText::FromString(TEXT("老张昨晚直接提桶跑路了！他的核心接口文档一句没留，你是全栈赶紧顶上把窟窿补好！"));
-			return true;
-		}
-		OutLine.Speaker = EShiftMorningSpeaker::HR;
-		OutLine.SpeakerName = FText::FromString(TEXT("HR姐姐"));
-		OutLine.SpeakerRole = FText::FromString(TEXT("人事专员"));
-		OutLine.bAngryExpression = false;
-		OutLine.LineText = FText::FromString(TEXT("昨天刚走了一位同事，旁边工位还空着呢。大家平时协作可得注意情绪控温呀~"));
-		return true;
-	}
-
-	// 优先级 2：昨晚 KPI 未达标被迫加班
-	if (bYesterdayWorkedOvertime)
-	{
-		if (!IsMorningSpeakerLeft(EShiftMorningSpeaker::Li))
-		{
-			OutLine.Speaker = EShiftMorningSpeaker::Li;
-			OutLine.SpeakerName = FText::FromString(TEXT("小李"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("校招新人"));
-			OutLine.bAngryExpression = false;
-			OutLine.LineText = FText::FromString(TEXT("哥你眼圈好黑！昨晚 KPI 没攒满留下来通宵加班了吧？今天千万盯紧精力条，撑不住就早点摸会儿鱼回血！"));
-		}
-		else
-		{
-			OutLine.Speaker = EShiftMorningSpeaker::HR;
-			OutLine.SpeakerName = FText::FromString(TEXT("HR姐姐"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("人事专员"));
-			OutLine.bAngryExpression = false;
-			OutLine.LineText = FText::FromString(TEXT("后台看到你昨晚打卡到半夜，今天开局精力偏低哦。记得盯紧白板 KPI 目标，别把自己熬过劳啦~"));
-		}
-		return true;
-	}
-
-	// 优先级 3：自身黑锅逼近开除红线（>= 5）
-	if (PlayerAttributes.Blame >= 5)
-	{
-		OutLine.Speaker = EShiftMorningSpeaker::HR;
-		OutLine.SpeakerName = FText::FromString(TEXT("HR姐姐"));
-		OutLine.SpeakerRole = FText::FromString(TEXT("人事专员"));
-		OutLine.bAngryExpression = true;
-		OutLine.LineText = FText::FromString(FString::Printf(
-			TEXT("私下提醒一句：你现在的自身黑锅已经堆到 %d 格啦！再往上涨就真要触发毕业大礼包了，今天务必想办法消锅或甩出去！"),
-			PlayerAttributes.Blame));
-		return true;
-	}
-
-	// 优先级 4：昨晚有同事留下来被迫帮你顶班
+	TArray<EShiftColleagueId> ActiveYesterdayCover;
 	for (EShiftColleagueId CoverId : YesterdayCoveringColleagues)
 	{
-		if (const FShiftColleagueRunTime* State = ColleagueStates.Find(CoverId); !State || State->bIsLeaves)
+		if (const FShiftColleagueRunTime* State = ColleagueStates.Find(CoverId); State && !State->bIsLeaves)
+		{
+			ActiveYesterdayCover.AddUnique(CoverId);
+		}
+	}
+
+	for (const FShiftMorningLineDefinition& Rule : Candidates)
+	{
+		if (Rule.DayIndex >= 0 && Rule.DayIndex != DayIndex)
 		{
 			continue;
 		}
 
-		if (CoverId == EShiftColleagueId::Li)
+		bool bMatched = false;
+		switch (Rule.TriggerType)
 		{
-			OutLine.Speaker = EShiftMorningSpeaker::Li;
-			OutLine.SpeakerName = FText::FromString(TEXT("小李"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("校招新人"));
-			OutLine.bAngryExpression = true;
-			OutLine.LineText = FText::FromString(TEXT("哥……昨晚我留下来帮你把尾活全兜完了，困得今早差点坐过站。今天能稍微少往我这边推点锅吗呜呜……"));
-			return true;
+		case EShiftMorningTriggerType::ColleaguesLeftMultiple:
+			bMatched = ActiveNewlyLeft.Num() >= FMath::Max(2, Rule.TriggerThreshold);
+			break;
+
+		case EShiftMorningTriggerType::ColleagueNewlyLeft:
+			if (!ActiveNewlyLeft.IsEmpty())
+			{
+				bMatched = (Rule.TriggerColleagueId == EShiftColleagueId::None)
+					? true
+					: ActiveNewlyLeft.Contains(Rule.TriggerColleagueId);
+			}
+			break;
+
+		case EShiftMorningTriggerType::YesterdayOvertime:
+			bMatched = bYesterdayWorkedOvertime;
+			break;
+
+		case EShiftMorningTriggerType::HighPlayerBlame:
+			bMatched = (PlayerAttributes.Blame >= FMath::Max(1, Rule.TriggerThreshold));
+			break;
+
+		case EShiftMorningTriggerType::YesterdayCoverShift:
+			if (!ActiveYesterdayCover.IsEmpty())
+			{
+				bMatched = (Rule.TriggerColleagueId == EShiftColleagueId::None)
+					? true
+					: ActiveYesterdayCover.Contains(Rule.TriggerColleagueId);
+			}
+			break;
+
+		default:
+			break;
 		}
-		if (CoverId == EShiftColleagueId::Zhang)
+
+		if (!bMatched)
 		{
-			OutLine.Speaker = EShiftMorningSpeaker::Zhang;
-			OutLine.SpeakerName = FText::FromString(TEXT("老张"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("驻场开发"));
-			OutLine.bAngryExpression = true;
-			OutLine.LineText = FText::FromString(TEXT("昨晚老子替你擦屁股到后半夜，你小子倒准点溜得飞快！今天再敢把黑锅往我头上扣，你看我掀不掀桌子！"));
-			return true;
+			continue;
 		}
-		if (CoverId == EShiftColleagueId::Chen)
+
+		FShiftMorningLineDefinition Resolved = Rule;
+		Resolved.DayIndex = DayIndex;
+		if (IsMorningSpeakerLeft(Resolved.Speaker))
 		{
-			OutLine.Speaker = EShiftMorningSpeaker::Chen;
-			OutLine.SpeakerName = FText::FromString(TEXT("陈哥"));
-			OutLine.SpeakerRole = FText::FromString(TEXT("产品经理"));
-			OutLine.bAngryExpression = false;
-			OutLine.LineText = FText::FromString(TEXT("兄弟，昨晚我可是替你在总监面前挡了一波枪哦！这份人情先记账上，今天需求微调可不许跟我顶嘴哈~"));
-			return true;
+			if (!Resolved.FallbackLineIfLeft.IsEmpty() && !IsMorningSpeakerLeft(Resolved.FallbackSpeakerIfLeft))
+			{
+				Resolved.Speaker = Resolved.FallbackSpeakerIfLeft;
+				Resolved.SpeakerName = FText::GetEmpty();
+				Resolved.SpeakerRole = FText::GetEmpty();
+				Resolved.LineText = Resolved.FallbackLineIfLeft;
+				Resolved.DarkThoughtText = FText::GetEmpty();
+			}
+			else
+			{
+				continue;
+			}
 		}
+
+		OutLine = MoveTemp(Resolved);
+		return true;
 	}
 
 	return false;
@@ -2810,33 +3131,37 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 		switch (Target.Speaker)
 		{
 		case EShiftMorningSpeaker::Player:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("我")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("超级全栈")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("Me"), TEXT("我")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("Full-Stack Dev"), TEXT("超级全栈")); }
 			break;
 		case EShiftMorningSpeaker::Li:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("小李")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("校招新人")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("Leo"), TEXT("小李")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("Campus Intern"), TEXT("校招新人")); }
 			break;
 		case EShiftMorningSpeaker::Zhang:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("老张")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("驻场开发")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("Hank"), TEXT("老张")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("Vendor Dev"), TEXT("驻场开发")); }
 			break;
 		case EShiftMorningSpeaker::Chen:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("陈哥")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("产品经理")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("Chad"), TEXT("陈哥")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("Product Mgr"), TEXT("产品经理")); }
 			break;
 		case EShiftMorningSpeaker::Boss:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("王总监")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("部门总监")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("Director Vance"), TEXT("王总监")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("Dept. Director"), TEXT("部门总监")); }
 			break;
 		case EShiftMorningSpeaker::HR:
-			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = FText::FromString(TEXT("HR姐姐")); }
-			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = FText::FromString(TEXT("人事专员")); }
+			if (Target.SpeakerName.IsEmpty()) { Target.SpeakerName = ShiftLoc::Text(TEXT("HR Brenda"), TEXT("HR姐姐")); }
+			if (Target.SpeakerRole.IsEmpty()) { Target.SpeakerRole = ShiftLoc::Text(TEXT("People Ops"), TEXT("人事专员")); }
 			break;
 		default:
 			break;
 		}
 	};
+
+	bLastMorningSnapOvertime = bYesterdayWorkedOvertime;
+	LastMorningSnapCoveringColleagues = YesterdayCoveringColleagues;
+	LastMorningSnapNewlyLeft = NewlyLeftColleaguesSinceLastMorning;
 
 	const bool bLiLeft = IsMorningSpeakerLeft(EShiftMorningSpeaker::Li);
 	const bool bZhangLeft = IsMorningSpeakerLeft(EShiftMorningSpeaker::Zhang);
@@ -2854,15 +3179,15 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 		FShiftMorningLineDefinition Line = Raw;
 		if (IsMorningSpeakerLeft(Line.Speaker))
 		{
-			// 周五彩蛋：小李与老张双双离职后的空荡办公室专属台词
-			if (DayIndex == 4 && bLiLeft && bZhangLeft && Line.Speaker == EShiftMorningSpeaker::Li)
+			// 周五双人离职彩蛋：优先从 DT_ShiftMorningStory 查找 FridayBothColleaguesLeft 替身覆盖行
+			FShiftMorningLineDefinition OverrideLine;
+			if (bLiLeft && bZhangLeft && Line.Speaker == EShiftMorningSpeaker::Li &&
+				ActiveDataAsset->FindMorningOverrideLine(EShiftMorningTriggerType::FridayBothColleaguesLeft, DayIndex, OverrideLine) &&
+				!IsMorningSpeakerLeft(OverrideLine.Speaker))
 			{
-				Line.Speaker = EShiftMorningSpeaker::Chen;
-				Line.SpeakerName = FText::FromString(TEXT("陈哥"));
-				Line.SpeakerRole = FText::FromString(TEXT("产品经理"));
-				Line.bAngryExpression = true;
-				Line.LineText = FText::FromString(TEXT("小李和老张全都提桶跑路了，整排工位就剩咱俩大眼瞪小眼……今天终审求你稳着点，别把我逼急了找总监告状！"));
-				Line.DarkThoughtText = FText::GetEmpty();
+				Line = OverrideLine;
+				Line.DayIndex = DayIndex;
+				FillDefaultIdentity(Line);
 			}
 			else if (!Line.FallbackLineIfLeft.IsEmpty() && !IsMorningSpeakerLeft(Line.FallbackSpeakerIfLeft))
 			{
@@ -2926,8 +3251,13 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 
 void UShiftGameSubsystem::SetOnboardingCompleted(bool bCompleted)
 {
-	const bool bChanged = (UserSettings.bOnboardingCompleted != bCompleted);
+	bool bChanged = (UserSettings.bOnboardingCompleted != bCompleted);
 	UserSettings.bOnboardingCompleted = bCompleted;
+	if (!bCompleted && UserSettings.bSoftTargetTipSeen)
+	{
+		UserSettings.bSoftTargetTipSeen = false;
+		bChanged = true;
+	}
 	if (bChanged)
 	{
 		SaveShiftUserSettings();
@@ -2951,6 +3281,23 @@ void UShiftGameSubsystem::SetOnboardingCompleted(bool bCompleted)
 	}
 }
 
+void UShiftGameSubsystem::DismissSoftTargetTip()
+{
+	const bool bWasActive = bSoftTargetTipActive;
+	const bool bSettingChanged = !UserSettings.bSoftTargetTipSeen;
+	bSoftTargetTipActive = false;
+	if (bSettingChanged)
+	{
+		UserSettings.bSoftTargetTipSeen = true;
+		SaveShiftUserSettings();
+		OnSettingsChanged.Broadcast();
+	}
+	if (bWasActive)
+	{
+		OnStateChanged.Broadcast();
+	}
+}
+
 bool UShiftGameSubsystem::IsTutorialSpotlightActive() const
 {
 	switch (TutorialStep)
@@ -2962,6 +3309,9 @@ bool UShiftGameSubsystem::IsTutorialSpotlightActive() const
 	case EShiftTutorialStep::P2_FlipDark:
 	case EShiftTutorialStep::P2_DragBlameCard:
 	case EShiftTutorialStep::P2_ShiftDefuse:
+	case EShiftTutorialStep::P3_TryMismatch:
+	case EShiftTutorialStep::P3_Beat_Mismatch:
+	case EShiftTutorialStep::P3_RightClickFlip:
 	case EShiftTutorialStep::P3_FreeRelevant:
 	case EShiftTutorialStep::P3_ReadToneKeep:
 	case EShiftTutorialStep::P4_Beat_Slacking:
@@ -2975,6 +3325,7 @@ bool UShiftGameSubsystem::IsTutorialCognitiveBeatActive() const
 {
 	return TutorialStep == EShiftTutorialStep::P1_Beat_Colleague
 		|| TutorialStep == EShiftTutorialStep::P1_Beat_Whiteboard
+		|| TutorialStep == EShiftTutorialStep::P3_Beat_Mismatch
 		|| TutorialStep == EShiftTutorialStep::P4_Beat_Slacking;
 }
 
@@ -2997,6 +3348,9 @@ bool UShiftGameSubsystem::IsSlackingBlockedByTutorial() const
 	case EShiftTutorialStep::P2_DragBlameCard:
 	case EShiftTutorialStep::P2_ShiftDefuse:
 	case EShiftTutorialStep::P2_WaitResult:
+	case EShiftTutorialStep::P3_TryMismatch:
+	case EShiftTutorialStep::P3_Beat_Mismatch:
+	case EShiftTutorialStep::P3_RightClickFlip:
 	case EShiftTutorialStep::P3_FreeRelevant:
 	case EShiftTutorialStep::P3_ReadToneKeep:
 	case EShiftTutorialStep::P3_WaitResult:
@@ -3041,6 +3395,42 @@ FName UShiftGameSubsystem::GetTutorialTargetCardId() const
 	{
 		return ResolveTarget(FName(TEXT("card_02")), FName(TEXT("stub_card_1")));
 	}
+	if (TutorialStep == EShiftTutorialStep::P3_TryMismatch)
+	{
+		for (int32 Idx = 0; Idx < HandCards.Num(); ++Idx)
+		{
+			if (HandCards[Idx].CardId == FName(TEXT("card_05")) && !IsCardRelevantToCurrentEvent(Idx))
+			{
+				return HandCards[Idx].CardId;
+			}
+		}
+		for (int32 Idx = 0; Idx < HandCards.Num(); ++Idx)
+		{
+			if (!IsCardRelevantToCurrentEvent(Idx))
+			{
+				return HandCards[Idx].CardId;
+			}
+		}
+		return ResolveTarget(FName(TEXT("card_05")), FName(TEXT("stub_card_1")));
+	}
+	if (TutorialStep == EShiftTutorialStep::P3_RightClickFlip)
+	{
+		for (int32 Idx = 0; Idx < HandCards.Num(); ++Idx)
+		{
+			if (HandCards[Idx].CardId == FName(TEXT("card_11")) && IsCardRelevantToCurrentEvent(Idx))
+			{
+				return HandCards[Idx].CardId;
+			}
+		}
+		for (int32 Idx = 0; Idx < HandCards.Num(); ++Idx)
+		{
+			if (IsCardRelevantToCurrentEvent(Idx))
+			{
+				return HandCards[Idx].CardId;
+			}
+		}
+		return ResolveTarget(FName(TEXT("card_11")), FName(TEXT("stub_card_1")));
+	}
 	return NAME_None;
 }
 
@@ -3067,6 +3457,15 @@ void UShiftGameSubsystem::AdvanceTutorialBeat()
 		TutorialStep = EShiftTutorialStep::P2_FlipDark;
 		break;
 
+	case EShiftTutorialStep::P3_Beat_Mismatch:
+		TutorialStep = EShiftTutorialStep::P3_RightClickFlip;
+		if (bMismatchBeatActive)
+		{
+			FinishMismatchBeat();
+			return;
+		}
+		break;
+
 	case EShiftTutorialStep::P4_Beat_Slacking:
 		TutorialStep = EShiftTutorialStep::WaitDailyDraftTip;
 		break;
@@ -3080,8 +3479,13 @@ void UShiftGameSubsystem::AdvanceTutorialBeat()
 
 void UShiftGameSubsystem::SkipTutorial()
 {
+	const bool bClearHeldMismatch = (TutorialStep == EShiftTutorialStep::P3_Beat_Mismatch) && bMismatchBeatActive;
 	TutorialStep = EShiftTutorialStep::None;
 	ClearTutorialNudge();
+	if (bClearHeldMismatch)
+	{
+		FinishMismatchBeat();
+	}
 	if (!UserSettings.bOnboardingCompleted)
 	{
 		UserSettings.bOnboardingCompleted = true;
@@ -3091,15 +3495,17 @@ void UShiftGameSubsystem::SkipTutorial()
 	OnStateChanged.Broadcast();
 }
 
-void UShiftGameSubsystem::TriggerTutorialNudge(const FString& NudgeStr)
+void UShiftGameSubsystem::TriggerTutorialNudge(EShiftTutorialNudgeKind NudgeKind)
 {
-	LastTutorialNudgeText = FText::FromString(NudgeStr);
+	LastTutorialNudgeKind = NudgeKind;
+	LastTutorialNudgeText = FText::FromString(FormatTutorialNudgeText(NudgeKind));
 	++TutorialNudgeRevision;
 	OnTutorialNudge.Broadcast(LastTutorialNudgeText);
 }
 
 void UShiftGameSubsystem::ClearTutorialNudge()
 {
+	LastTutorialNudgeKind = EShiftTutorialNudgeKind::None;
 	LastTutorialNudgeText = FText::GetEmpty();
 }
 
@@ -3346,12 +3752,7 @@ FText UShiftGameSubsystem::GetDailyPressureSummaryText(int32 InDayIndex) const
 		return FText::GetEmpty();
 	}
 
-	static const TCHAR* DayNames[] = {
-		TEXT("周一"), TEXT("周二"), TEXT("周三"), TEXT("周四"), TEXT("周五"), TEXT("周六"), TEXT("周日")
-	};
-	const FString DayLabel = (InDayIndex >= 0 && InDayIndex < UE_ARRAY_COUNT(DayNames))
-		? FString(DayNames[InDayIndex])
-		: FString::Printf(TEXT("第 %d 天"), InDayIndex + 1);
+	const FString DayLabel = BuildDayLabelText(InDayIndex).ToString();
 
 	const int32 TargetKPI = ActiveDataAsset->GetKPITargetForDay(InDayIndex);
 	const int32 MorningBlame = ActiveDataAsset->GetMorningBlamePressureForDay(InDayIndex);
@@ -3363,6 +3764,42 @@ FText UShiftGameSubsystem::GetDailyPressureSummaryText(int32 InDayIndex) const
 	const int32 PrevDecay = (InDayIndex > 0) ? ActiveDataAsset->GetColleagueOvernightDecayForDay(InDayIndex - 1) : 1;
 
 	TArray<FString> Parts;
+	if (ShiftLoc::IsEN())
+	{
+		Parts.Add(FString::Printf(TEXT("KPI Goal %d"), TargetKPI));
+		if (MorningBlame > 0)
+		{
+			Parts.Add(FString::Printf(TEXT("Standup Blame +%d"), MorningBlame));
+		}
+		Parts.Add(FString::Printf(TEXT("Scold Limit >=%d (%s)"), ScoldThresh, *ShiftSubsystemInternal::FormatAttrDelta(ScoldPunish)));
+		if (!OTPunish.IsZero())
+		{
+			Parts.Add(FString::Printf(TEXT("Overtime Extra %s"), *ShiftSubsystemInternal::FormatAttrDelta(OTPunish)));
+		}
+		if (!BackfireExtra.IsZero() || SlackExtra > 0)
+		{
+			TArray<FString> RiskParts;
+			if (!BackfireExtra.IsZero())
+			{
+				RiskParts.Add(FString::Printf(TEXT("Trap Extra %s"), *ShiftSubsystemInternal::FormatAttrDelta(BackfireExtra)));
+			}
+			if (SlackExtra > 0)
+			{
+				RiskParts.Add(FString::Printf(TEXT("Slack Blame +%d"), SlackExtra));
+			}
+			Parts.Add(FString::Join(RiskParts, TEXT(", ")));
+		}
+		if (PrevDecay == 0)
+		{
+			Parts.Add(TEXT("Pre-launch crunch: coworker pots won't decay overnight"));
+		}
+
+		return FText::FromString(FString::Printf(
+			TEXT("[Tomorrow Alert · %s] %s."),
+			*DayLabel,
+			*FString::Join(Parts, TEXT("; "))));
+	}
+
 	Parts.Add(FString::Printf(TEXT("KPI目标升至 %d 格"), TargetKPI));
 	if (MorningBlame > 0)
 	{
@@ -3606,7 +4043,9 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 			bFullEnergyRecoverNextMorning = true;
 		}
 
-		return FText::FromString(FString::Printf(TEXT("习得常驻锦囊【%s】！"), *TitleStr));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Acquired Passive Perk [%s]!"), *TitleStr)
+			: FString::Printf(TEXT("习得常驻锦囊【%s】！"), *TitleStr));
 	}
 
 	// 一次性即时补给
@@ -3615,12 +4054,16 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 	{
 	case EShiftPerkEffectType::NextDayBonusKPI:
 		PendingNextDayBonusKPI += Mag;
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：今日开局自带 KPI+%d！"), *TitleStr, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: tomorrow starts with KPI +%d!"), *TitleStr, Mag)
+			: FString::Printf(TEXT("【%s】生效：今日开局自带 KPI+%d！"), *TitleStr, Mag));
 
 	case EShiftPerkEffectType::NextDayKPIAndReduceBlame:
 		PendingNextDayBonusKPI += Mag;
 		PlayerAttributes.Blame = FMath::Max(0, PlayerAttributes.Blame - Mag);
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：自身黑锅-%d，开局自带 KPI+%d！"), *TitleStr, Mag, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: self Blame -%d, tomorrow KPI +%d!"), *TitleStr, Mag, Mag)
+			: FString::Printf(TEXT("【%s】生效：自身黑锅-%d，开局自带 KPI+%d！"), *TitleStr, Mag, Mag));
 
 	case EShiftPerkEffectType::CalmAllColleaguesAndSelfBlame:
 		PlayerAttributes.Blame = FMath::Max(0, PlayerAttributes.Blame - Mag);
@@ -3632,11 +4075,15 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 				OnColleagueUpdated.Broadcast(Pair.Value.ColleagueId, Pair.Value.CurrentBlame, Pair.Value.bIsLeaves);
 			}
 		}
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：全员同事消锅-%d，自身黑锅-%d！"), *TitleStr, Mag, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: all coworkers -%d Pots, self Blame -%d!"), *TitleStr, Mag, Mag)
+			: FString::Printf(TEXT("【%s】生效：全员同事消锅-%d，自身黑锅-%d！"), *TitleStr, Mag, Mag));
 
 	case EShiftPerkEffectType::ReducePlayerBlame:
 		PlayerAttributes.Blame = FMath::Max(0, PlayerAttributes.Blame - Mag);
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：已消除自身黑锅-%d！"), *TitleStr, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: self Blame -%d!"), *TitleStr, Mag)
+			: FString::Printf(TEXT("【%s】生效：已消除自身黑锅-%d！"), *TitleStr, Mag));
 
 	case EShiftPerkEffectType::RecallLeftColleague:
 	{
@@ -3657,26 +4104,36 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 				FShiftColleagueDefinition ColDef;
 				const FString ColName = ActiveDataAsset->GetColleagueDefinition(ColId, ColDef)
 					? ColDef.ShortName.ToString()
-					: TEXT("同事");
-				return FText::FromString(FString::Printf(TEXT("【%s】生效：%s 已被劝回工位！"), *TitleStr, *ColName));
+					: ShiftLoc::Str(TEXT("coworker"), TEXT("同事"));
+				return FText::FromString(ShiftLoc::IsEN()
+					? FString::Printf(TEXT("[%s] active: %s returned to desk!"), *TitleStr, *ColName)
+					: FString::Printf(TEXT("【%s】生效：%s 已被劝回工位！"), *TitleStr, *ColName));
 			}
 		}
-		return FText::FromString(FString::Printf(TEXT("【%s】生效！"), *TitleStr));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active!"), *TitleStr)
+			: FString::Printf(TEXT("【%s】生效！"), *TitleStr));
 	}
 
 	case EShiftPerkEffectType::CancelOvertimeAndBonusKPI:
 		bWorkedOvertimeToday = false;
 		bFullEnergyRecoverNextMorning = true;
 		PendingNextDayBonusKPI += Mag;
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：免除加班精力回满，开局 KPI+%d！"), *TitleStr, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: overtime waived, full SAN & tomorrow KPI +%d!"), *TitleStr, Mag)
+			: FString::Printf(TEXT("【%s】生效：免除加班精力回满，开局 KPI+%d！"), *TitleStr, Mag));
 
 	case EShiftPerkEffectType::RestoreSecondWindAndBonusKPI:
 		bSecondWindAvailable = true;
 		PendingNextDayBonusKPI += Mag;
-		return FText::FromString(FString::Printf(TEXT("【%s】生效：濒死锁血已重置，开局 KPI+%d！"), *TitleStr, Mag));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active: Second Wind reset & tomorrow KPI +%d!"), *TitleStr, Mag)
+			: FString::Printf(TEXT("【%s】生效：濒死锁血已重置，开局 KPI+%d！"), *TitleStr, Mag));
 
 	default:
-		return FText::FromString(FString::Printf(TEXT("【%s】生效！"), *TitleStr));
+		return FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] active!"), *TitleStr)
+			: FString::Printf(TEXT("【%s】生效！"), *TitleStr));
 	}
 }
 
@@ -3690,6 +4147,71 @@ bool UShiftGameSubsystem::HasColleagueDebuff(EShiftColleagueId SourceColleague) 
 		}
 	}
 	return false;
+}
+
+EShiftColleagueDebuffType UShiftGameSubsystem::ResolveDebuffTypeForColleague(EShiftColleagueId ColleagueId) const
+{
+	if (ActiveDataAsset)
+	{
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinition(ColleagueId, ColDef) && ColDef.DebuffType != EShiftColleagueDebuffType::None)
+		{
+			return ColDef.DebuffType;
+		}
+	}
+	return GetDebuffTypeForColleague(ColleagueId);
+}
+
+FText UShiftGameSubsystem::ResolveColleagueDebuffTitle(EShiftColleagueDebuffType DebuffType) const
+{
+	if (ActiveDataAsset)
+	{
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinitionByDebuff(DebuffType, ColDef) && !ColDef.DebuffTitle.IsEmpty())
+		{
+			return ColDef.DebuffTitle;
+		}
+	}
+	return GetColleagueDebuffTitle(DebuffType);
+}
+
+FText UShiftGameSubsystem::ResolveColleagueDebuffShortRule(EShiftColleagueDebuffType DebuffType) const
+{
+	if (ActiveDataAsset)
+	{
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinitionByDebuff(DebuffType, ColDef) && !ColDef.DebuffShortRule.IsEmpty())
+		{
+			return ColDef.DebuffShortRule;
+		}
+	}
+	return ShiftLoc::Text(TEXT("Pending"), TEXT("待触发"));
+}
+
+FText UShiftGameSubsystem::ResolveColleagueDebuffDesc(EShiftColleagueDebuffType DebuffType) const
+{
+	if (ActiveDataAsset)
+	{
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinitionByDebuff(DebuffType, ColDef) && !ColDef.DebuffDesc.IsEmpty())
+		{
+			return ColDef.DebuffDesc;
+		}
+	}
+	return GetColleagueDebuffDesc(DebuffType);
+}
+
+FText UShiftGameSubsystem::ResolveColleagueDebuffCardHint(EShiftColleagueDebuffType DebuffType) const
+{
+	if (ActiveDataAsset)
+	{
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinitionByDebuff(DebuffType, ColDef) && !ColDef.DebuffCardHint.IsEmpty())
+		{
+			return ColDef.DebuffCardHint;
+		}
+	}
+	return ResolveColleagueDebuffTitle(DebuffType);
 }
 
 EShiftColleagueDebuffType UShiftGameSubsystem::GetDebuffTypeForColleague(EShiftColleagueId ColleagueId)
@@ -3707,9 +4229,9 @@ FText UShiftGameSubsystem::GetColleagueDebuffTitle(EShiftColleagueDebuffType Deb
 {
 	switch (DebuffType)
 	{
-	case EShiftColleagueDebuffType::Li_DoubleEnergyLoss: return FText::FromString(TEXT("小李怨念"));
-	case EShiftColleagueDebuffType::Zhang_ReduceKPIGain: return FText::FromString(TEXT("老张摆烂"));
-	case EShiftColleagueDebuffType::Chen_ExtraBlameGain: return FText::FromString(TEXT("陈哥小报告"));
+	case EShiftColleagueDebuffType::Li_DoubleEnergyLoss: return ShiftLoc::Text(TEXT("Leo's Grudge"), TEXT("小李怨念"));
+	case EShiftColleagueDebuffType::Zhang_ReduceKPIGain: return ShiftLoc::Text(TEXT("Hank's Slacking"), TEXT("老张摆烂"));
+	case EShiftColleagueDebuffType::Chen_ExtraBlameGain: return ShiftLoc::Text(TEXT("Chad's Snitch"), TEXT("陈哥小报告"));
 	default:                                             return FText::GetEmpty();
 	}
 }
@@ -3719,11 +4241,11 @@ FText UShiftGameSubsystem::GetColleagueDebuffDesc(EShiftColleagueDebuffType Debu
 	switch (DebuffType)
 	{
 	case EShiftColleagueDebuffType::Li_DoubleEnergyLoss:
-		return FText::FromString(TEXT("甩锅给小李后他疯狂私聊问低级问题：你下一次出牌或选边消耗精力时，扣除翻倍。"));
+		return ShiftLoc::Text(TEXT("Leo's Grudge: Next SAN cost x2"), TEXT("小李怨念：下次精力减少翻倍"));
 	case EShiftColleagueDebuffType::Zhang_ReduceKPIGain:
-		return FText::FromString(TEXT("甩锅给老张后他悄悄把底层接口限流：你下一次出牌或选边获得 KPI 时，产出 -1。"));
+		return ShiftLoc::Text(TEXT("Hank's Slacking: Next KPI gain -1"), TEXT("老张摆烂：下次KPI增加-1"));
 	case EShiftColleagueDebuffType::Chen_ExtraBlameGain:
-		return FText::FromString(TEXT("甩锅给陈哥后他转头去总监耳边吹风：你下一次出牌或选边增加自身黑锅时，额外 +1。"));
+		return ShiftLoc::Text(TEXT("Chad's Snitch: Next Blame +1"), TEXT("陈哥小报告：下次黑锅增加+1"));
 	default:
 		return FText::GetEmpty();
 	}
@@ -3731,7 +4253,7 @@ FText UShiftGameSubsystem::GetColleagueDebuffDesc(EShiftColleagueDebuffType Debu
 
 FString UShiftGameSubsystem::GrantColleagueDebuff(EShiftColleagueId ColleagueId)
 {
-	const EShiftColleagueDebuffType Type = GetDebuffTypeForColleague(ColleagueId);
+	const EShiftColleagueDebuffType Type = ResolveDebuffTypeForColleague(ColleagueId);
 	if (Type == EShiftColleagueDebuffType::None)
 	{
 		return FString();
@@ -3746,17 +4268,20 @@ FString UShiftGameSubsystem::GrantColleagueDebuff(EShiftColleagueId ColleagueId)
 		ActiveColleagueDebuffs.Add(NewDebuff);
 	}
 
-	switch (Type)
+	if (ActiveDataAsset)
 	{
-	case EShiftColleagueDebuffType::Li_DoubleEnergyLoss:
-		return FString(TEXT("附加【小李怨念】：下次耗精翻倍"));
-	case EShiftColleagueDebuffType::Zhang_ReduceKPIGain:
-		return FString(TEXT("附加【老张摆烂】：下次得KPI-1"));
-	case EShiftColleagueDebuffType::Chen_ExtraBlameGain:
-		return FString(TEXT("附加【陈哥小报告】：下次背锅+1"));
-	default:
-		return FString();
+		FShiftColleagueDefinition ColDef;
+		if (ActiveDataAsset->GetColleagueDefinition(ColleagueId, ColDef) && !ColDef.DebuffGrantToast.IsEmpty())
+		{
+			return ColDef.DebuffGrantToast.ToString();
+		}
 	}
+
+	const FString Title = ResolveColleagueDebuffTitle(Type).ToString();
+	const FString ShortRule = ResolveColleagueDebuffShortRule(Type).ToString();
+	return ShiftLoc::IsEN()
+		? FString::Printf(TEXT("Added [%s]: %s"), *Title, *ShortRule)
+		: FString::Printf(TEXT("附加【%s】：%s"), *Title, *ShortRule);
 }
 
 FString UShiftGameSubsystem::ClearColleagueDebuff(EShiftColleagueId ColleagueId)
@@ -3765,9 +4290,11 @@ FString UShiftGameSubsystem::ClearColleagueDebuff(EShiftColleagueId ColleagueId)
 	{
 		if (ActiveColleagueDebuffs[i].SourceColleague == ColleagueId)
 		{
-			const FString Title = GetColleagueDebuffTitle(ActiveColleagueDebuffs[i].DebuffType).ToString();
+			const FString Title = ResolveColleagueDebuffTitle(ActiveColleagueDebuffs[i].DebuffType).ToString();
 			ActiveColleagueDebuffs.RemoveAt(i);
-			return FString::Printf(TEXT("【%s】已安抚化解"), *Title);
+			return ShiftLoc::IsEN()
+				? FString::Printf(TEXT("[%s] smoothed over"), *Title)
+				: FString::Printf(TEXT("【%s】已安抚化解"), *Title);
 		}
 	}
 	return FString();
@@ -3789,74 +4316,1513 @@ bool UShiftGameSubsystem::ConsumeColleagueDebuff(EShiftColleagueDebuffType Debuf
 FString UShiftGameSubsystem::ResolveWeeklyPlaystyleTitle(bool bVictory) const
 {
 	const int32 MaxBlame = ActiveDataAsset ? ActiveDataAsset->MaxAttributes.Blame : 8;
+	const bool bEnergyZero = (PlayerAttributes.Energy <= 0);
+	const bool bNearLimitOrSecondWind = (!bSecondWindAvailable || PlayerAttributes.Blame >= (MaxBlame - 1) || PlayerAttributes.Energy <= 2);
 
-	if (!bVictory)
+	if (ActiveDataAsset)
 	{
-		if (PlayerAttributes.Energy <= 0)
+		for (const FShiftPlaystyleTitleDefinition& Rule : ActiveDataAsset->GetPlaystyleTitles())
 		{
-			if (RunStats.TotalKPIGained >= 20)
+			if (Rule.TitleText.IsEmpty())
 			{
-				return TEXT("【猝死卷王·福报燃尽】");
+				continue;
 			}
-			return TEXT("【燃尽耗材·急诊常客】");
+			if (Rule.OutcomeFilter == EShiftTitleOutcomeFilter::VictoryOnly && !bVictory)
+			{
+				continue;
+			}
+			if (Rule.OutcomeFilter == EShiftTitleOutcomeFilter::DefeatOnly && bVictory)
+			{
+				continue;
+			}
+			if (Rule.bRequireEnergyZero && !bEnergyZero)
+			{
+				continue;
+			}
+			if (Rule.bRequireNearLimitOrSecondWind && !bNearLimitOrSecondWind)
+			{
+				continue;
+			}
+			if (Rule.MinTotalKPI >= 0 && RunStats.TotalKPIGained < Rule.MinTotalKPI)
+			{
+				continue;
+			}
+			if (Rule.MinShiftCount >= 0 && RunStats.ShiftCount < Rule.MinShiftCount)
+			{
+				continue;
+			}
+			if (Rule.MinBlamePassCount >= 0 && RunStats.BlamePassCount < Rule.MinBlamePassCount)
+			{
+				continue;
+			}
+			if (Rule.MaxBlamePassCount >= 0 && RunStats.BlamePassCount > Rule.MaxBlamePassCount)
+			{
+				continue;
+			}
+			if (Rule.MinSlackCount >= 0 && RunStats.SlackCount < Rule.MinSlackCount)
+			{
+				continue;
+			}
+			if (Rule.MinCoverShiftCount >= 0 && RunStats.CoverShiftCount < Rule.MinCoverShiftCount)
+			{
+				continue;
+			}
+			if (Rule.MinColleaguesLeft >= 0 && RunStats.ColleaguesLeftCount < Rule.MinColleaguesLeft)
+			{
+				continue;
+			}
+			if (Rule.MaxColleaguesLeft >= 0 && RunStats.ColleaguesLeftCount > Rule.MaxColleaguesLeft)
+			{
+				continue;
+			}
+			return Rule.TitleText.ToString();
 		}
-		if (RunStats.BlamePassCount == 0)
-		{
-			return TEXT("【纯良背锅侠·HR最爱】");
-		}
-		if (RunStats.ColleaguesLeftCount >= 2)
-		{
-			return TEXT("【同归于尽·团灭发动机】");
-		}
-		return TEXT("【毕业校友·大礼包得主】");
 	}
 
-	if (RunStats.ColleaguesLeftCount >= 2)
+	return bVictory
+		? ShiftLoc::Str(TEXT("[Corporate Survivor]"), TEXT("【职场幸存者】"))
+		: ShiftLoc::Str(TEXT("[Battle-Hardened Dev]"), TEXT("【职场历练者】"));
+}
+
+FString UShiftGameSubsystem::RecordCleanComboAndGrantBonus(int32* OutRewardKind)
+{
+	++CurrentComboStreak;
+	RunStats.MaxComboStreak = FMath::Max(RunStats.MaxComboStreak, CurrentComboStreak);
+
+	// 每日最多发放 1 次 3 连顺风实质奖励（防全程不翻面靠无限连准循环白嫖回血）
+	if (CurrentComboStreak > 0 && (CurrentComboStreak % 3 == 0) && DailyComboRewardsGranted < 1)
 	{
-		return TEXT("【孤勇者·全员跑路幸存者】");
+		++DailyComboRewardsGranted;
+		const int32 MaxEnergy = GetEffectiveMaxEnergy();
+		int32 RewardKind = 2;
+		if (PlayerAttributes.Energy < MaxEnergy)
+		{
+			PlayerAttributes.Energy = FMath::Min(MaxEnergy, PlayerAttributes.Energy + 1);
+			RewardKind = 0;
+		}
+		else if (PlayerAttributes.Blame > 0)
+		{
+			PlayerAttributes.Blame = FMath::Max(0, PlayerAttributes.Blame - 1);
+			RewardKind = 1;
+		}
+
+		LastComboRewardKind = RewardKind;
+		if (OutRewardKind)
+		{
+			*OutRewardKind = RewardKind;
+		}
+		const FString RewardStr = FormatComboRewardText(CurrentComboStreak, RewardKind);
+		LastComboRewardText = FText::FromString(RewardStr);
+		++ComboRewardRevision;
+		return RewardStr;
 	}
-	if (RunStats.BlamePassCount >= 10 && RunStats.CoverShiftCount >= 5)
-	{
-		return TEXT("【科学分锅大师·端水宗师】");
-	}
-	if (RunStats.BlamePassCount >= 8)
-	{
-		return TEXT("【甩锅宗师·不粘锅人柱力】");
-	}
-	if (RunStats.ShiftCount >= 8)
-	{
-		return TEXT("【变脸影帝·川剧嫡传】");
-	}
-	if (RunStats.SlackCount >= 6)
-	{
-		return TEXT("【带薪摸鱼王·茶水间战神】");
-	}
-	if (RunStats.TotalKPIGained >= 36)
-	{
-		return TEXT("【年度卷王·人形KPI永动机】");
-	}
-	if (RunStats.ColleaguesLeftCount == 0 && RunStats.CoverShiftCount >= 4)
-	{
-		return TEXT("【职场端水大师·团队粘合剂】");
-	}
-	if (!bSecondWindAvailable || PlayerAttributes.Blame >= (MaxBlame - 1) || PlayerAttributes.Energy <= 2)
-	{
-		return TEXT("【极限卡点生还者】");
-	}
-	return TEXT("【老练职场油条·稳健渡劫】");
+	return FString();
+}
+
+void UShiftGameSubsystem::ResetComboStreak()
+{
+	CurrentComboStreak = 0;
+	LastComboRewardKind = -1;
+	LastComboRewardText = FText::GetEmpty();
 }
 
 void UShiftGameSubsystem::AppendWeeklyReportToModal(bool bVictory)
 {
 	const FString TitleStr = ResolveWeeklyPlaystyleTitle(bVictory);
-	const FString ReportBlock = FString::Printf(
-		TEXT("【本周职场体检单】\n累计KPI %d（含溢出） | 变脸 %d次 | 甩锅 %d次\n摸鱼 %d次 | 同事离场 %d人 | 顶班 %d人次\n职场诊断称号：%s"),
-		RunStats.TotalKPIGained,
-		RunStats.ShiftCount,
-		RunStats.BlamePassCount,
-		RunStats.SlackCount,
-		RunStats.ColleaguesLeftCount,
-		RunStats.CoverShiftCount,
-		*TitleStr);
+	const FString ReportBlock = ShiftLoc::IsEN()
+		? FString::Printf(
+			TEXT("[Weekly Career Checkup]\nTotal KPI %d (incl. overflow) | Shifts %d | Blame Passed %d\nSlack %d | Max Streak %d | Coworkers Left %d | Cover Shifts %d\nCareer Diagnosis: %s"),
+			RunStats.TotalKPIGained,
+			RunStats.ShiftCount,
+			RunStats.BlamePassCount,
+			RunStats.SlackCount,
+			RunStats.MaxComboStreak,
+			RunStats.ColleaguesLeftCount,
+			RunStats.CoverShiftCount,
+			*TitleStr)
+		: FString::Printf(
+			TEXT("【本周职场体检单】\n累计KPI %d（含溢出） | 变脸 %d次 | 甩锅 %d次\n摸鱼 %d次 | 最高连准 %d连 | 同事离场 %d人 | 顶班 %d人次\n职场诊断称号：%s"),
+			RunStats.TotalKPIGained,
+			RunStats.ShiftCount,
+			RunStats.BlamePassCount,
+			RunStats.SlackCount,
+			RunStats.MaxComboStreak,
+			RunStats.ColleaguesLeftCount,
+			RunStats.CoverShiftCount,
+			*TitleStr);
 	ModalData.BodyText.Add(FText::FromString(ReportBlock));
+
+	// [V5.2] 填充精简 2x3 像素图标战报结构化数据（告别纯白文字墙）
+	ModalData.bHasStructuredEndingReport = true;
+	if (bVictory)
+	{
+		ModalData.EndingVerdictLine = ShiftLoc::Text(
+			TEXT("With two-faced spin and surgical blame-shifting, you survived to Friday 18:30!"),
+			TEXT("靠两面话术与科学分锅，周五 18:30 准点平安渡劫！"));
+	}
+	else if (ModalData.ModalType == EShiftModalType::GameOver_Overwork)
+	{
+		ModalData.EndingVerdictLine = ShiftLoc::Text(
+			TEXT("Burned out right at your keyboard -- remember to slack off next time to stay alive."),
+			TEXT("精力彻底透支倒在工位，下回记得摸鱼保命。"));
+	}
+	else
+	{
+		ModalData.EndingVerdictLine = ShiftLoc::Text(
+			TEXT("Your Blame tray overflowed -- HR Brenda had your box packed before standup."),
+			TEXT("自身黑锅已经堆满，HR 连夜请你收拾工位。"));
+	}
+
+	FString CleanCareerTitle = TitleStr;
+	CleanCareerTitle.TrimStartAndEndInline();
+	if ((CleanCareerTitle.StartsWith(TEXT("【")) && CleanCareerTitle.EndsWith(TEXT("】")) && CleanCareerTitle.Len() >= 2) ||
+		(CleanCareerTitle.StartsWith(TEXT("[")) && CleanCareerTitle.EndsWith(TEXT("]")) && CleanCareerTitle.Len() >= 2))
+	{
+		CleanCareerTitle = CleanCareerTitle.Mid(1, CleanCareerTitle.Len() - 2);
+	}
+	ModalData.EndingCareerTitle = FText::FromString(CleanCareerTitle);
+
+	auto AddHighlightChip = [this](EShiftPerkIconType Icon, const FString& Label, EShiftSummaryTone Tone)
+	{
+		FShiftSummaryChip Chip;
+		Chip.Label = FText::FromString(Label);
+		Chip.Tone = Tone;
+		ModalData.EndingHighlightChips.Add(MoveTemp(Chip));
+		ModalData.EndingHighlightIcons.Add(static_cast<uint8>(Icon));
+	};
+	if (RunStats.CoverShiftCount > 0)
+	{
+		AddHighlightChip(
+			EShiftPerkIconType::TargetCrosshair,
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Cover x%d"), RunStats.CoverShiftCount) : FString::Printf(TEXT("顶班 %d次"), RunStats.CoverShiftCount),
+			EShiftSummaryTone::Positive);
+	}
+	if (RunStats.ColleaguesLeftCount > 0)
+	{
+		AddHighlightChip(
+			EShiftPerkIconType::BoomWarn,
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Quit x%d"), RunStats.ColleaguesLeftCount) : FString::Printf(TEXT("离场 %d人"), RunStats.ColleaguesLeftCount),
+			EShiftSummaryTone::Danger);
+	}
+	else if (bVictory)
+	{
+		AddHighlightChip(
+			EShiftPerkIconType::TargetCrosshair,
+			ShiftLoc::Str(TEXT("Full Squad"), TEXT("全员在岗")),
+			EShiftSummaryTone::Positive);
+	}
+
+	auto AddStatTile = [this](EShiftPerkIconType Icon, const FString& ValueStr, const FString& LabelStr, EShiftSummaryTone Tone)
+	{
+		ModalData.EndingStatIcons.Add(static_cast<uint8>(Icon));
+		ModalData.EndingStatValues.Add(FText::FromString(ValueStr));
+		ModalData.EndingStatLabels.Add(FText::FromString(LabelStr));
+		ModalData.EndingStatTones.Add(Tone);
+	};
+
+	const FString DaySurviveVal = bVictory
+		? ShiftLoc::Str(TEXT("5/5 Days"), TEXT("全勤 5天"))
+		: (ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Day %d · %s"), DayIndex + 1, *GetDayNameText().ToString())
+			: FString::Printf(TEXT("第%d天·%s"), DayIndex + 1, *GetDayNameText().ToString()));
+	AddStatTile(EShiftPerkIconType::ClockOut,   DaySurviveVal, ShiftLoc::Str(TEXT("Days Survived"), TEXT("坚持天数")), bVictory ? EShiftSummaryTone::Positive : EShiftSummaryTone::Warning);
+	AddStatTile(EShiftPerkIconType::KPI,        FString::Printf(TEXT("%d"), RunStats.TotalKPIGained), ShiftLoc::Str(TEXT("Total KPI"), TEXT("累计KPI")), EShiftSummaryTone::Positive);
+	AddStatTile(EShiftPerkIconType::San,        ShiftLoc::IsEN() ? FString::Printf(TEXT("%dx"), RunStats.MaxComboStreak) : FString::Printf(TEXT("%d连"), RunStats.MaxComboStreak), ShiftLoc::Str(TEXT("Max Streak"), TEXT("最高连准")), RunStats.MaxComboStreak >= 3 ? EShiftSummaryTone::Positive : EShiftSummaryTone::Neutral);
+	AddStatTile(EShiftPerkIconType::ShiftArrow, ShiftLoc::IsEN() ? FString::Printf(TEXT("%d"), RunStats.ShiftCount) : FString::Printf(TEXT("%d次"), RunStats.ShiftCount), ShiftLoc::Str(TEXT("Shift Faces"), TEXT("当场变脸")), EShiftSummaryTone::Warning);
+	AddStatTile(EShiftPerkIconType::Blame,      ShiftLoc::IsEN() ? FString::Printf(TEXT("%d"), RunStats.BlamePassCount) : FString::Printf(TEXT("%d次"), RunStats.BlamePassCount), ShiftLoc::Str(TEXT("Blame Shifted"), TEXT("成功甩锅")), RunStats.BlamePassCount > 0 ? EShiftSummaryTone::Danger : EShiftSummaryTone::Neutral);
+	AddStatTile(EShiftPerkIconType::Slacking,   ShiftLoc::IsEN() ? FString::Printf(TEXT("%d"), RunStats.SlackCount) : FString::Printf(TEXT("%d次"), RunStats.SlackCount), ShiftLoc::Str(TEXT("Paid Slacks"), TEXT("带薪摸鱼")), EShiftSummaryTone::Neutral);
+}
+
+FString UShiftGameSubsystem::GetCardTitleOrFallback(FName CardId, const TCHAR* EnFallback, const TCHAR* ZhFallback) const
+{
+	if (ActiveDataAsset && !CardId.IsNone())
+	{
+		FShiftCardDefinition CardDef;
+		if (ActiveDataAsset->GetCardDefinition(CardId, CardDef) && !CardDef.CardTitle.IsEmpty())
+		{
+			return CardDef.CardTitle.ToString();
+		}
+	}
+	return ShiftLoc::Str(EnFallback, ZhFallback);
+}
+
+FString UShiftGameSubsystem::GetPerkTitleOrFallback(FName PerkId, const TCHAR* EnFallback, const TCHAR* ZhFallback) const
+{
+	if (ActiveDataAsset && !PerkId.IsNone())
+	{
+		FShiftPerkDefinition PerkDef;
+		if (ActiveDataAsset->GetPerkDefinition(PerkId, PerkDef) && !PerkDef.Title.IsEmpty())
+		{
+			return PerkDef.Title.ToString();
+		}
+	}
+	return ShiftLoc::Str(EnFallback, ZhFallback);
+}
+
+FString UShiftGameSubsystem::GetPerkTitleByEffectOrFallback(EShiftPerkEffectType EffectType, const TCHAR* EnFallback, const TCHAR* ZhFallback) const
+{
+	if (ActiveDataAsset && EffectType != EShiftPerkEffectType::None)
+	{
+		for (const FShiftPerkDefinition& Def : ActiveDataAsset->Perks)
+		{
+			if (Def.EffectType == EffectType && !Def.Title.IsEmpty())
+			{
+				return Def.Title.ToString();
+			}
+		}
+	}
+	return ShiftLoc::Str(EnFallback, ZhFallback);
+}
+
+FString UShiftGameSubsystem::FormatCausalNoteRecord(const FShiftCausalNoteRecord& Rec) const
+{
+	switch (Rec.Kind)
+	{
+	case EShiftCausalNoteKind::WildcardMismatch:
+	{
+		const FString PerkName = GetPerkTitleOrFallback(Rec.PerkId, TEXT("Universal Script"), TEXT("万能话术模板"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] forced alignment -- treated as On-Topic!"), *PerkName)
+			: FString::Printf(TEXT("【%s】强行拉齐颗粒度，按切题生效！"), *PerkName);
+	}
+	case EShiftCausalNoteKind::GrantDebuff:
+	{
+		if (ActiveDataAsset)
+		{
+			FShiftColleagueDefinition ColDef;
+			if (ActiveDataAsset->GetColleagueDefinition(Rec.ColleagueId, ColDef) && !ColDef.DebuffGrantToast.IsEmpty())
+			{
+				return ColDef.DebuffGrantToast.ToString();
+			}
+		}
+		const EShiftColleagueDebuffType DebuffType = ResolveDebuffTypeForColleague(Rec.ColleagueId);
+		const FString Title = ResolveColleagueDebuffTitle(DebuffType).ToString();
+		const FString ShortRule = ResolveColleagueDebuffShortRule(DebuffType).ToString();
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Added [%s]: %s"), *Title, *ShortRule)
+			: FString::Printf(TEXT("附加【%s】：%s"), *Title, *ShortRule);
+	}
+	case EShiftCausalNoteKind::ClearDebuff:
+	{
+		const EShiftColleagueDebuffType DebuffType = ResolveDebuffTypeForColleague(Rec.ColleagueId);
+		const FString Title = ResolveColleagueDebuffTitle(DebuffType).ToString();
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] smoothed over"), *Title)
+			: FString::Printf(TEXT("【%s】已安抚化解"), *Title);
+	}
+	case EShiftCausalNoteKind::SlackShield:
+	{
+		const FString PerkName = GetPerkTitleOrFallback(Rec.PerkId, TEXT("Privacy Screen"), TEXT("防窥屏贴膜"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] blocked slack Blame"), *PerkName)
+			: FString::Printf(TEXT("【%s】免除摸鱼黑锅"), *PerkName);
+	}
+	case EShiftCausalNoteKind::SlackExtraBlame:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[Crunch Slack] Blame +%d"), Rec.IntA)
+			: FString::Printf(TEXT("【高压冲刺摸鱼】黑锅+%d"), Rec.IntA);
+
+	case EShiftCausalNoteKind::BackfireExtra:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[High-Pressure Escalation] Backfire (%s)"), *ShiftSubsystemInternal::FormatAttrDelta(Rec.Attr))
+			: FString::Printf(TEXT("【高压追责】反噬加码(%s)"), *ShiftSubsystemInternal::FormatAttrDelta(Rec.Attr));
+
+	case EShiftCausalNoteKind::FreeBackShiftDefuse:
+	{
+		const FString PerkName = GetPerkTitleByEffectOrFallback(
+			EShiftPerkEffectType::FreeBackShiftDefuse,
+			TEXT("Good Cop Bad Cop"),
+			TEXT("打一巴掌给颗糖"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] free defuse (0 SAN)"), *PerkName)
+			: FString::Printf(TEXT("【%s】拆弹免耗精力"), *PerkName);
+	}
+	case EShiftCausalNoteKind::ShiftBonusKPI:
+	{
+		const FString PerkName = GetPerkTitleOrFallback(Rec.PerkId, TEXT("Method Acting"), TEXT("影帝的自我修养"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] KPI+%d"), *PerkName, Rec.IntA)
+			: FString::Printf(TEXT("【%s】KPI+%d"), *PerkName, Rec.IntA);
+	}
+	case EShiftCausalNoteKind::KeepBonusEnergy:
+	{
+		const FString PerkName = GetPerkTitleOrFallback(Rec.PerkId, TEXT("Good Kid Dividend"), TEXT("老实人红利"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] SAN+%d"), *PerkName, Rec.IntA)
+			: FString::Printf(TEXT("【%s】精力+%d"), *PerkName, Rec.IntA);
+	}
+	case EShiftCausalNoteKind::DebuffLi:
+	{
+		const FString Title = ResolveColleagueDebuffTitle(EShiftColleagueDebuffType::Li_DoubleEnergyLoss).ToString();
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] SAN cost x2 (%d->%d)"), *Title, Rec.IntA, Rec.IntB)
+			: FString::Printf(TEXT("【%s】耗精翻倍(%d->%d)"), *Title, Rec.IntA, Rec.IntB);
+	}
+	case EShiftCausalNoteKind::DebuffZhang:
+	{
+		const FString Title = ResolveColleagueDebuffTitle(EShiftColleagueDebuffType::Zhang_ReduceKPIGain).ToString();
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] KPI gain -1 (+%d->+%d)"), *Title, Rec.IntA, Rec.IntB)
+			: FString::Printf(TEXT("【%s】得KPI-1(+%d->+%d)"), *Title, Rec.IntA, Rec.IntB);
+	}
+	case EShiftCausalNoteKind::DebuffChen:
+	{
+		const FString Title = ResolveColleagueDebuffTitle(EShiftColleagueDebuffType::Chen_ExtraBlameGain).ToString();
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] Blame +1 (+%d->+%d)"), *Title, Rec.IntA, Rec.IntB)
+			: FString::Printf(TEXT("【%s】背锅加码(+%d->+%d)"), *Title, Rec.IntA, Rec.IntB);
+	}
+	case EShiftCausalNoteKind::BlameShield:
+	{
+		const FString PerkName = GetPerkTitleOrFallback(Rec.PerkId, TEXT("Teflon Skin Primer"), TEXT("厚黑锅底漆"));
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] blocked Blame -%d"), *PerkName, Rec.IntA)
+			: FString::Printf(TEXT("【%s】抵消黑锅-%d"), *PerkName, Rec.IntA);
+	}
+	case EShiftCausalNoteKind::KPIOverflowBlame:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[KPI Overflow] Self Blame -%d"), Rec.IntA)
+			: FString::Printf(TEXT("【KPI溢出】转化自身黑锅-%d"), Rec.IntA);
+
+	case EShiftCausalNoteKind::KPIOverflowCarry:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[KPI Overflow] Next Day KPI +%d"), Rec.IntA)
+			: FString::Printf(TEXT("【KPI溢出】结转明日KPI+%d"), Rec.IntA);
+
+	case EShiftCausalNoteKind::ComboBonus:
+		return FormatComboRewardText(Rec.IntA, Rec.IntB);
+
+	case EShiftCausalNoteKind::SoftTargetInertia:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[Pushover Inertia] %d straight Polite plays -- sudden Shift cost (%s)"), Rec.IntA, *ShiftSubsystemInternal::FormatAttrDelta(Rec.Attr))
+			: FString::Printf(TEXT("【软柿子惯性】连续%d次只打正面，临时变脸额外(%s)"), Rec.IntA, *ShiftSubsystemInternal::FormatAttrDelta(Rec.Attr));
+
+	default:
+		return FString();
+	}
+}
+
+void UShiftGameSubsystem::RebuildCausalNoteStrings(const TArray<FShiftCausalNoteRecord>& Records, TArray<FString>& OutStrings) const
+{
+	OutStrings.Reset();
+	OutStrings.Reserve(Records.Num());
+	for (const FShiftCausalNoteRecord& Rec : Records)
+	{
+		const FString Str = FormatCausalNoteRecord(Rec);
+		if (!Str.IsEmpty())
+		{
+			OutStrings.Add(Str);
+		}
+	}
+}
+
+FText UShiftGameSubsystem::BuildResolvedResultBanner(bool bIsShift, const FShiftReplyChoice& Choice, const TArray<FString>& NoteStrings) const
+{
+	FString SummaryStr = Choice.ResultSummary.ToString().TrimStartAndEnd();
+	if (SummaryStr.IsEmpty())
+	{
+		SummaryStr = ShiftSubsystemInternal::FormatAttrDelta(Choice.ChoiceAttribute);
+	}
+	if (!NoteStrings.IsEmpty())
+	{
+		SummaryStr += ShiftLoc::Pick(TEXT(" | "), TEXT(" ｜ ")) + FString::Join(NoteStrings, ShiftLoc::Pick(TEXT(", "), TEXT("、")));
+	}
+	return FText::FromString(bIsShift
+		? (ShiftLoc::IsEN() ? FString::Printf(TEXT("SHIFT FACE! %s"), *SummaryStr) : FString::Printf(TEXT("当场变脸！%s"), *SummaryStr))
+		: SummaryStr);
+}
+
+FString UShiftGameSubsystem::FormatComboRewardText(int32 Streak, int32 RewardKind) const
+{
+	if (ShiftLoc::IsEN())
+	{
+		switch (RewardKind)
+		{
+		case 0:  return FString::Printf(TEXT("%dx Flow Streak! SAN +1"), Streak);
+		case 1:  return FString::Printf(TEXT("%dx Flow Streak! Blame -1"), Streak);
+		default: return FString::Printf(TEXT("%dx Flow Streak! Peak Focus"), Streak);
+		}
+	}
+	switch (RewardKind)
+	{
+	case 0:  return FString::Printf(TEXT("%d连顺风！精力+1"), Streak);
+	case 1:  return FString::Printf(TEXT("%d连顺风！黑锅-1"), Streak);
+	default: return FString::Printf(TEXT("%d连顺风！满态稳如神"), Streak);
+	}
+}
+
+FString UShiftGameSubsystem::FormatTutorialNudgeText(EShiftTutorialNudgeKind Kind) const
+{
+	const FString Card01Title = GetCardTitleOrFallback(FName(TEXT("card_01")), TEXT("Debug Prod Outage"), TEXT("排查线上故障"));
+	const FString Card02Title = GetCardTitleOrFallback(FName(TEXT("card_02")), TEXT("Spec Mismatch Fix"), TEXT("需求理解偏差"));
+	const FString Card05Title = GetCardTitleOrFallback(FName(TEXT("card_05")), TEXT("Core Tech Refactor"), TEXT("底层架构赋能"));
+	const FString Card11Title = GetCardTitleOrFallback(FName(TEXT("card_11")), TEXT("HR Compliance Form"), TEXT("应对人事抽查"));
+
+	const FString BossName = ShiftLoc::Str(TEXT("Director Vance"), TEXT("王总监"));
+	const FString ChenName = ShiftLoc::Str(TEXT("Chad"), TEXT("陈哥"));
+	const FString ActiveSpeaker = CurrentEvent.SpeakerName.IsEmpty() ? BossName : CurrentEvent.SpeakerName.ToString();
+	const FString ActiveResponder = ActiveInteraction.CurrentBranch.ResponderName.IsEmpty() ? ChenName : ActiveInteraction.CurrentBranch.ResponderName.ToString();
+
+	switch (Kind)
+	{
+	case EShiftTutorialNudgeKind::P1_ToggleGlobal:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Save the fancy flips for later! Drag POLITE [%s] up to %s first."), *Card01Title, *BossName)
+			: FString::Printf(TEXT("全栈大佬先别急着花活！先把正面的【%s】拖上去交给%s~"), *Card01Title, *BossName);
+
+	case EShiftTutorialNudgeKind::P2_ToggleGlobal:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Don't flip back! Stay SHADY and drag [%s] up to pass the blame to %s!"), *Card02Title, *ChenName)
+			: FString::Printf(TEXT("别又翻回去了！保持腹黑背面，把【%s】拖上去甩给%s！"), *Card02Title, *ChenName);
+
+	case EShiftTutorialNudgeKind::P3_ToggleGlobal:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Hold the flip! Drag the glowing [%s] up first for a risk-free taste of Off-Topic!"), *Card05Title)
+			: FString::Printf(TEXT("先别急着翻面！直接把亮起的【%s】拖上去，无损体验一次答非所问~"), *Card05Title);
+
+	case EShiftTutorialNudgeKind::P3_RightClickGlobal:
+		return ShiftLoc::Str(
+			TEXT("Try [Right-Click] on the glowing card here! Flipping a single card to compare sides is way cleaner."),
+			TEXT("这一步先试试用【鼠标右键】单独点一下亮起的手牌，单张翻开对比正反收益更灵活！"));
+
+	case EShiftTutorialNudgeKind::P1_FlipSingle:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Stick to the script on ticket #1! Drag POLITE [%s] up into the chat window."), *Card01Title)
+			: FString::Printf(TEXT("第一单先老实走流程，直接把正面的【%s】拖进上方职聊区吧~"), *Card01Title);
+
+	case EShiftTutorialNudgeKind::P2_FlipSingleNeedShift:
+		return ShiftLoc::Str(
+			TEXT("Press [SHIFT] or click the glowing SHIFT keycap to flip your whole hand at once!"),
+			TEXT("按键盘 [SHIFT] 或点上方亮起的 SHIFT 键帽，整手一起翻面更顺手！"));
+
+	case EShiftTutorialNudgeKind::P2_FlipSingleStayDark:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Keep it SHADY! Drag the glowing [%s] onto %s's bubble!"), *Card02Title, *ChenName)
+			: FString::Printf(TEXT("保持背面甩锅姿态，把亮起的【%s】拖给%s试试！"), *Card02Title, *ChenName);
+
+	case EShiftTutorialNudgeKind::P3_FlipSingleNeedMismatch:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Drag the glowing [%s] up first for a free Off-Topic demo -- single-card flip is next!"), *Card05Title)
+			: FString::Printf(TEXT("先直接把亮起的【%s】拖上去无损体验一次答非所问，下一步马上教你右键单翻~"), *Card05Title);
+
+	case EShiftTutorialNudgeKind::P1_PlayWrongCard:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Step 1: drag the glowing POLITE [%s] up to handle %s's deploy request."), *Card01Title, *BossName)
+			: FString::Printf(TEXT("这一步先演示把亮起的【%s】（正面）拖上去应对%s的发版任务~"), *Card01Title, *BossName);
+
+	case EShiftTutorialNudgeKind::P2_PlayNeedFlipDark:
+		return ShiftLoc::Str(
+			TEXT("Don't eat the blame yet! Hit [SHIFT] or click the glowing SHIFT keycap to flip SHADY first!"),
+			TEXT("先别急着老实接锅！按 [SHIFT] 或点亮起的 SHIFT 键帽，把牌翻到腹黑背面再出！"));
+
+	case EShiftTutorialNudgeKind::P2_PlayWrongCard:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Drag the glowing SHADY [%s] up to bounce the scope creep blame onto %s!"), *Card02Title, *ChenName)
+			: FString::Printf(TEXT("把亮起的背面【%s】拖上去，把需求变更锅甩回给%s试试！"), *Card02Title, *ChenName);
+
+	case EShiftTutorialNudgeKind::P3_PlayNeedMismatch:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Drag the glowing [%s] (PUSH card) up on purpose to test Off-Topic -- Monday is 100%% penalty-free!"), *Card05Title)
+			: FString::Printf(TEXT("先故意拖一次亮起的【%s】（推进牌）体验一下「答非所问」，周一完全无损放心试！"), *Card05Title);
+
+	case EShiftTutorialNudgeKind::P3_PlayNeedRightClick:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Wait before playing! [Right-Click] the glowing [%s] first to inspect both sides."), *Card11Title)
+			: FString::Printf(TEXT("先别急着拖出牌！用【鼠标右键】点一下亮起的【%s】，体验单张翻面对比正反收益~"), *Card11Title);
+
+	case EShiftTutorialNudgeKind::SlackBlocked:
+		return ShiftLoc::Str(
+			TEXT("Orientation isn't over yet -- no slacking off early! Slack training comes right up."),
+			TEXT("入职培新还没结业呢，先别急着摸鱼溜号呀！等会儿我会专门教你摸鱼大法~"));
+
+	case EShiftTutorialNudgeKind::P1_ReplyNeedShift:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Careful -- %s is about to put your name on the incident report! Hit [SHIFT] to show the gateway logs!"), *ActiveSpeaker)
+			: TEXT("看王总这语气是准备把改进责任人填你名字了，快按 [SHIFT] 把日志根因摆出来！");
+
+	case EShiftTutorialNudgeKind::P2_ReplyNeedShift:
+		return ShiftLoc::IsEN()
+			? FString::Printf(TEXT("%s has a call recording ready to pull in the Director! Hit [SHIFT] to smooth things over!"), *ActiveResponder)
+			: TEXT("陈哥手里有会议录音正要拉总监核对呢，快按 [SHIFT] 给个台阶把事圆过去！");
+
+	default:
+		return FString();
+	}
+}
+
+FText UShiftGameSubsystem::BuildDayLabelText(int32 InDayIndex) const
+{
+	if (ShiftLoc::IsEN())
+	{
+		static const TCHAR* DayNamesEN[] = {
+			TEXT("MON"), TEXT("TUE"), TEXT("WED"), TEXT("THU"), TEXT("FRI"), TEXT("SAT"), TEXT("SUN")
+		};
+		if (InDayIndex >= 0 && InDayIndex < UE_ARRAY_COUNT(DayNamesEN))
+		{
+			return FText::FromString(DayNamesEN[InDayIndex]);
+		}
+		return FText::Format(FText::FromString(TEXT("Day {0}")), FText::AsNumber(InDayIndex + 1));
+	}
+
+	static const TCHAR* DayNamesZH[] = {
+		TEXT("周一"), TEXT("周二"), TEXT("周三"), TEXT("周四"), TEXT("周五"), TEXT("周六"), TEXT("周日")
+	};
+	if (InDayIndex >= 0 && InDayIndex < UE_ARRAY_COUNT(DayNamesZH))
+	{
+		return FText::FromString(DayNamesZH[InDayIndex]);
+	}
+	return FText::Format(FText::FromString(TEXT("第 {0} 天")), FText::AsNumber(InDayIndex + 1));
+}
+
+FText UShiftGameSubsystem::BuildMismatchHintText(EShiftEventType EventType) const
+{
+	switch (EventType)
+	{
+	case EShiftEventType::TypeA:
+		return ShiftLoc::Text(
+			TEXT("We're talking release schedule and milestones right now -- answer how you're hitting the deadline!"),
+			TEXT("咱们现在对的是核心版本推进排期，先别扯别的，正面回我进度怎么保！"));
+	case EShiftEventType::TypeB:
+		return ShiftLoc::Text(
+			TEXT("Prod is on fire right now! Why are you talking about something else? Give me a fix!"),
+			TEXT("现在线上故障还在告警呢，说这些不沾边的干嘛？先拿止损修复方案出来！"));
+	case EShiftEventType::TypeC:
+	default:
+		return ShiftLoc::Text(
+			TEXT("This is about HR attendance and team ops, not sprint deliverables! Stay on topic!"),
+			TEXT("这会儿跟你核对的是人事考勤和部门协作事项，扯业务排期干嘛？先回我这事！"));
+	}
+}
+
+FText UShiftGameSubsystem::BuildMismatchGraceEchoText() const
+{
+	if (DayIndex == 0)
+	{
+		return ShiftLoc::Text(
+			TEXT("Monday grace return: match the event tag or play an ANY card!"),
+			TEXT("周一答偏无损退回：看准事件分类或换通用牌再出！"));
+	}
+	return ShiftLoc::Text(
+		TEXT("First-mistake grace: card returned safely -- read the subtext and try again!"),
+		TEXT("首错容错：卡牌无损退回，读准对方潜台词再出牌！"));
+}
+
+FText UShiftGameSubsystem::BuildMorningBriefEchoText(
+	int32 InDayIndex,
+	int32 NewDayKPITarget,
+	int32 ActualMorningBlameAdded,
+	int32 MorningBlameRequested,
+	int32 ColleagueDecay) const
+{
+	const FString DayLabel = BuildDayLabelText(InDayIndex).ToString();
+	TArray<FString> MorningNotes;
+	if (ShiftLoc::IsEN())
+	{
+		MorningNotes.Add(FString::Printf(TEXT("KPI Goal %d"), NewDayKPITarget));
+		if (InDayIndex == 1)
+		{
+			MorningNotes.Add(TEXT("Cheat tags removed -- read chat carefully"));
+		}
+		if (ActualMorningBlameAdded > 0)
+		{
+			MorningNotes.Add(FString::Printf(TEXT("Standup Blame +%d"), ActualMorningBlameAdded));
+		}
+		else if (MorningBlameRequested > 0)
+		{
+			MorningNotes.Add(TEXT("Blame at critical warning"));
+		}
+		if (ColleagueDecay == 0)
+		{
+			MorningNotes.Add(TEXT("Pre-launch crunch -- coworker pots won't decay"));
+		}
+		return FText::FromString(FString::Printf(
+			TEXT("%s Kickoff: %s"),
+			*DayLabel,
+			*FString::Join(MorningNotes, TEXT(", "))));
+	}
+
+	MorningNotes.Add(FString::Printf(TEXT("今日KPI目标%d"), NewDayKPITarget));
+	if (InDayIndex == 1)
+	{
+		MorningNotes.Add(TEXT("分类小条已撤，注意看清群消息再回话"));
+	}
+	if (ActualMorningBlameAdded > 0)
+	{
+		MorningNotes.Add(FString::Printf(TEXT("早会高压遗留黑锅+%d"), ActualMorningBlameAdded));
+	}
+	else if (MorningBlameRequested > 0)
+	{
+		MorningNotes.Add(TEXT("黑锅已达临界警告"));
+	}
+	if (ColleagueDecay == 0)
+	{
+		MorningNotes.Add(TEXT("发版前夜同事怨气未消"));
+	}
+	return FText::FromString(FString::Printf(
+		TEXT("%s开工：%s"),
+		*DayLabel,
+		*FString::Join(MorningNotes, TEXT("，"))));
+}
+
+void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
+	const FShiftDaySummarySnapshot& Snap,
+	TArray<FText>& OutSummaryLines,
+	TArray<FShiftDaySummaryRow>& OutStructuredRows,
+	FText& OutPlayerBadge,
+	EShiftSummaryTone& OutPlayerTone,
+	TMap<EShiftColleagueId, FString>& OutActiveBonusBadges) const
+{
+	OutSummaryLines.Reset();
+	OutStructuredRows.Reset();
+	OutActiveBonusBadges.Reset();
+
+	auto MakeChip = [](const FString& InLabel, EShiftSummaryTone InTone) -> FShiftSummaryChip
+	{
+		FShiftSummaryChip Chip;
+		Chip.Label = FText::FromString(InLabel);
+		Chip.Tone = InTone;
+		return Chip;
+	};
+
+	auto AppendAttrChips = [&MakeChip](TArray<FShiftSummaryChip>& OutChips, const FShiftStateAttribute& Attr)
+	{
+		if (Attr.KPI != 0)
+		{
+			OutChips.Add(MakeChip(
+				FString::Printf(TEXT("KPI %+d"), Attr.KPI),
+				Attr.KPI > 0 ? EShiftSummaryTone::Positive : EShiftSummaryTone::Danger));
+		}
+		if (Attr.Energy != 0)
+		{
+			OutChips.Add(MakeChip(
+				FString::Printf(TEXT("%s %+d"), ShiftLoc::Pick(TEXT("SAN"), TEXT("精力")), Attr.Energy),
+				Attr.Energy > 0 ? EShiftSummaryTone::Positive : EShiftSummaryTone::Danger));
+		}
+		if (Attr.Blame != 0)
+		{
+			OutChips.Add(MakeChip(
+				FString::Printf(TEXT("%s %+d"), ShiftLoc::Pick(TEXT("Blame"), TEXT("黑锅")), Attr.Blame),
+				Attr.Blame < 0 ? EShiftSummaryTone::Positive : EShiftSummaryTone::Danger));
+		}
+	};
+
+	auto GetColleagueDefOrFallbackName = [this](EShiftColleagueId ColId, FShiftColleagueDefinition& OutDef) -> FString
+	{
+		if (ActiveDataAsset && ActiveDataAsset->GetColleagueDefinition(ColId, OutDef))
+		{
+			return OutDef.ShortName.ToString();
+		}
+		switch (ColId)
+		{
+		case EShiftColleagueId::Li:    return ShiftLoc::Str(TEXT("Leo"), TEXT("小李"));
+		case EShiftColleagueId::Zhang: return ShiftLoc::Str(TEXT("Hank"), TEXT("老张"));
+		case EShiftColleagueId::Chen:  return ShiftLoc::Str(TEXT("Chad"), TEXT("陈哥"));
+		default:                       return ShiftLoc::Str(TEXT("Coworker"), TEXT("同事"));
+		}
+	};
+
+	// 1. KPI 达标考核
+	if (!Snap.bKPIMet)
+	{
+		if (Snap.LowKPIShieldId != EShiftColleagueId::None)
+		{
+			FShiftColleagueDefinition LowDef;
+			const FString ShortName = GetColleagueDefOrFallbackName(Snap.LowKPIShieldId, LowDef);
+			OutPlayerBadge = ShiftLoc::Text(TEXT("COVERED"), TEXT("顶班免加班"));
+			OutPlayerTone = EShiftSummaryTone::Positive;
+
+			OutSummaryLines.Add(
+				!LowDef.CoverShiftDesc.IsEmpty()
+					? LowDef.CoverShiftDesc
+					: FText::Format(
+						ShiftLoc::Text(
+							TEXT("{0} covered your shift -- overtime waived and full SAN restored tomorrow!"),
+							TEXT("{0} 留下来帮你顶班，免除了未满 KPI 的强制加班与追责，明早精力照常回满！")),
+						FText::FromString(ShortName)));
+
+			FShiftDaySummaryRow Row;
+			Row.Title = FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Today KPI %d/%d · Covered by %s"), PlayerAttributes.KPI, Snap.DailyKPITarget, *ShortName)
+				: FString::Printf(TEXT("今日绩效 %d/%d · %s顶班兜底"), PlayerAttributes.KPI, Snap.DailyKPITarget, *ShortName));
+			Row.RowTone = EShiftSummaryTone::Positive;
+			Row.Chips.Add(MakeChip(ShiftLoc::Str(TEXT("No Overtime"), TEXT("免加班")), EShiftSummaryTone::Positive));
+			if (!Snap.bIsLastWorkDay)
+			{
+				Row.Chips.Add(MakeChip(
+					ShiftLoc::IsEN()
+						? FString::Printf(TEXT("Full SAN %d/%d"), Snap.EffectiveMaxEnergy, Snap.EffectiveMaxEnergy)
+						: FString::Printf(TEXT("明早满精 %d/%d"), Snap.EffectiveMaxEnergy, Snap.EffectiveMaxEnergy),
+					EShiftSummaryTone::Positive));
+			}
+			OutStructuredRows.Add(MoveTemp(Row));
+		}
+		else
+		{
+			OutPlayerBadge = ShiftLoc::Text(TEXT("OVERTIME"), TEXT("强制加班"));
+			OutPlayerTone = EShiftSummaryTone::Danger;
+
+			if (Snap.bIsLastWorkDay)
+			{
+				if (ShiftLoc::IsEN())
+				{
+					const FString LastSuffix = Snap.AppliedOvertimePunish.IsZero()
+						? FString(TEXT("barely scraped by"))
+						: FString::Printf(TEXT("Director raged: %s"), *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedOvertimePunish));
+					OutSummaryLines.Add(FText::FromString(FString::Printf(
+						TEXT("Final deploy KPI missed (%d/%d), %s!"),
+						PlayerAttributes.KPI, Snap.DailyKPITarget, *LastSuffix)));
+				}
+				else
+				{
+					const FString LastSuffix = Snap.AppliedOvertimePunish.IsZero()
+						? FString(TEXT("惊险卡点交差"))
+						: FString::Printf(TEXT("老板震怒追责：%s"), *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedOvertimePunish));
+					OutSummaryLines.Add(FText::FromString(FString::Printf(
+						TEXT("今日终极发版 KPI 未达标（%d/%d），%s！"),
+						PlayerAttributes.KPI, Snap.DailyKPITarget, *LastSuffix)));
+				}
+			}
+			else
+			{
+				const int32 ActualRec = FMath::Max(1, Snap.NextDayBaseEnergyRec - Snap.TodayOTEnergyPenalty);
+				const int32 ProjectedEnergy = FMath::Min(Snap.EffectiveMaxEnergy, Snap.PreEndOfDayEnergy + ActualRec);
+				if (ShiftLoc::IsEN())
+				{
+					const FString PunishSuffix = Snap.AppliedOvertimePunish.IsZero()
+						? FString()
+						: FString::Printf(TEXT(" with Director penalty (%s)"), *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedOvertimePunish));
+					OutSummaryLines.Add(FText::FromString(FString::Printf(
+						TEXT("Today's KPI missed (%d/%d) -- forced overtime%s: SAN +%d tomorrow (%d/%d est.)."),
+						PlayerAttributes.KPI, Snap.DailyKPITarget, *PunishSuffix, ActualRec, ProjectedEnergy, Snap.EffectiveMaxEnergy)));
+				}
+				else
+				{
+					const FString PunishSuffix = Snap.AppliedOvertimePunish.IsZero()
+						? FString()
+						: FString::Printf(TEXT("并遭老板追责（%s）"), *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedOvertimePunish));
+					OutSummaryLines.Add(FText::FromString(FString::Printf(
+						TEXT("今日 KPI 未达标（%d/%d），被迫强制加班%s：明早精力仅恢复 +%d（预计 %d/%d）。"),
+						PlayerAttributes.KPI, Snap.DailyKPITarget, *PunishSuffix, ActualRec, ProjectedEnergy, Snap.EffectiveMaxEnergy)));
+				}
+
+				FShiftDaySummaryRow Row;
+				Row.Title = FText::FromString(ShiftLoc::IsEN()
+					? FString::Printf(TEXT("Today KPI %d/%d · Forced Overtime"), PlayerAttributes.KPI, Snap.DailyKPITarget)
+					: FString::Printf(TEXT("今日绩效 %d/%d · 强制加班"), PlayerAttributes.KPI, Snap.DailyKPITarget));
+				Row.RowTone = EShiftSummaryTone::Danger;
+				AppendAttrChips(Row.Chips, Snap.AppliedOvertimePunish);
+				Row.Chips.Add(MakeChip(
+					ShiftLoc::IsEN()
+						? FString::Printf(TEXT("Tomorrow SAN %d/%d"), ProjectedEnergy, Snap.EffectiveMaxEnergy)
+						: FString::Printf(TEXT("明早精力 %d/%d"), ProjectedEnergy, Snap.EffectiveMaxEnergy),
+					EShiftSummaryTone::Warning));
+				OutStructuredRows.Add(MoveTemp(Row));
+			}
+		}
+	}
+	else
+	{
+		OutPlayerBadge = ShiftLoc::Text(TEXT("ON TIME"), TEXT("准点下班"));
+		OutPlayerTone = EShiftSummaryTone::Positive;
+
+		if (Snap.bIsLastWorkDay)
+		{
+			OutSummaryLines.Add(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Final deploy KPI hit (%d/%d) -- clean wrap, clocked out on time!"), PlayerAttributes.KPI, Snap.DailyKPITarget)
+				: FString::Printf(TEXT("今日终极发版 KPI 已达标（%d/%d），完美收官准点下班！"), PlayerAttributes.KPI, Snap.DailyKPITarget)));
+		}
+		else
+		{
+			const int32 ProjectedEnergy = FMath::Min(Snap.EffectiveMaxEnergy, Snap.PreEndOfDayEnergy + Snap.NextDayBaseEnergyRec);
+			OutSummaryLines.Add(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Today's KPI hit (%d/%d) -- clocked out on time! SAN +%d tomorrow (%d/%d est.)."),
+					PlayerAttributes.KPI, Snap.DailyKPITarget, Snap.NextDayBaseEnergyRec, ProjectedEnergy, Snap.EffectiveMaxEnergy)
+				: FString::Printf(TEXT("今日 KPI 已达标（%d/%d），准点打卡下班！明早精力恢复 +%d（预计 %d/%d）。"),
+					PlayerAttributes.KPI, Snap.DailyKPITarget, Snap.NextDayBaseEnergyRec, ProjectedEnergy, Snap.EffectiveMaxEnergy)));
+
+			FShiftDaySummaryRow Row;
+			Row.Title = FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Today KPI %d/%d · On Time"), PlayerAttributes.KPI, Snap.DailyKPITarget)
+				: FString::Printf(TEXT("今日绩效 %d/%d · 准点下班"), PlayerAttributes.KPI, Snap.DailyKPITarget));
+			Row.RowTone = EShiftSummaryTone::Positive;
+			Row.Chips.Add(MakeChip(
+				ShiftLoc::IsEN()
+					? FString::Printf(TEXT("Tomorrow SAN +%d (%d/%d)"), Snap.NextDayBaseEnergyRec, ProjectedEnergy, Snap.EffectiveMaxEnergy)
+					: FString::Printf(TEXT("明早精力 +%d (%d/%d)"), Snap.NextDayBaseEnergyRec, ProjectedEnergy, Snap.EffectiveMaxEnergy),
+				EShiftSummaryTone::Positive));
+			OutStructuredRows.Add(MoveTemp(Row));
+		}
+	}
+
+	// 2. 在岗顶班同事直接属性增益
+	for (int32 Idx = 0; Idx < Snap.BonusColleagueIds.Num(); ++Idx)
+	{
+		const EShiftColleagueId ColId = Snap.BonusColleagueIds[Idx];
+		const FShiftStateAttribute Bonus = Snap.BonusColleagueBonuses.IsValidIndex(Idx) ? Snap.BonusColleagueBonuses[Idx] : FShiftStateAttribute();
+		FShiftColleagueDefinition ColDef;
+		const FString ShortName = GetColleagueDefOrFallbackName(ColId, ColDef);
+		const bool bOnlyReducesBlame = (Bonus.KPI == 0 && Bonus.Energy == 0 && Bonus.Blame < 0);
+
+		OutSummaryLines.Add(
+			!ColDef.CoverShiftDesc.IsEmpty()
+				? ColDef.CoverShiftDesc
+				: FText::Format(
+					ShiftLoc::Text(TEXT("{0} Cover Shift active: {1}."), TEXT("{0} 顶班生效：{1}。")),
+					FText::FromString(ShortName),
+					FText::FromString(ShiftSubsystemInternal::FormatAttrDelta(Bonus))));
+
+		OutActiveBonusBadges.Add(
+			ColId,
+			bOnlyReducesBlame
+				? (ShiftLoc::IsEN()
+					? FString::Printf(TEXT("COVER · BLAME %d"), Bonus.Blame)
+					: FString::Printf(TEXT("顶班·消锅%d"), Bonus.Blame))
+				: ShiftLoc::Str(TEXT("COVER ACTIVE"), TEXT("顶班生效")));
+
+		FShiftDaySummaryRow Row;
+		FString ColReason;
+		if (ColId == EShiftColleagueId::Zhang)
+		{
+			ColReason = ShiftLoc::Str(TEXT("Hank Covered · Late-Night Hotfix"), TEXT("老张顶班 · 连夜排查隐患"));
+		}
+		else
+		{
+			ColReason = ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s Covered · Cleanup Duty"), *ShortName)
+				: FString::Printf(TEXT("%s顶班 · 留守善后"), *ShortName);
+		}
+		Row.Title = FText::FromString(ColReason);
+		Row.RowTone = EShiftSummaryTone::Positive;
+		AppendAttrChips(Row.Chips, Bonus);
+		OutStructuredRows.Add(MoveTemp(Row));
+	}
+
+	// 3. 被动【团建画饼券】
+	if (Snap.MultiCoverActualReduce > 0)
+	{
+		const FString PerkName = GetPerkTitleByEffectOrFallback(
+			EShiftPerkEffectType::EndOfDayMultiCoverReduceBlame,
+			TEXT("Team Building Voucher"),
+			TEXT("团建画饼券"));
+		OutSummaryLines.Add(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("[%s] %d coworkers covered -- self Blame -%d!"), *PerkName, Snap.CoveringColleagueCount, Snap.MultiCoverActualReduce)
+			: FString::Printf(TEXT("【%s】%d 位同事同时留守顶班，额外消除自身黑锅 -%d！"), *PerkName, Snap.CoveringColleagueCount, Snap.MultiCoverActualReduce)));
+
+		FShiftDaySummaryRow Row;
+		Row.Title = FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("%s · %d Covering"), *PerkName, Snap.CoveringColleagueCount)
+			: FString::Printf(TEXT("%s · %d人同时留守"), *PerkName, Snap.CoveringColleagueCount));
+		Row.RowTone = EShiftSummaryTone::Positive;
+		Row.Chips.Add(MakeChip(
+			ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Blame -%d"), Snap.MultiCoverActualReduce)
+				: FString::Printf(TEXT("黑锅 -%d"), Snap.MultiCoverActualReduce),
+			EShiftSummaryTone::Positive));
+		OutStructuredRows.Add(MoveTemp(Row));
+	}
+
+	// 4. 高黑锅训话考核
+	if (Snap.bTriggeredScolding)
+	{
+		if (Snap.HighBlameShieldId != EShiftColleagueId::None)
+		{
+			FShiftColleagueDefinition HighDef;
+			const FString ShortName = GetColleagueDefOrFallbackName(Snap.HighBlameShieldId, HighDef);
+			OutSummaryLines.Add(
+				!HighDef.CoverShiftDesc.IsEmpty()
+					? HighDef.CoverShiftDesc
+					: FText::Format(
+						ShiftLoc::Text(TEXT("{0} intercepted the Director's end-of-day scolding for you!"), TEXT("{0} 替你挡下了下班前的老板训话！")),
+						FText::FromString(ShortName)));
+
+			FShiftDaySummaryRow Row;
+			Row.Title = FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s Covered · Blocked Scolding"), *ShortName)
+				: FString::Printf(TEXT("%s顶班 · 替你挡下老板训话"), *ShortName));
+			Row.RowTone = EShiftSummaryTone::Positive;
+			Row.Chips.Add(MakeChip(ShiftLoc::Str(TEXT("Scolding Blocked"), TEXT("免除追责")), EShiftSummaryTone::Positive));
+			OutStructuredRows.Add(MoveTemp(Row));
+		}
+		else
+		{
+			OutSummaryLines.Add(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Self Blame hit today's limit (>= %d) -- scolded before clocking out: %s."),
+					Snap.DailyScoldThreshold, *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedScoldPunish))
+				: FString::Printf(TEXT("自身黑锅触及今日红线（>= %d），下班前被老板叫去训话：%s。"),
+					Snap.DailyScoldThreshold, *ShiftSubsystemInternal::FormatAttrDelta(Snap.AppliedScoldPunish))));
+
+			FShiftDaySummaryRow Row;
+			Row.Title = FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Blame Limit (>=%d) · Director Scolding"), Snap.DailyScoldThreshold)
+				: FString::Printf(TEXT("黑锅触及红线 (>=%d) · 老板训话"), Snap.DailyScoldThreshold));
+			Row.RowTone = EShiftSummaryTone::Danger;
+			AppendAttrChips(Row.Chips, Snap.AppliedScoldPunish);
+			OutStructuredRows.Add(MoveTemp(Row));
+		}
+	}
+
+	// 5. 日终锦囊抵消/溢出结算条目
+	TArray<FString> EndOfDayNotes;
+	RebuildCausalNoteStrings(LastEndOfDayCausalNoteRecords, EndOfDayNotes);
+	for (const FString& Note : EndOfDayNotes)
+	{
+		OutSummaryLines.Add(FText::FromString(Note));
+
+		FShiftDaySummaryRow Row;
+		Row.Title = FText::FromString(Note);
+		Row.RowTone = EShiftSummaryTone::Positive;
+		Row.Chips.Add(MakeChip(ShiftLoc::Str(TEXT("Perk Active"), TEXT("锦囊生效")), EShiftSummaryTone::Positive));
+		OutStructuredRows.Add(MoveTemp(Row));
+	}
+}
+
+void UShiftGameSubsystem::PopulateGameIntroModal()
+{
+	ModalData = FShiftModalData();
+	ModalData.ModalType = EShiftModalType::GameIntro;
+	ModalData.Title = ShiftLoc::Text(TEXT("NEW HIRE! LEARN THE ROPES!"), TEXT("新来的！学着点！"));
+	ModalData.BodyText.Add(ShiftLoc::Text(
+		TEXT("1. Drag an on-topic card up to respond (Monday & 1st mismatch return free with a hint; later ones cost Blame and redraw)."),
+		TEXT("1. 把切题手牌拖进上方事件区应对（周一与首次答偏无损退回并给提示，之后扣1锅补抽重选）。")));
+	ModalData.BodyText.Add(ShiftLoc::Text(
+		TEXT("2. Press SHIFT to flip your hand between POLITE and SHADY; during replies, hit SHIFT again to pull a dramatic 180!"),
+		TEXT("2. 按 SHIFT 可全局翻面；出牌后的交锋阶段按 SHIFT 还能当场变脸！")));
+	ModalData.BodyText.Add(ShiftLoc::Text(
+		TEXT("3. Giving coworkers 1-3 Blame Pots forces them to Cover Shift at EOD, but 4/4 triggers BOIL OVER!"),
+		TEXT("3. 适当给同事分摊黑锅能让他们下班帮你顶班，但锅槽放满会当场发火反噬！")));
+	ModalData.FooterPrompt = ShiftLoc::Text(TEXT("Press SHIFT or Click to Clock In!"), TEXT("按 SHIFT 或点击开始进入工作！"));
+	FlowState = EShiftFlowState::ModalPopup;
+}
+
+void UShiftGameSubsystem::PopulateColleagueBoomModal(const FShiftColleagueDefinition& ColleagueDef)
+{
+	ModalData = FShiftModalData();
+	ModalData.ModalType = EShiftModalType::ColleagueBoom;
+	ModalData.Title = FText::Format(
+		FText::FromString(TEXT("{0} · {1}")),
+		ColleagueDef.FullName,
+		ColleagueDef.BoomTitle
+	);
+	ModalData.BodyText.Add(ColleagueDef.BoomDesc);
+	ModalData.BodyText.Add(
+		ColleagueDef.bLeavesOnBoom
+			? ShiftLoc::Text(
+				TEXT("This coworker rage-quit! You can no longer shift Blame to them or rely on them to Cover Shift."),
+				TEXT("该同事已离场，本局无法再向其甩锅，也无法下班帮你顶班。"))
+			: ShiftLoc::Text(
+				TEXT("This coworker stayed on board, and their Blame Pots reset to 0."),
+				TEXT("该同事未离场，但锅槽已清零。"))
+	);
+
+	// [V5.2] 填充同事破防结构化图标惩罚胶囊
+	ModalData.bHasStructuredBoomReport = true;
+	ModalData.BoomHeadline = ColleagueDef.BoomDesc;
+	auto AddBoomChip = [this](EShiftPerkIconType Icon, const FString& Text, EShiftSummaryTone Tone)
+	{
+		FShiftSummaryChip Chip;
+		Chip.Label = FText::FromString(Text);
+		Chip.Tone = Tone;
+		ModalData.BoomPunishChips.Add(MoveTemp(Chip));
+		ModalData.BoomPunishIcons.Add(static_cast<uint8>(Icon));
+	};
+	if (ColleagueDef.BoomPunish.Blame != 0)
+	{
+		AddBoomChip(
+			EShiftPerkIconType::Blame,
+			FString::Printf(TEXT("%s %+d"), ShiftLoc::Pick(TEXT("Blame"), TEXT("黑锅")), ColleagueDef.BoomPunish.Blame),
+			EShiftSummaryTone::Danger);
+	}
+	if (ColleagueDef.BoomPunish.KPI != 0)
+	{
+		AddBoomChip(EShiftPerkIconType::KPI, FString::Printf(TEXT("KPI %+d"), ColleagueDef.BoomPunish.KPI), EShiftSummaryTone::Danger);
+	}
+	if (ColleagueDef.BoomPunish.Energy != 0)
+	{
+		AddBoomChip(
+			EShiftPerkIconType::San,
+			FString::Printf(TEXT("%s %+d"), ShiftLoc::Pick(TEXT("SAN"), TEXT("精力")), ColleagueDef.BoomPunish.Energy),
+			EShiftSummaryTone::Danger);
+	}
+	if (ColleagueDef.bLeavesOnBoom)
+	{
+		AddBoomChip(
+			EShiftPerkIconType::BoomWarn,
+			ShiftLoc::Str(TEXT("Left · No Blame / Cover"), TEXT("已离场 · 不可再甩锅/顶班")),
+			EShiftSummaryTone::Danger);
+	}
+	else
+	{
+		AddBoomChip(
+			EShiftPerkIconType::TargetCrosshair,
+			ShiftLoc::Str(TEXT("Stayed · Pots Cleared"), TEXT("留岗 · 锅槽已清零")),
+			EShiftSummaryTone::Warning);
+	}
+
+	ModalData.FooterPrompt = ShiftLoc::Text(TEXT("Press SHIFT or Click to Continue"), TEXT("按 SHIFT 或点击继续"));
+	FlowState = EShiftFlowState::ModalPopup;
+}
+
+void UShiftGameSubsystem::PopulateDaySummaryModalFromSnapshot()
+{
+	if (!LastDaySummarySnapshot.bValid || !ActiveDataAsset)
+	{
+		return;
+	}
+
+	TArray<FText> SummaryLines;
+	TArray<FShiftDaySummaryRow> StructuredRows;
+	FText PlayerSummaryBadge;
+	EShiftSummaryTone PlayerSummaryTone = EShiftSummaryTone::Neutral;
+	TMap<EShiftColleagueId, FString> ActiveBonusBadgeByColleague;
+	BuildEndOfDaySummaryLinesAndRows(
+		LastDaySummarySnapshot,
+		SummaryLines,
+		StructuredRows,
+		PlayerSummaryBadge,
+		PlayerSummaryTone,
+		ActiveBonusBadgeByColleague);
+
+	auto MakeChip = [](const FString& InLabel, EShiftSummaryTone InTone) -> FShiftSummaryChip
+	{
+		FShiftSummaryChip Chip;
+		Chip.Label = FText::FromString(InLabel);
+		Chip.Tone = InTone;
+		return Chip;
+	};
+
+	const int32 CurDayIdx = LastDaySummarySnapshot.DayIndex;
+	const int32 NextDayIdx = CurDayIdx + 1;
+	const FString TodayLabel = BuildDayLabelText(CurDayIdx).ToString();
+	const FString NextDayLabel = BuildDayLabelText(NextDayIdx).ToString();
+
+	ModalData = FShiftModalData();
+	ModalData.ModalType = EShiftModalType::DaySummary;
+	ModalData.Title = FText::FromString(ShiftLoc::IsEN()
+		? FString::Printf(TEXT("Day %d · %s EOD Summary"), CurDayIdx + 1, *TodayLabel)
+		: FString::Printf(TEXT("第 %d 天 · %s 下班结算"), CurDayIdx + 1, *TodayLabel));
+	ModalData.BodyText = MoveTemp(SummaryLines);
+	if (PendingNextDayBonusKPI > 0)
+	{
+		ModalData.BodyText.Add(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("Excess KPI carried forward: starting tomorrow with KPI +%d!"), PendingNextDayBonusKPI)
+			: FString::Printf(TEXT("今日超额绩效结转：明日开局自带 KPI+%d！"), PendingNextDayBonusKPI)));
+	}
+	const FText NextDayPreview = GetDailyPressureSummaryText(NextDayIdx);
+	if (!NextDayPreview.IsEmpty())
+	{
+		ModalData.BodyText.Add(NextDayPreview);
+	}
+	if (ModalData.BodyText.IsEmpty())
+	{
+		ModalData.BodyText.Add(ShiftLoc::Text(TEXT("Smooth sailing today -- clocked out right on time!"), TEXT("今天风平浪静，准点下班！")));
+	}
+
+	// --- 填充 V5.1 结构化日终结算卡片数据 ---
+	ModalData.bHasStructuredDaySummary = true;
+	ModalData.PlayerStatusBadge = PlayerSummaryBadge;
+	ModalData.PlayerStatusTone = PlayerSummaryTone;
+	ModalData.SummaryRows = MoveTemp(StructuredRows);
+
+	const EShiftColleagueId OrderedColleagues[] = {
+		EShiftColleagueId::Li,
+		EShiftColleagueId::Zhang,
+		EShiftColleagueId::Chen
+	};
+	for (EShiftColleagueId ColId : OrderedColleagues)
+	{
+		FShiftDaySummaryColleagueStatus Status;
+		Status.ColleagueId = ColId;
+		const FShiftColleagueRunTime* State = ColleagueStates.Find(ColId);
+		if (State && State->bIsLeaves)
+		{
+			Status.BadgeText = ShiftLoc::Text(TEXT("LEFT"), TEXT("已离职"));
+			Status.Tone = EShiftSummaryTone::Neutral;
+			Status.bHighlighted = false;
+		}
+		else if (ColId == LastDaySummarySnapshot.LowKPIShieldId)
+		{
+			Status.BadgeText = ShiftLoc::Text(TEXT("COVER · NO OT"), TEXT("顶班·免加班"));
+			Status.Tone = EShiftSummaryTone::Positive;
+			Status.bHighlighted = true;
+		}
+		else if (const FString* BonusBadge = ActiveBonusBadgeByColleague.Find(ColId))
+		{
+			Status.BadgeText = FText::FromString(*BonusBadge);
+			Status.Tone = EShiftSummaryTone::Positive;
+			Status.bHighlighted = true;
+		}
+		else if (ColId == LastDaySummarySnapshot.HighBlameShieldId)
+		{
+			Status.BadgeText = ShiftLoc::Text(TEXT("COVER · SHIELD"), TEXT("顶班·挡训话"));
+			Status.Tone = EShiftSummaryTone::Positive;
+			Status.bHighlighted = true;
+		}
+		else if (LastDaySummarySnapshot.CoveringColleagues.Contains(ColId))
+		{
+			Status.BadgeText = ShiftLoc::Text(TEXT("ON CALL"), TEXT("留守待命"));
+			Status.Tone = EShiftSummaryTone::Warning;
+			Status.bHighlighted = true;
+		}
+		else
+		{
+			Status.BadgeText = ShiftLoc::Text(TEXT("LOGGED OFF"), TEXT("准点溜了"));
+			Status.Tone = EShiftSummaryTone::Neutral;
+			Status.bHighlighted = false;
+		}
+		ModalData.ColleagueStatuses.Add(MoveTemp(Status));
+	}
+
+	// --- 明日关键变动精简胶囊 ---
+	ModalData.TomorrowHeader = FText::FromString(ShiftLoc::IsEN()
+		? FString::Printf(TEXT("Tomorrow · %s"), *NextDayLabel)
+		: FString::Printf(TEXT("明日变动 · %s"), *NextDayLabel));
+	if (PendingNextDayBonusKPI > 0)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Carry KPI+%d"), PendingNextDayBonusKPI) : FString::Printf(TEXT("结转 KPI+%d"), PendingNextDayBonusKPI),
+			EShiftSummaryTone::Positive));
+	}
+
+	const int32 DailyKPITarget = LastDaySummarySnapshot.DailyKPITarget;
+	const int32 NextKPITarget = ActiveDataAsset->GetKPITargetForDay(NextDayIdx);
+	if (NextKPITarget != DailyKPITarget)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			FString::Printf(TEXT("KPI %d->%d"), DailyKPITarget, NextKPITarget),
+			EShiftSummaryTone::Warning));
+	}
+	else
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("KPI Goal %d"), NextKPITarget) : FString::Printf(TEXT("KPI目标 %d"), NextKPITarget),
+			EShiftSummaryTone::Neutral));
+	}
+
+	if (NextDayIdx == 1)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(ShiftLoc::Str(TEXT("Cheat Tags Off"), TEXT("分类小条撤除")), EShiftSummaryTone::Warning));
+	}
+
+	const int32 NextMorningBlame = ActiveDataAsset->GetMorningBlamePressureForDay(NextDayIdx);
+	if (NextMorningBlame > 0)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Standup +%d Blame"), NextMorningBlame) : FString::Printf(TEXT("早会 +%d锅"), NextMorningBlame),
+			EShiftSummaryTone::Danger));
+	}
+
+	const int32 DailyScoldThreshold = LastDaySummarySnapshot.DailyScoldThreshold;
+	const FShiftStateAttribute DailyScoldPunish = ActiveDataAsset->GetHighBlameScoldingPunishForDay(CurDayIdx);
+	const int32 NextScoldThresh = ActiveDataAsset->GetHighBlameScoldingThresholdForDay(NextDayIdx);
+	const FShiftStateAttribute NextScoldPunish = ActiveDataAsset->GetHighBlameScoldingPunishForDay(NextDayIdx);
+	if (NextScoldThresh < DailyScoldThreshold || NextScoldPunish.Blame > DailyScoldPunish.Blame)
+	{
+		FString ScoldLabel;
+		if (ShiftLoc::IsEN())
+		{
+			ScoldLabel = (NextScoldPunish.Blame >= 2)
+				? FString::Printf(TEXT("Scold >=%d (+%d)"), NextScoldThresh, NextScoldPunish.Blame)
+				: FString::Printf(TEXT("Scold >=%d"), NextScoldThresh);
+		}
+		else
+		{
+			ScoldLabel = (NextScoldPunish.Blame >= 2)
+				? FString::Printf(TEXT("训话 >=%d锅(+%d)"), NextScoldThresh, NextScoldPunish.Blame)
+				: FString::Printf(TEXT("训话线 >=%d锅"), NextScoldThresh);
+		}
+		ModalData.TomorrowChips.Add(MakeChip(ScoldLabel, EShiftSummaryTone::Danger));
+	}
+
+	const FShiftStateAttribute TodayOTPunish = ActiveDataAsset->GetLowKPIOvertimePunishForDay(CurDayIdx);
+	const FShiftStateAttribute NextOTPunish = ActiveDataAsset->GetLowKPIOvertimePunishForDay(NextDayIdx);
+	if (NextOTPunish.Blame > TodayOTPunish.Blame)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("OT +%d Blame"), NextOTPunish.Blame) : FString::Printf(TEXT("加班 +%d锅"), NextOTPunish.Blame),
+			EShiftSummaryTone::Danger));
+	}
+
+	const FShiftStateAttribute TodayBackfire = ActiveDataAsset->GetBackfireExtraPunishForDay(CurDayIdx);
+	const FShiftStateAttribute NextBackfire = ActiveDataAsset->GetBackfireExtraPunishForDay(NextDayIdx);
+	const int32 TodaySlackExtra = ActiveDataAsset->GetSlackExtraBlameForDay(CurDayIdx);
+	const int32 NextSlackExtra = ActiveDataAsset->GetSlackExtraBlameForDay(NextDayIdx);
+	const bool bBackfireChanged = (NextBackfire.Blame > TodayBackfire.Blame || NextBackfire.Energy < TodayBackfire.Energy);
+	const bool bSlackChanged = (NextSlackExtra > TodaySlackExtra);
+	if (bBackfireChanged && bSlackChanged && NextBackfire.Energy == 0 && NextBackfire.Blame == NextSlackExtra)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Trap/Slack +%d Blame"), NextBackfire.Blame) : FString::Printf(TEXT("踩坑/摸鱼 +%d锅"), NextBackfire.Blame),
+			EShiftSummaryTone::Warning));
+	}
+	else if (bBackfireChanged)
+	{
+		FString BackfireStr;
+		if (ShiftLoc::IsEN())
+		{
+			BackfireStr = (NextBackfire.Energy < 0)
+				? FString::Printf(TEXT("Trap +%dB %dSAN"), NextBackfire.Blame, NextBackfire.Energy)
+				: FString::Printf(TEXT("Trap +%d Blame"), NextBackfire.Blame);
+		}
+		else
+		{
+			BackfireStr = (NextBackfire.Energy < 0)
+				? FString::Printf(TEXT("踩坑 +%d锅%d精"), NextBackfire.Blame, NextBackfire.Energy)
+				: FString::Printf(TEXT("踩坑 +%d锅"), NextBackfire.Blame);
+		}
+		ModalData.TomorrowChips.Add(MakeChip(BackfireStr, EShiftSummaryTone::Danger));
+	}
+	else if (bSlackChanged)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(
+			ShiftLoc::IsEN() ? FString::Printf(TEXT("Slack +%d Blame"), NextSlackExtra) : FString::Printf(TEXT("摸鱼 +%d锅"), NextSlackExtra),
+			EShiftSummaryTone::Warning));
+	}
+
+	if (ActiveDataAsset->GetColleagueOvernightDecayForDay(CurDayIdx) == 0)
+	{
+		ModalData.TomorrowChips.Add(MakeChip(ShiftLoc::Str(TEXT("Grudge No Decay"), TEXT("同事怨气不消")), EShiftSummaryTone::Danger));
+	}
+
+	ModalData.FooterPrompt = ShiftLoc::Text(TEXT("Press SHIFT or Click to Draft Shift Perk"), TEXT("按 SHIFT 或点击领取下班锦囊"));
+	FlowState = EShiftFlowState::ModalPopup;
+}
+
+void UShiftGameSubsystem::PopulateVictoryModal()
+{
+	TArray<FText> SummaryLines;
+	TArray<FShiftDaySummaryRow> UnusedRows;
+	FText UnusedBadge;
+	EShiftSummaryTone UnusedTone = EShiftSummaryTone::Neutral;
+	TMap<EShiftColleagueId, FString> UnusedBonusBadges;
+	if (LastDaySummarySnapshot.bValid)
+	{
+		BuildEndOfDaySummaryLinesAndRows(
+			LastDaySummarySnapshot,
+			SummaryLines,
+			UnusedRows,
+			UnusedBadge,
+			UnusedTone,
+			UnusedBonusBadges);
+	}
+
+	ModalData = FShiftModalData();
+	ModalData.ModalType = EShiftModalType::Victory;
+	ModalData.Title = ShiftLoc::Text(TEXT("FRIDAY CLOCK-OUT! YOU SURVIVED!"), TEXT("周五打卡下班！平安渡劫！"));
+	ModalData.BodyText = MoveTemp(SummaryLines);
+	ModalData.BodyText.Add(ShiftLoc::Text(
+		TEXT("Through elite corporate spin and scientific blame-shifting, you survived the whole week!"),
+		TEXT("恭喜你靠两面派话术与科学分锅，顺利熬过了整整一周！")));
+	AppendWeeklyReportToModal(true);
+	ModalData.FooterPrompt = ShiftLoc::Text(TEXT("Press SHIFT or Click to Play Again"), TEXT("按 SHIFT 或点击重新开始"));
+	FlowState = EShiftFlowState::ModalPopup;
+}
+
+void UShiftGameSubsystem::PopulateGameOverModal(EShiftModalType InModalType)
+{
+	ModalData = FShiftModalData();
+	ModalData.ModalType = InModalType;
+	if (InModalType == EShiftModalType::GameOver_Overwork)
+	{
+		ModalData.Title = ShiftLoc::Text(TEXT("BURNOUT COLLAPSE!"), TEXT("你过劳倒下了！"));
+		ModalData.BodyText.Add(ShiftLoc::Text(
+			TEXT("Your SAN hit zero at the desk. Next run, remember to slack off before your soul leaves your body."),
+			TEXT("这一世的你辛苦劳作，精力彻底耗尽。下一世请注意摸鱼保命。")));
+	}
+	else
+	{
+		ModalData.Title = ShiftLoc::Text(TEXT("PROMOTED TO CUSTOMER!"), TEXT("你被优化了！"));
+		ModalData.BodyText.Add(ShiftLoc::Text(
+			TEXT("Your Blame meter maxed out. HR Brenda booked an exit interview before you even closed your IDE."),
+			TEXT("自身黑锅已经堆到顶，HR 连夜请你收拾工位。下回记得提前甩锅。")));
+	}
+	AppendWeeklyReportToModal(false);
+	ModalData.FooterPrompt = ShiftLoc::Text(TEXT("Press SHIFT or Click to Restart"), TEXT("按 SHIFT 或点击重新开始"));
+	FlowState = EShiftFlowState::ModalPopup;
+}
+
+void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
+{
+	if (!ActiveDataAsset)
+	{
+		return;
+	}
+
+	// 1. 刷新当前事件
+	if (!CurrentEvent.EventId.IsNone())
+	{
+		FShiftEventDefinition RefreshedEv;
+		if (TryFindEventById(CurrentEvent.EventId, RefreshedEv))
+		{
+			CurrentEvent = RefreshedEv;
+		}
+	}
+
+	// 2. 刷新临时事件吐槽/拦截反馈
+	if (bMismatchBeatActive)
+	{
+		EventReactionSpeakerName = CurrentEvent.SpeakerName;
+		EventReactionText = bLastMismatchWasSoftGrace
+			? BuildMismatchHintText(CurrentEvent.EventType)
+			: ShiftLoc::Text(
+				TEXT("Totally off-topic! Read what the chat is actually asking before replying!"),
+				TEXT("回得牛头不对马嘴，先看清楚群里在问什么事再接话！"));
+	}
+	else if (!EventReactionText.IsEmpty() && EventReactionSpeakerName.IsEmpty())
+	{
+		EventReactionText = ShiftLoc::Text(
+			TEXT("This coworker already rage-quit! You can't pass tasks to an empty desk."),
+			TEXT("这位同事已经离职撤场，没法再转交事项了！"));
+	}
+
+	// 3. 刷新二段抉择 / 结果揭晓上下文（保留已结算的数值与目标，仅重水合分支文案与因果明细）
+	if (FlowState == EShiftFlowState::ShiftChoosing || FlowState == EShiftFlowState::ShiftResult)
+	{
+		FName TargetReplyGroupId = ActiveInteraction.CurrentBranch.ReplyGroupId;
+		if (!ActiveInteraction.PlayedCardId.IsNone())
+		{
+			FShiftCardDefinition CardDef;
+			if (ActiveDataAsset->GetCardDefinition(ActiveInteraction.PlayedCardId, CardDef))
+			{
+				const FShiftCardSide& Side = ActiveInteraction.bPlayedBackSide ? CardDef.BackSide : CardDef.FrontSide;
+				if (!Side.ReplyGroupId.IsNone())
+				{
+					TargetReplyGroupId = Side.ReplyGroupId;
+				}
+			}
+		}
+
+		TArray<FShiftReplyBranch> Branches;
+		if (!TargetReplyGroupId.IsNone())
+		{
+			ActiveDataAsset->GetReplyBranchesByGroup(TargetReplyGroupId, Branches);
+		}
+
+		const FShiftReplyBranch* MatchedBranch = nullptr;
+		if (!ActiveInteraction.CurrentBranchRowName.IsNone())
+		{
+			for (const FShiftReplyBranch& Branch : Branches)
+			{
+				if (Branch.BranchRowName == ActiveInteraction.CurrentBranchRowName)
+				{
+					MatchedBranch = &Branch;
+					break;
+				}
+			}
+		}
+		if (!MatchedBranch && !Branches.IsEmpty())
+		{
+			int32 FallbackIdx = 0;
+			if (TutorialStep == EShiftTutorialStep::P3_ReadToneKeep || TutorialStep == EShiftTutorialStep::P3_WaitResult)
+			{
+				FallbackIdx = FMath::Min(1, Branches.Num() - 1);
+			}
+			MatchedBranch = &Branches[FallbackIdx];
+		}
+
+		if (MatchedBranch)
+		{
+			ActiveInteraction.CurrentBranch = *MatchedBranch;
+			ActiveInteraction.CurrentBranchRowName = MatchedBranch->BranchRowName;
+			if (IsColleagueLeft(ResolveSpeakerColleagueIdFromText(ActiveInteraction.CurrentBranch.ResponderName.ToString())))
+			{
+				ActiveInteraction.CurrentBranch.ResponderName = ShiftLoc::Text(TEXT("Director Vance"), TEXT("王总监"));
+			}
+
+			if (FlowState == EShiftFlowState::ShiftResult)
+			{
+				const FShiftReplyChoice& LocalizedChoice = ActiveInteraction.bChoseShiftFace
+					? MatchedBranch->ShiftOption
+					: MatchedBranch->KeepOption;
+				ActiveInteraction.ChosenResult.ChoiceLabel = LocalizedChoice.ChoiceLabel;
+				ActiveInteraction.ChosenResult.PlayerSay = LocalizedChoice.PlayerSay;
+				ActiveInteraction.ChosenResult.ResultSummary = LocalizedChoice.ResultSummary;
+				ActiveInteraction.ChosenResult.InterjectSpeakerName = LocalizedChoice.InterjectSpeakerName;
+				ActiveInteraction.ChosenResult.InterjectQuote = LocalizedChoice.InterjectQuote;
+
+				RebuildCausalNoteStrings(LastResolvedCausalNoteRecords, LastResolvedCausalNotes);
+				LastResolvedResultBanner = BuildResolvedResultBanner(
+					ActiveInteraction.bChoseShiftFace,
+					ActiveInteraction.ChosenResult,
+					LastResolvedCausalNotes);
+			}
+		}
+	}
+
+	// 4. 刷新连准奖励、教学纠正提示、跨日早报
+	if (LastComboRewardKind >= 0 && !LastComboRewardText.IsEmpty())
+	{
+		LastComboRewardText = FText::FromString(FormatComboRewardText(CurrentComboStreak, LastComboRewardKind));
+	}
+	if (LastTutorialNudgeKind != EShiftTutorialNudgeKind::None && !LastTutorialNudgeText.IsEmpty())
+	{
+		LastTutorialNudgeText = FText::FromString(FormatTutorialNudgeText(LastTutorialNudgeKind));
+	}
+	if (bHasPendingMorningBriefMeta && !PendingMorningBriefEcho.IsEmpty())
+	{
+		PendingMorningBriefEcho = BuildMorningBriefEchoText(
+			PendingMorningBriefDayIndex,
+			PendingMorningBriefKPITarget,
+			PendingMorningBriefBlameAdded,
+			PendingMorningBriefBlameRequested,
+			PendingMorningBriefDecay);
+	}
+
+	// 5. 刷新早会小剧场当前对白并保留阅读进度
+	if (FlowState == EShiftFlowState::MorningStory)
+	{
+		const int32 SavedLineIndex = ActiveMorningLineIndex;
+		const bool bSavedDarkThought = bMorningDarkThoughtActive;
+		bYesterdayWorkedOvertime = bLastMorningSnapOvertime;
+		YesterdayCoveringColleagues = LastMorningSnapCoveringColleagues;
+		NewlyLeftColleaguesSinceLastMorning = LastMorningSnapNewlyLeft;
+		if (TryStartMorningStoryForCurrentDay() && !ActiveMorningLines.IsEmpty())
+		{
+			ActiveMorningLineIndex = FMath::Clamp(SavedLineIndex, 0, ActiveMorningLines.Num() - 1);
+			bMorningDarkThoughtActive = bSavedDarkThought && CanToggleMorningDarkThought();
+		}
+	}
+
+	// 6. 刷新当前打开的模态弹窗
+	if (FlowState == EShiftFlowState::ModalPopup)
+	{
+		switch (ModalData.ModalType)
+		{
+		case EShiftModalType::GameIntro:
+			PopulateGameIntroModal();
+			break;
+
+		case EShiftModalType::DaySummary:
+			PopulateDaySummaryModalFromSnapshot();
+			break;
+
+		case EShiftModalType::Victory:
+			PopulateVictoryModal();
+			break;
+
+		case EShiftModalType::GameOver_Overwork:
+		case EShiftModalType::GameOver_Dismissal:
+			PopulateGameOverModal(ModalData.ModalType);
+			break;
+
+		case EShiftModalType::ColleagueBoom:
+			if (LastBoomColleagueId != EShiftColleagueId::None)
+			{
+				FShiftColleagueDefinition ColDef;
+				if (ActiveDataAsset->GetColleagueDefinition(LastBoomColleagueId, ColDef))
+				{
+					PopulateColleagueBoomModal(ColDef);
+				}
+			}
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	// 7. 若处于二段结果揭晓，同步刷新 3D 白板常亮横幅
+	if (FlowState == EShiftFlowState::ShiftResult && !LastResolvedResultBanner.IsEmpty())
+	{
+		OnFeedbackTriggered.Broadcast(false, LastResolvedResultBanner);
+	}
 }

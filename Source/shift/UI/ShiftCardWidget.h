@@ -124,6 +124,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
 	void RestoreFromDrag();
 
+	/** [V5] 无损答偏弹回动画期间暂时隐去原手牌槽，落地瞬间再触发弹性归位弹跳 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void SetHiddenForBounceReturn(bool bHidden);
+
+	/** [V5] 无损答偏卡牌弹回落位时的弹性微弹与暖金微光 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
+	void PlayBounceLandingPop();
+
 	/** 场景巡视时设置单张卡牌的轻透虚化程度（0 = 清晰可交互，1 = 16% 透明度柔和下沉） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Card")
 	void SetInspectBlurAlpha(float InAlpha);
@@ -206,6 +214,8 @@ private:
 	void RefreshQuoteReveal(bool bShowHoverVisual);
 	void EnsureNewBadgeWidget();
 	void RefreshNewBadgeVisual();
+	void EnsureRmbHintWidget();
+	void RefreshRmbHintVisual(bool bShowHoverVisual);
 	void SettleDealEntranceForInteraction();
 
 	UPROPERTY(Transient)
@@ -222,6 +232,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_NewBadge;
 
+	/** [V5.2] 悬停卡牌右上角轻提示胶囊「右键翻面」（不遮挡卡名与中央指针，仅悬停且允许单翻时显露） */
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Border_RmbHint;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Txt_RmbHint;
+
 	bool bQuoteRevealed = false;
 
 	int32 HandIndex = INDEX_NONE;
@@ -236,6 +253,7 @@ private:
 	bool bIsDragVisual = false;
 	bool bIsCardHovered = false;
 	bool bIsDraggingCard = false;
+	bool bHiddenForBounceReturn = false;
 	bool bTargetHighlightActive = false;
 
 	EShiftColleagueId ActiveTargetColleagueId = EShiftColleagueId::None;

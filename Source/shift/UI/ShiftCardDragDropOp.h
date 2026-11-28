@@ -26,4 +26,8 @@ public:
 	/** 原始手牌控件弱引用（取消拖拽或落在无效区时用来恢复透明度） */
 	UPROPERTY(BlueprintReadOnly, Category = "Shift|DragDrop")
 	TWeakObjectPtr<UShiftCardWidget> SourceCardWidget;
+
+	/** [V5] 跟随光标的拖拽卡牌视觉体弱引用（供拖拽弹性倾斜与空中 SHIFT 翻面实时刷新） */
+	UPROPERTY(BlueprintReadOnly, Category = "Shift|DragDrop")
+	TWeakObjectPtr<UShiftCardWidget> DragVisualWidget;
 };

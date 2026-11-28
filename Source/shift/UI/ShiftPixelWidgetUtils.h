@@ -12,9 +12,11 @@ class UButton;
 class UDataTable;
 class UHorizontalBox;
 class UImage;
+class UOverlay;
 class UPanelWidget;
 class URichTextBlock;
 class UShiftUIThemeDataAsset;
+class USizeBox;
 class UTextBlock;
 class UTexture2D;
 class UWidget;
@@ -116,17 +118,15 @@ namespace ShiftPixelWidgetUtils
 	/** 转义富文本尖括号，避免普通文案中的 << / >> 破坏 URichTextBlock 解析 */
 	SHIFT_API FString EscapeRichTextMarkup(const FString& RawText);
 
+	/** 注入由 DT_ShiftRichKeywords 配表加载的富文本关键词高亮规则列表（由 UShiftGameDataAsset::LoadOrInitData 自动更新） */
+	SHIFT_API void SetRichKeywordRules(const TArray<FShiftRichKeywordRule>& InRules);
+
 	/**
-	 * [V4 D方案] 自动为职场事件/追问/卡牌台词标注高信号关键词（<kw> 行动/危机词、<col> 同事名），
-	 * 每段最多高亮 MaxHighlights 处，保证扫读清晰不花哨。
+	 * [V4 D方案] 为职场事件/追问/卡牌台词标注高信号关键词（<kw> 行动/危机词、<warn> 警示词、<col> 同事名）：
+	 * - 若原文中已手写 <kw>...</>、<warn>...</>、<col>...</>、<dim>...</> 标签，则优先原样保留并转义标签外尖括号；
+	 * - 否则自动依据 DT_ShiftRichKeywords 配表词库最多高亮 MaxHighlights 处。
 	 */
 	SHIFT_API FString FormatRichKeywords(const FString& RawText, int32 MaxHighlights = 3);
-
-	/** [V4 B+D方案] 返回事件 1 行精炼核心句（<= 19 字，未收录事件自动回退原句） */
-	SHIFT_API FString GetConciseEventDialogue(FName EventId, const FString& FullDialogue);
-
-	/** [V4 A+D方案] 返回卡牌悬停时展示的 1~2 行精炼台词 */
-	SHIFT_API FString GetConciseCardQuote(FName CardId, bool bBackSide, const FString& FullQuote);
 
 	// =========================================================================
 	// 2. 动态子树清理、LED 像素条与数值胶囊构建
@@ -195,6 +195,9 @@ namespace ShiftPixelWidgetUtils
 	/** 剥离牌名开头的 [业务卡] / 【通用卡】 等括号前缀 */
 	SHIFT_API FString StripLeadingBracketPrefix(const FString& RawTitle);
 
+	/** 剥离尾部同事后缀（如 ·小李 / ·老张 / ·陈哥 / ·Leo / ·Hank / ·Chad） */
+	SHIFT_API FString StripColleagueSuffix(const FString& RawName);
+
 	SHIFT_API FString GetEventTypeShortTag(EShiftEventType Type);
 
 	SHIFT_API FString GetEventTypeCompactTag(EShiftEventType Type);
@@ -242,6 +245,32 @@ namespace ShiftPixelWidgetUtils
 
 	/** 每帧推进所有进行中的回复气泡展开动画，返回是否存在活跃展开（便于上层同步平滑刷新世界锚点） */
 	SHIFT_API bool TickSmoothReplyUnfoldAnims(float InDeltaTime);
+
+	/**
+	 * 平滑双态富文本手风琴展开/收起控制器（供图一在座漫画气泡与图三电脑职聊窗共用）：
+	 * - 外层 SizeClip (USizeBox, ClipToBounds) 在「摘要高度 <-> 原文高度」间做 ~0.24s 四次方缓出插值（展开带轻微弹性定格、收起防底行裁切）；
+	 * - RichActive 与 RichOutgoing 执行快速交叉淡入淡出 + 微滑移，消除精炼摘要与原文非前缀导致的跳字感；
+	 * - 支持动画中途连点无缝反向接管。
+	 */
+	SHIFT_API void TriggerSmoothDialogueExpand(
+		USizeBox* SizeClip,
+		URichTextBlock* RichActive,
+		URichTextBlock* RichOutgoing,
+		UWidget* OuterElasticWidget,
+		const FString& PreviousMarkup,
+		const FString& TargetMarkup,
+		bool bExpanding,
+		const FVector2D& OuterBouncePivot = FVector2D(0.5, 1.0));
+
+	/** 立即取消并复位指定正文区的手风琴展开/收起动画（切新事件 / 切态时调用） */
+	SHIFT_API void CancelSmoothDialogueExpand(
+		USizeBox* SizeClip,
+		URichTextBlock* RichActive,
+		URichTextBlock* RichOutgoing,
+		UWidget* OuterElasticWidget = nullptr);
+
+	/** 每帧推进所有进行中的「展开原文 / 收起」手风琴动画，返回是否存在活跃动画 */
+	SHIFT_API bool TickSmoothDialogueExpandAnims(float InDeltaTime);
 
 	// =========================================================================
 	// 5. [V4.4] 全界面按钮悬停/点击统一音频助手（自动遵守系统 SFX 音量设置）

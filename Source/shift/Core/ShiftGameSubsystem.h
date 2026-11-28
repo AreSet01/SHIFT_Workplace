@@ -110,6 +110,9 @@ private:
 	EShiftHandRefreshKind LastHandRefreshKind = EShiftHandRefreshKind::None;
 	// 进入 ShiftResult 的实时时间戳（防止连续按键误跳过反转台词与结算展示）
 	double ShiftResultEnteredRealTime = -100.0;
+	// [V5] 二段 [SHIFT] 长按蓄力状态（纯演出/触觉放大，不改任何属性数值）
+	bool bShiftChargingActive = false;
+	float ShiftChargeAlpha = 0.0f;
 	// 最近一次二段结算回显摘要（显示在 3D 白板）
 	FText LastResolvedResultBanner;
 	// 最近一次二段结算触发的因果明细（怨念 / 锦囊 / KPI溢出），供底部结果揭晓面板渲染紧凑明细条
@@ -160,6 +163,19 @@ private:
 	UPROPERTY()
 	FShiftRunStats RunStats;
 
+	// [V5] 「职场顺风」连续精准应对 Combo 计数与 3 连奖励回显（摸鱼保留不断）
+	int32 CurrentComboStreak = 0;
+	FText LastComboRewardText;
+	int32 ComboRewardRevision = 0;
+	// 当日已领取的 3 连顺风实质奖励次数（每日上限 1 次，防止全程不翻面无限白嫖回血）
+	int32 DailyComboRewardsGranted = 0;
+	// 连续只打正面（未翻面）的出牌次数（>=3 触发「软柿子惯性」，打出任意背面牌即归零）
+	int32 ConsecutiveFrontPlays = 0;
+	// 连续未给任何同事加锅的出牌次数（驱动正面二段得寸进尺压榨分支权重攀升）
+	int32 ConsecutiveNoBlamePassPlays = 0;
+	// 首次触发「软柿子惯性」时点亮的顶部 HR 非阻塞引导横幅状态
+	bool bSoftTargetTipActive = false;
+
 	// --- 周一前 3 阶段「HR 姐姐入职培新」新手引导状态 ---
 	UPROPERTY()
 	EShiftTutorialStep TutorialStep = EShiftTutorialStep::None;
@@ -180,6 +196,100 @@ private:
 	bool bYesterdayWorkedOvertime = false;
 	TArray<EShiftColleagueId> YesterdayCoveringColleagues;
 	TArray<EShiftColleagueId> NewlyLeftColleaguesSinceLastMorning;
+
+	// --- 语言切换时无损重水合运行时状态所需的轻量元数据 ---
+	enum class EShiftCausalNoteKind : uint8
+	{
+		WildcardMismatch,
+		GrantDebuff,
+		ClearDebuff,
+		SlackShield,
+		SlackExtraBlame,
+		BackfireExtra,
+		FreeBackShiftDefuse,
+		ShiftBonusKPI,
+		KeepBonusEnergy,
+		DebuffLi,
+		DebuffZhang,
+		DebuffChen,
+		BlameShield,
+		KPIOverflowBlame,
+		KPIOverflowCarry,
+		ComboBonus,
+		SoftTargetInertia
+	};
+
+	struct FShiftCausalNoteRecord
+	{
+		EShiftCausalNoteKind Kind = EShiftCausalNoteKind::ComboBonus;
+		FName PerkId;
+		EShiftColleagueId ColleagueId = EShiftColleagueId::None;
+		FShiftStateAttribute Attr;
+		int32 IntA = 0;
+		int32 IntB = 0;
+	};
+
+	struct FShiftDaySummarySnapshot
+	{
+		bool bValid = false;
+		int32 DayIndex = 0;
+		int32 DailyKPITarget = 6;
+		int32 EffectiveMaxEnergy = 8;
+		int32 NextDayBaseEnergyRec = 4;
+		int32 TodayOTEnergyPenalty = 2;
+		int32 PreEndOfDayEnergy = 0;
+		bool bIsLastWorkDay = false;
+		bool bKPIMet = false;
+		EShiftColleagueId LowKPIShieldId = EShiftColleagueId::None;
+		bool bWorkedOvertime = false;
+		FShiftStateAttribute AppliedOvertimePunish;
+		TArray<EShiftColleagueId> BonusColleagueIds;
+		TArray<FShiftStateAttribute> BonusColleagueBonuses;
+		int32 CoveringColleagueCount = 0;
+		int32 MultiCoverActualReduce = 0;
+		bool bTriggeredScolding = false;
+		int32 DailyScoldThreshold = 4;
+		EShiftColleagueId HighBlameShieldId = EShiftColleagueId::None;
+		FShiftStateAttribute AppliedScoldPunish;
+		TArray<EShiftColleagueId> CoveringColleagues;
+	};
+
+	enum class EShiftTutorialNudgeKind : uint8
+	{
+		None = 0,
+		P1_ToggleGlobal,
+		P2_ToggleGlobal,
+		P3_ToggleGlobal,
+		P3_RightClickGlobal,
+		P1_FlipSingle,
+		P2_FlipSingleNeedShift,
+		P2_FlipSingleStayDark,
+		P3_FlipSingleNeedMismatch,
+		P1_PlayWrongCard,
+		P2_PlayNeedFlipDark,
+		P2_PlayWrongCard,
+		P3_PlayNeedMismatch,
+		P3_PlayNeedRightClick,
+		SlackBlocked,
+		P1_ReplyNeedShift,
+		P2_ReplyNeedShift
+	};
+
+	TArray<FShiftCausalNoteRecord> LastResolvedCausalNoteRecords;
+	TArray<FShiftCausalNoteRecord> LastEndOfDayCausalNoteRecords;
+	FShiftDaySummarySnapshot LastDaySummarySnapshot;
+	EShiftColleagueId LastBoomColleagueId = EShiftColleagueId::None;
+	EShiftTutorialNudgeKind LastTutorialNudgeKind = EShiftTutorialNudgeKind::None;
+	int32 LastComboRewardKind = -1;
+	bool bHasPendingMorningBriefMeta = false;
+	int32 PendingMorningBriefDayIndex = 0;
+	int32 PendingMorningBriefKPITarget = 6;
+	int32 PendingMorningBriefBlameAdded = 0;
+	int32 PendingMorningBriefBlameRequested = 0;
+	int32 PendingMorningBriefDecay = 1;
+	bool bLastMorningSnapOvertime = false;
+	TArray<EShiftColleagueId> LastMorningSnapCoveringColleagues;
+	TArray<EShiftColleagueId> LastMorningSnapNewlyLeft;
 protected:
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -230,6 +340,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift|Settings")
 	bool IsOnboardingCompleted() const { return UserSettings.bOnboardingCompleted; }
 
+	UFUNCTION(BlueprintPure, Category = "Shift|Settings")
+	EShiftLanguage GetLanguage() const { return UserSettings.Language; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Settings")
+	bool IsEnglishLanguage() const { return UserSettings.Language == EShiftLanguage::English; }
+
+	UFUNCTION(BlueprintCallable, Category = "Shift|Settings")
+	void SetLanguage(EShiftLanguage InLanguage);
+
+	UFUNCTION(BlueprintCallable, Category = "Shift|Settings")
+	void ToggleLanguage();
+
 	// --- 周一入职培新新手引导控制与查询 ---
 	UFUNCTION(BlueprintPure, Category = "Shift|Tutorial")
 	EShiftTutorialStep GetTutorialStep() const { return TutorialStep; }
@@ -270,6 +392,22 @@ public:
 	/** 中途一键跳过入职培新并持久化记录完成，立刻放开全部交互 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Tutorial")
 	void SkipTutorial();
+
+	/** 当前是否展示首次触发「软柿子惯性」时的 HR 顶部提醒横幅 */
+	UFUNCTION(BlueprintPure, Category = "Shift|Tutorial")
+	bool IsSoftTargetTipActive() const { return bSoftTargetTipActive; }
+
+	/** 关闭「软柿子惯性」首次提醒横幅并持久化已读状态 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Tutorial")
+	void DismissSoftTargetTip();
+
+	/** 连续只打正面牌次数（>=3 时进入「软柿子惯性」预警态） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	int32 GetConsecutiveFrontPlays() const { return ConsecutiveFrontPlays; }
+
+	/** 当前是否处于「软柿子惯性」预警态（连续 >=3 次正面出牌，打出任意背面牌立刻解除） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	bool IsSoftTargetInertiaActive() const { return ConsecutiveFrontPlays >= 3; }
 
 	// --- 每日早会小剧场控制与查询 ---
 	UFUNCTION(BlueprintCallable, Category = "Shift|Settings")
@@ -335,6 +473,16 @@ public:
 	// 是否变脸（选边）
 	UFUNCTION(BlueprintCallable, Category = "Shift|Gameplay")
 	void ResolveDialogueChoice(bool bIsShift);
+	// [V5] 带蓄力强度的二段变脸提交（ChargeAlpha 仅放大视觉/音频/震动/顿帧冲击，不改动数值平衡）
+	UFUNCTION(BlueprintCallable, Category = "Shift|Gameplay")
+	void ResolveDialogueChoiceWithCharge(bool bIsShift, float InChargeAlpha);
+	// [V5] 同步二段 [SHIFT] 长按蓄力视觉状态（供 3D 镜头推拉、键帽颤抖与红暗角收缩实时读取）
+	UFUNCTION(BlueprintCallable, Category = "Shift|Input")
+	void SetShiftChargeState(bool bActive, float InChargeAlpha);
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	bool IsShiftCharging() const { return bShiftChargingActive; }
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	float GetShiftChargeAlpha() const { return ShiftChargeAlpha; }
 	// 确认揭晓的结果
 	UFUNCTION(BlueprintCallable, Category = "Shift|Gameplay")
 	void ConfirmDialogueResult();
@@ -448,6 +596,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift|Query")
 	const FShiftRunStats& GetRunStats() const { return RunStats; }
 
+	/** [V5] 当前「职场顺风」连准 Combo 数（切题且二段无反噬 +1；答偏/反噬清零；摸鱼保留） */
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	int32 GetCurrentComboStreak() const { return CurrentComboStreak; }
+
+	/** [V5] 最近一次触发 3 连顺风奖励的文案与版本号 */
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	const FText& GetLastComboRewardText() const { return LastComboRewardText; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Query")
+	int32 GetComboRewardRevision() const { return ComboRewardRevision; }
+
 	/** [V4.2] 手牌刷新版本号（每次补牌或整手重洗自增） */
 	UFUNCTION(BlueprintPure, Category = "Shift|Query")
 	int32 GetHandRefreshRevision() const { return HandRefreshRevision; }
@@ -494,12 +653,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift|Query")
 	FText GetDailyPressureSummaryText(int32 InDayIndex) const;
 
-	// --- 同事被甩锅怨念负面查询 ---
+	// --- 同事被甩锅怨念负面查询（优先读取 DT_ShiftColleagues 配表） ---
 	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
 	const TArray<FShiftActiveColleagueDebuff>& GetActiveColleagueDebuffs() const { return ActiveColleagueDebuffs; }
 
 	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
 	bool HasColleagueDebuff(EShiftColleagueId SourceColleague) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
+	EShiftColleagueDebuffType ResolveDebuffTypeForColleague(EShiftColleagueId ColleagueId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
+	FText ResolveColleagueDebuffTitle(EShiftColleagueDebuffType DebuffType) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
+	FText ResolveColleagueDebuffShortRule(EShiftColleagueDebuffType DebuffType) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
+	FText ResolveColleagueDebuffDesc(EShiftColleagueDebuffType DebuffType) const;
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
+	FText ResolveColleagueDebuffCardHint(EShiftColleagueDebuffType DebuffType) const;
 
 	UFUNCTION(BlueprintPure, Category = "Shift|Debuff")
 	static EShiftColleagueDebuffType GetDebuffTypeForColleague(EShiftColleagueId ColleagueId);
@@ -521,7 +695,7 @@ private:
 	void CancelMismatchBeat();
 	void MarkHandRefreshed(EShiftHandRefreshKind Kind);
 
-	FShiftStateAttribute ApplyAttributes(const FShiftStateAttribute& Delta, TArray<FString>* OutPerkNotes = nullptr, bool bTriggerColleagueDebuffs = true);
+	FShiftStateAttribute ApplyAttributes(const FShiftStateAttribute& Delta, TArray<FShiftCausalNoteRecord>* OutNoteRecords = nullptr, bool bTriggerColleagueDebuffs = true);
 
 	bool CheckColleagueBooms();
 
@@ -547,8 +721,10 @@ private:
 
 	FString ResolveWeeklyPlaystyleTitle(bool bVictory) const;
 	void AppendWeeklyReportToModal(bool bVictory);
+	FString RecordCleanComboAndGrantBonus(int32* OutRewardKind = nullptr);
+	void ResetComboStreak();
 
-	void TriggerTutorialNudge(const FString& NudgeStr);
+	void TriggerTutorialNudge(EShiftTutorialNudgeKind NudgeKind);
 	void ClearTutorialNudge();
 	bool TryFindEventById(FName EventId, FShiftEventDefinition& OutEvent) const;
 	bool TryAddFixedCardToHand(FName CardId);
@@ -560,4 +736,32 @@ private:
 	bool BuildDynamicReactiveMorningLine(FShiftMorningLineDefinition& OutLine);
 	void ClearMorningStoryRuntime(bool bClearCrossDaySnapshots);
 	bool IsMorningSpeakerLeft(EShiftMorningSpeaker Speaker) const;
+	static EShiftColleagueId ResolveSpeakerColleagueIdFromText(const FString& SpeakerName, const FString& SpeakerRole = FString());
+	bool IsColleagueLeft(EShiftColleagueId ColleagueId) const;
+
+	FString GetCardTitleOrFallback(FName CardId, const TCHAR* EnFallback, const TCHAR* ZhFallback) const;
+	FString GetPerkTitleOrFallback(FName PerkId, const TCHAR* EnFallback, const TCHAR* ZhFallback) const;
+	FString GetPerkTitleByEffectOrFallback(EShiftPerkEffectType EffectType, const TCHAR* EnFallback, const TCHAR* ZhFallback) const;
+	FString FormatCausalNoteRecord(const FShiftCausalNoteRecord& Rec) const;
+	void RebuildCausalNoteStrings(const TArray<FShiftCausalNoteRecord>& Records, TArray<FString>& OutStrings) const;
+	FText BuildResolvedResultBanner(bool bIsShift, const FShiftReplyChoice& Choice, const TArray<FString>& NoteStrings) const;
+	FString FormatComboRewardText(int32 Streak, int32 RewardKind) const;
+	FString FormatTutorialNudgeText(EShiftTutorialNudgeKind Kind) const;
+	FText BuildDayLabelText(int32 InDayIndex) const;
+	FText BuildMismatchHintText(EShiftEventType EventType) const;
+	FText BuildMismatchGraceEchoText() const;
+	FText BuildMorningBriefEchoText(int32 InDayIndex, int32 NewDayKPITarget, int32 ActualMorningBlameAdded, int32 MorningBlameRequested, int32 ColleagueDecay) const;
+	void BuildEndOfDaySummaryLinesAndRows(
+		const FShiftDaySummarySnapshot& Snap,
+		TArray<FText>& OutSummaryLines,
+		TArray<FShiftDaySummaryRow>& OutStructuredRows,
+		FText& OutPlayerBadge,
+		EShiftSummaryTone& OutPlayerTone,
+		TMap<EShiftColleagueId, FString>& OutActiveBonusBadges) const;
+	void PopulateGameIntroModal();
+	void PopulateColleagueBoomModal(const FShiftColleagueDefinition& ColleagueDef);
+	void PopulateDaySummaryModalFromSnapshot();
+	void PopulateVictoryModal();
+	void PopulateGameOverModal(EShiftModalType InModalType);
+	void RehydrateLocalizedStateAfterLanguageSwitch();
 };

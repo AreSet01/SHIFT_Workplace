@@ -5,6 +5,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -229,6 +230,39 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 	{
 		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
+			// [V5] 二段交锋键盘 [SHIFT] 长按蓄力：右键/ESC 安全取消，松手瞬间释放带蓄力强度的拍桌变脸
+			if (bKeyboardShiftCharging)
+			{
+				const bool bStillInChoose = !GS->IsGamePaused() && (GS->GetFlowState() == EShiftFlowState::ShiftChoosing);
+				const bool bCancelRequested = WasInputKeyJustPressed(EKeys::RightMouseButton) || WasInputKeyJustPressed(EKeys::Escape);
+				if (!bStillInChoose || bCancelRequested)
+				{
+					bKeyboardShiftCharging = false;
+					GS->SetShiftChargeState(false, 0.0f);
+				}
+				else
+				{
+					const bool bShiftDownNow = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+					const double HeldSec = FMath::Max(0.0, FPlatformTime::Seconds() - KeyboardShiftDownRealTime);
+					constexpr double ChargeDeadzoneSec = 0.14;
+					constexpr double ChargeRampSec = 0.36;
+					const float ChargeAlpha = (HeldSec <= ChargeDeadzoneSec)
+						? 0.0f
+						: static_cast<float>(FMath::Clamp((HeldSec - ChargeDeadzoneSec) / ChargeRampSec, 0.0, 1.0));
+
+					if (bShiftDownNow)
+					{
+						GS->SetShiftChargeState(true, ChargeAlpha);
+					}
+					else
+					{
+						bKeyboardShiftCharging = false;
+						GS->SetShiftChargeState(false, 0.0f);
+						GS->ResolveDialogueChoiceWithCharge(true, ChargeAlpha);
+					}
+				}
+			}
+
 			// 打包/独立运行下 ESC 开关局内暂停菜单（编辑器 PIE 避让 Stop-PIE，使用右上角菜单键或 P 键）
 			const UWorld* World = GetWorld();
 			const bool bIsPIE = World && World->IsPlayInEditor();
@@ -264,11 +298,26 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 
 void AShiftPlayerController::OnShiftKeyPressed()
 {
-	if(UGameInstance* GI = GetGameInstance())
+	// [V5] 拖拽卡牌途中按 SHIFT 交由 HUD 空中单张翻面处理，避免误触发整手翻面
+	if (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping())
 	{
-		UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>();
-		if (GS)
+		return;
+	}
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
+			if (!GS->IsGamePaused() &&
+				!GS->IsTutorialCognitiveBeatActive() &&
+				!GS->IsMismatchBeatActive() &&
+				GS->GetFlowState() == EShiftFlowState::ShiftChoosing)
+			{
+				bKeyboardShiftCharging = true;
+				KeyboardShiftDownRealTime = FPlatformTime::Seconds();
+				GS->SetShiftChargeState(true, 0.0f);
+				return;
+			}
 			GS->HandleSmartShiftInput();
 		}
 	}
@@ -329,7 +378,7 @@ void AShiftPlayerController::ApplyFrameRatePreset(int32 PresetIndex, bool bShowF
 	if (bShowFeedback)
 	{
 		const FText Label = GetCurrentFrameRatePresetLabel();
-		const FText Notice = FText::Format(FText::FromString(TEXT("帧率档位切换：{0}（按 F9 循环）")), Label);
+		const FText Notice = FText::Format(FText::FromString(ShiftLoc::Pick(TEXT("Frame Cap: {0} (F9 to cycle)"), TEXT("帧率档位切换：{0}（按 F9 循环）"))), Label);
 		if (UGameInstance* GI = GetGameInstance())
 		{
 			if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
@@ -353,8 +402,8 @@ FText AShiftPlayerController::GetCurrentFrameRatePresetLabel() const
 {
 	switch (FrameRatePresetIndex)
 	{
-	case 0:  return FText::FromString(TEXT("60 FPS · 节能"));
-	case 1:  return FText::FromString(TEXT("120 FPS · 流畅"));
-	default: return FText::FromString(TEXT("不限帧 · 满血"));
+	case 0:  return FText::FromString(ShiftLoc::Pick(TEXT("60 FPS · Power Save"), TEXT("60 FPS · 节能")));
+	case 1:  return FText::FromString(ShiftLoc::Pick(TEXT("120 FPS · Smooth"), TEXT("120 FPS · 流畅")));
+	default: return FText::FromString(ShiftLoc::Pick(TEXT("Uncapped · Max"), TEXT("不限帧 · 满血")));
 	}
 }

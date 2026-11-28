@@ -19,6 +19,7 @@
 #include "UI/ShiftTutorialOverlayWidget.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Stage3D/ShiftColleagueSpotActor.h"
 #include "Stage3D/ShiftOfficeStageActor.h"
@@ -108,7 +109,10 @@ namespace ShiftMainWidgetInternal
 		uint32 PrevDebuffBitmask = 0;
 		float DebuffPopRemaining = 0.0f;
 		bool bLastBackingDarkMode = false;
+		bool bLastBackingEnglish = false;
 		bool bBackingModeInitialized = false;
+		bool bLastSettingsEnglish = false;
+		bool bSettingsLanguageInitialized = false;
 		bool bLogicalDebuffDockVisible = false;
 		bool bLogicalBackingBoardVisible = false;
 
@@ -223,7 +227,9 @@ namespace ShiftMainWidgetInternal
 		}
 		if (UTextBlock* LeftTxt = Aux.HeaderLeftLabel.Get())
 		{
-			LeftTxt->SetText(FText::FromString(bDarkMode ? TEXT("怨念警戒 · 暂无") : TEXT("工位状态 · 正常")));
+			LeftTxt->SetText(FText::FromString(bDarkMode
+				? ShiftLoc::Pick(TEXT("GRUDGE ALERT: NONE"), TEXT("怨念警戒 · 暂无"))
+				: ShiftLoc::Pick(TEXT("DESK STATUS: NORMAL"), TEXT("工位状态 · 正常"))));
 			LeftTxt->SetColorAndOpacity(FSlateColor(bDarkMode ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::Muted()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(LeftTxt, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 		}
@@ -239,7 +245,9 @@ namespace ShiftMainWidgetInternal
 		}
 		if (UTextBlock* RightTxt = Aux.HeaderRightLabel.Get())
 		{
-			RightTxt->SetText(FText::FromString(bDarkMode ? TEXT("腹黑模式 · [SHIFT] 回表态") : TEXT("拖牌应对 · [SHIFT] 切里态")));
+			RightTxt->SetText(FText::FromString(bDarkMode
+				? ShiftLoc::Pick(TEXT("SHADY MODE - [SHIFT] POLITE"), TEXT("腹黑模式 · [SHIFT] 回表态"))
+				: ShiftLoc::Pick(TEXT("DRAG TO PLAY - [SHIFT] FLIP"), TEXT("拖牌应对 · [SHIFT] 切里态"))));
 			RightTxt->SetColorAndOpacity(FSlateColor(bDarkMode ? ShiftPixelStyle::TitlePink() : ShiftPixelStyle::SteelHighlight()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(RightTxt, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 		}
@@ -409,7 +417,9 @@ namespace ShiftMainWidgetInternal
 			{
 				const bool bPos = (Delta.Blame < 0);
 				Specs.Add({
-					FString::Printf(TEXT("黑锅 %+d"), Delta.Blame),
+					ShiftLoc::IsEN()
+						? FString::Printf(TEXT("BLAME %+d"), Delta.Blame)
+						: FString::Printf(TEXT("黑锅 %+d"), Delta.Blame),
 					bPos ? ShiftPixelStyle::SkyDark() : ShiftPixelStyle::FromHex(TEXT("#6E1022")),
 					bPos ? ShiftPixelStyle::Mint() : ShiftPixelStyle::Red(),
 					bPos ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::BrassHighlight(),
@@ -420,7 +430,9 @@ namespace ShiftMainWidgetInternal
 			{
 				const bool bPos = (Delta.Energy > 0);
 				Specs.Add({
-					FString::Printf(TEXT("精力 %+d"), Delta.Energy),
+					ShiftLoc::IsEN()
+						? FString::Printf(TEXT("SAN %+d"), Delta.Energy)
+						: FString::Printf(TEXT("精力 %+d"), Delta.Energy),
 					bPos ? ShiftPixelStyle::OceanDark() : ShiftPixelStyle::OrangeDark(),
 					bPos ? ShiftPixelStyle::SkyLight() : ShiftPixelStyle::Orange(),
 					bPos ? ShiftPixelStyle::SkyLight() : ShiftPixelStyle::OrangeLight(),
@@ -432,7 +444,9 @@ namespace ShiftMainWidgetInternal
 				const FString ColName = ShiftPixelWidgetUtils::GetColleagueFallbackShortName(ChosenPtr->ColleagueId);
 				const bool bSoothe = (ChosenPtr->ColleagueBlameChange < 0);
 				Specs.Add({
-					FString::Printf(TEXT("%s锅 %+d"), ColName.IsEmpty() ? TEXT("同事") : *ColName, ChosenPtr->ColleagueBlameChange),
+					ShiftLoc::IsEN()
+						? FString::Printf(TEXT("%s %+d"), ColName.IsEmpty() ? TEXT("Peer") : *ColName, ChosenPtr->ColleagueBlameChange)
+						: FString::Printf(TEXT("%s锅 %+d"), ColName.IsEmpty() ? TEXT("同事") : *ColName, ChosenPtr->ColleagueBlameChange),
 					bSoothe ? ShiftPixelStyle::GreenDark() : ShiftPixelStyle::FromHex(TEXT("#4A1248")),
 					bSoothe ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassGold(),
 					bSoothe ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassHighlight(),
@@ -447,7 +461,9 @@ namespace ShiftMainWidgetInternal
 				if (OverflowBlame > 0)
 				{
 					Specs.Add({
-						FString::Printf(TEXT("KPI溢出 消锅-%d!"), OverflowBlame),
+						ShiftLoc::IsEN()
+							? FString::Printf(TEXT("KPI OVERFLOW BLAME -%d!"), OverflowBlame)
+							: FString::Printf(TEXT("KPI溢出 消锅-%d!"), OverflowBlame),
 						ShiftPixelStyle::SkyDark(),
 						ShiftPixelStyle::BrassGold(),
 						ShiftPixelStyle::Mint(),
@@ -458,7 +474,9 @@ namespace ShiftMainWidgetInternal
 				if (OverflowCarry > 0)
 				{
 					Specs.Add({
-						FString::Printf(TEXT("KPI溢出 明日+%d!"), OverflowCarry),
+						ShiftLoc::IsEN()
+							? FString::Printf(TEXT("KPI OVERFLOW NEXT DAY +%d!"), OverflowCarry)
+							: FString::Printf(TEXT("KPI溢出 明日+%d!"), OverflowCarry),
 						ShiftPixelStyle::GreenDark(),
 						ShiftPixelStyle::BrassHighlight(),
 						ShiftPixelStyle::BrassHighlight(),
@@ -474,7 +492,7 @@ namespace ShiftMainWidgetInternal
 			if (!bIsBackfire)
 			{
 				Specs.Add({
-					CleanFallback.IsEmpty() ? FString(TEXT("漂亮过关！")) : CleanFallback,
+					CleanFallback.IsEmpty() ? ShiftLoc::Str(TEXT("NICE CLEAR!"), TEXT("漂亮过关！")) : CleanFallback,
 					ShiftPixelStyle::GreenDark(),
 					ShiftPixelStyle::BrassGold(),
 					ShiftPixelStyle::BrassHighlight(),
@@ -493,7 +511,7 @@ namespace ShiftMainWidgetInternal
 			}
 		}
 
-		const UObject* FontAsset = Theme ? Theme->PixelFontAsset.Get() : nullptr;
+		const UObject* FontAsset = Theme ? Theme->GetActivePixelFont() : nullptr;
 		const int32 ActiveCount = FMath::Min(Specs.Num(), Aux.FloatingGainPopups.Num());
 		for (int32 i = 0; i < Aux.FloatingGainPopups.Num(); ++i)
 		{
@@ -786,6 +804,15 @@ void UShiftMainWidget::NativeDestruct()
 	ActiveShakeStep = 0;
 	ActiveShakeCue = EShiftFeedbackCue::None;
 	StopFlyingReplyImmediate(false);
+	StopCardSlamFlightImmediate();
+	HideAllDragAimDots();
+	for (const TPair<EShiftColleagueId, TWeakObjectPtr<AShiftColleagueSpotActor>>& Pair : CachedColleagueSpots)
+	{
+		if (AShiftColleagueSpotActor* Spot = Pair.Value.Get())
+		{
+			Spot->SetAimedTarget(false);
+		}
+	}
 
 	if (UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
 	{
@@ -1021,9 +1048,22 @@ void UShiftMainWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		ShiftMainWidgetInternal::UpdateCelebrationVFX(Aux, InDeltaTime);
 	}
 
+	// [V5] 二段 [SHIFT] 拍桌顿帧（Hitstop）：命中瞬间 55ms/30ms 短暂凝滞 2D 动效与粒子，爆发时力量感倍增
+	if (UIHitstopRemaining > 0.0f)
+	{
+		UIHitstopRemaining = FMath::Max(0.0f, UIHitstopRemaining - InDeltaTime);
+		UpdateWorldProjectedWidgets();
+		return;
+	}
+
+	UpdateShiftChargeFeedback(GetShiftSubsystem(), InDeltaTime);
+	UpdateComboBadgeAnim(InDeltaTime);
+	UpdateActiveDragTactileFeedback(InDeltaTime);
+	UpdateCardSlamFlightAnim(InDeltaTime);
 	UpdateWidgetPopAnim(InDeltaTime);
 	UpdateFlyingReplyAnim(InDeltaTime);
 	ShiftPixelWidgetUtils::TickSmoothReplyUnfoldAnims(InDeltaTime);
+	ShiftPixelWidgetUtils::TickSmoothDialogueExpandAnims(InDeltaTime);
 	UpdateWorldProjectedWidgets();
 	UpdateTutorialOverlay(InDeltaTime);
 }
@@ -1067,6 +1107,7 @@ void UShiftMainWidget::RefreshAllUI()
 		const bool bMenuDark = Subsystem->IsDarkFaceMode() || (bInMorningStory && Subsystem->IsMorningDarkThoughtActive());
 		RefreshTopMenuButtonChrome(bMenuDark);
 	}
+	RefreshComboBadge(Subsystem);
 
 	if (Panel_StatusBar)
 	{
@@ -1324,7 +1365,7 @@ void UShiftMainWidget::ResolveAndInjectTheme()
 	{
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_DragCancelLabel,
-			RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr,
+			RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
 			ShiftPixelStyle::FontSizeSM,
 			FVector2D(1.0f, 1.0f));
 	}
@@ -1332,7 +1373,7 @@ void UShiftMainWidget::ResolveAndInjectTheme()
 	{
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_MismatchPopup,
-			RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr,
+			RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
 			ShiftPixelStyle::FontSizeMD,
 			FVector2D(1.0f, 1.0f));
 		Txt_MismatchPopup->SetJustification(ETextJustify::Center);
@@ -1415,7 +1456,11 @@ void UShiftMainWidget::RefreshDialogueChannel(const UShiftGameSubsystem* Subsyst
 		? RuntimeTheme->ResolveSpeakerColleagueId(SpeakerName, SpeakerRole)
 		: EShiftColleagueId::None;
 	const AShiftColleagueSpotActor* SpeakerSpot = FindColleagueSpot(SpeakerColId);
+	const bool bBossInterject =
+		(FlowState == EShiftFlowState::ShiftResult) &&
+		!Subsystem->GetActiveInteraction().ChosenResult.InterjectQuote.IsEmpty();
 	const bool bUseInSeatBubble =
+		!bBossInterject &&
 		(SpeakerColId != EShiftColleagueId::None) &&
 		!Subsystem->GetColleagueState(SpeakerColId).bIsLeaves &&
 		(SpeakerSpot != nullptr) &&
@@ -1464,6 +1509,20 @@ void UShiftMainWidget::RefreshAllColleagueBadges(const UShiftGameSubsystem* Subs
 		Badge_Chen->SetSpotlightContext(bSpotlightBadgesActive, ActiveBubbleSpeakerId == EShiftColleagueId::Chen);
 		Badge_Chen->RefreshBadge(Subsystem, TargetId == EShiftColleagueId::Chen);
 	}
+
+	// [V5] 同步驱动 3D 同事立牌实时受惊抖动与惊慌表情预览（悬停 / 拖拽 / 空中翻面 / 二段蓄力全覆盖）
+	static const EShiftColleagueId AllColleagues[] = {
+		EShiftColleagueId::Li,
+		EShiftColleagueId::Zhang,
+		EShiftColleagueId::Chen
+	};
+	for (EShiftColleagueId ColId : AllColleagues)
+	{
+		if (AShiftColleagueSpotActor* Spot = FindColleagueSpot(ColId))
+		{
+			Spot->SetAimedTarget(TargetId == ColId);
+		}
+	}
 }
 
 void UShiftMainWidget::RefreshDarkModeChrome(const UShiftGameSubsystem* Subsystem)
@@ -1504,14 +1563,16 @@ void UShiftMainWidget::RefreshDarkModeChrome(const UShiftGameSubsystem* Subsyste
 	if (Aux.HandTrayBackingBoard.IsValid())
 	{
 		const bool bUseDarkBoard = bIsDarkMode;
-		if (!Aux.bBackingModeInitialized || Aux.bLastBackingDarkMode != bUseDarkBoard)
+		const bool bEnglishNow = ShiftLoc::IsEN();
+		if (!Aux.bBackingModeInitialized || Aux.bLastBackingDarkMode != bUseDarkBoard || Aux.bLastBackingEnglish != bEnglishNow)
 		{
 			Aux.bBackingModeInitialized = true;
 			Aux.bLastBackingDarkMode = bUseDarkBoard;
+			Aux.bLastBackingEnglish = bEnglishNow;
 			ShiftMainWidgetInternal::ApplyWorkstationDockChrome(
 				Aux,
 				bUseDarkBoard,
-				RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr);
+				RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr);
 		}
 	}
 }
@@ -1794,23 +1855,55 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 bool UShiftMainWidget::NativeOnDragOver(
 	const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	const UShiftCardDragDropOp* CardOp = Cast<UShiftCardDragDropOp>(InOperation);
+	UShiftCardDragDropOp* CardOp = Cast<UShiftCardDragDropOp>(InOperation);
 	if (!CardOp) { return Super::NativeOnDragOver(InGeometry, InDragDropEvent, InOperation); }
 
+	ActiveCardDragOp = CardOp;
 	SetDragOverlayActive(true);
 
+	const FVector2D CurLocalPos = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition());
+	const double NowSec = FPlatformTime::Seconds();
+	if (bHasLastDragPos && LastDragSampleRealTime > 0.0)
+	{
+		const float Dt = FMath::Clamp(static_cast<float>(NowSec - LastDragSampleRealTime), 0.008f, 0.05f);
+		const FVector2D InstVel = (CurLocalPos - LastDragLocalPos) / static_cast<double>(Dt);
+		SmoothedDragVelocity = FMath::Lerp(SmoothedDragVelocity, InstVel, 0.38f);
+	}
+	else
+	{
+		SmoothedDragVelocity = FVector2D::ZeroVector;
+	}
+	LastDragLocalPos = CurLocalPos;
+	LastDragSampleRealTime = NowSec;
+	bHasLastDragPos = true;
+
 	EShiftColleagueId DragTarget = EShiftColleagueId::None;
-	if (CardOp->SourceCardWidget.IsValid()) { DragTarget = CardOp->SourceCardWidget->GetTargetColleagueId(); }
-	else if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
+	bool bCardFlippedNow = false;
+	if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
 	{
 		const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
 		const TArray<FShiftHandCardInstance>& HandCards = Subsystem->GetHandCards();
-		FShiftCardDefinition CardDef;
-		if (GameData && HandCards.IsValidIndex(CardOp->HandIndex) && GameData->GetCardDefinition(HandCards[CardOp->HandIndex].CardId, CardDef))
+		int32 ResolvedIdx = CardOp->HandIndex;
+		if (!HandCards.IsValidIndex(ResolvedIdx) || HandCards[ResolvedIdx].InstanceId != CardOp->CardInstanceId)
 		{
-			DragTarget = HandCards[CardOp->HandIndex].bIsFlipped ? CardDef.BackSide.TargetColleagueId : CardDef.FrontSide.TargetColleagueId;
+			ResolvedIdx = HandCards.IndexOfByPredicate([CardOp](const FShiftHandCardInstance& Item)
+			{
+				return Item.InstanceId == CardOp->CardInstanceId;
+			});
+		}
+		FShiftCardDefinition CardDef;
+		if (GameData && HandCards.IsValidIndex(ResolvedIdx) && GameData->GetCardDefinition(HandCards[ResolvedIdx].CardId, CardDef))
+		{
+			bCardFlippedNow = HandCards[ResolvedIdx].bIsFlipped;
+			DragTarget = bCardFlippedNow ? CardDef.BackSide.TargetColleagueId : CardDef.FrontSide.TargetColleagueId;
+		}
+		else if (CardOp->SourceCardWidget.IsValid())
+		{
+			bCardFlippedNow = CardOp->SourceCardWidget->IsCardFlipped();
+			DragTarget = CardOp->SourceCardWidget->GetTargetColleagueId();
 		}
 	}
+	bDraggedCardIsDark = bCardFlippedNow;
 
 	if (DragTarget != DraggedCardTargetColleague)
 	{
@@ -1829,8 +1922,16 @@ bool UShiftMainWidget::NativeOnDragOver(
 
 	if (CardOp->DefaultDragVisual)
 	{
-		const float VisualScale = bDragPlayArmed ? (bInCancelZone ? 0.90f : 1.06f) : 0.96f;
-		CardOp->DefaultDragVisual->SetRenderScale(FVector2D(VisualScale, VisualScale));
+		const float VisualScale = bDragPlayArmed ? (bInCancelZone ? 0.90f : 1.06f) : 0.98f;
+		float FlipScaleX = 1.0f;
+		if (DragAerialFlipRemaining > 0.0f)
+		{
+			const float T = 1.0f - FMath::Clamp(DragAerialFlipRemaining / 0.16f, 0.0f, 1.0f);
+			FlipScaleX = FMath::Lerp(0.14f, 1.0f, 1.0f - FMath::Pow(1.0f - T, 3.0f));
+		}
+		CardOp->DefaultDragVisual->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		CardOp->DefaultDragVisual->SetRenderScale(FVector2D(VisualScale * FlipScaleX, VisualScale));
+		CardOp->DefaultDragVisual->SetRenderTransformAngle(CurrentDragTiltDeg);
 	}
 	return true;
 }
@@ -1838,6 +1939,8 @@ bool UShiftMainWidget::NativeOnDragOver(
 bool UShiftMainWidget::NativeOnDrop(
 	const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
+	const FVector2D DropLocalPos = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition());
+	const float DropAngle = CurrentDragTiltDeg;
 	const bool bWasArmed = bDragPlayArmed || HasPointerReachedPlayArmThreshold(InGeometry, InDragDropEvent);
 	const bool bDroppedInCancel = bWasArmed && IsPointerInCancelZone(InDragDropEvent);
 	const bool bDroppedInPlay = bWasArmed && !bDroppedInCancel && IsPointerInPlayDropZone(InGeometry, InDragDropEvent);
@@ -1876,12 +1979,44 @@ bool UShiftMainWidget::NativeOnDrop(
 		return false;
 	}
 
-	// 无论出牌成功、软容错退回还是拦截失败，拖放动作本身均已落手：先解除原槽位拖拽半透明态，再派发 TryPlayCard
-	if (CardOp->SourceCardWidget.IsValid())
+	// [V5] 出牌前记录快照（起点、归位槽坐标、目标气泡坐标与卡面数据），用于松手甩拍飞入或无损答偏弹回动画
+	const FShiftHandCardInstance PlayedInstSnapshot = HandCards[ResolvedIndex];
+	FShiftCardDefinition PlayedDefSnapshot;
+	const bool bHasCardDef = Subsystem->GetGameData() && Subsystem->GetGameData()->GetCardDefinition(PlayedInstSnapshot.CardId, PlayedDefSnapshot);
+	const bool bWasRelevant = Subsystem->IsCardRelevantToCurrentEvent(ResolvedIndex);
+	const FVector2D TargetImpactPos = ResolveActiveDialogueCenterLocalPos();
+	FVector2D HomeSlotPos = DropLocalPos + FVector2D(0.0, 220.0);
+	TSubclassOf<UShiftCardWidget> CardWidgetClass = nullptr;
+	UShiftCardWidget* SourceCardPtr = CardOp->SourceCardWidget.Get();
+	if (SourceCardPtr)
 	{
-		CardOp->SourceCardWidget->RestoreFromDrag();
+		CardWidgetClass = SourceCardPtr->GetClass();
+		const FGeometry SourceGeo = SourceCardPtr->GetCachedGeometry();
+		if (SourceGeo.GetLocalSize().X > 4.0)
+		{
+			HomeSlotPos = InGeometry.AbsoluteToLocal(SourceGeo.GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f)));
+		}
+		SourceCardPtr->RestoreFromDrag();
 	}
-	Subsystem->TryPlayCard(ResolvedIndex);
+
+	const bool bPlayedAccepted = Subsystem->TryPlayCard(ResolvedIndex);
+	if (bPlayedAccepted && bHasCardDef && CardWidgetClass)
+	{
+		const bool bSoftGraceBounce = Subsystem->IsSoftGraceMismatchActive();
+		StartCardSlamFlight(
+			CardWidgetClass,
+			PlayedInstSnapshot,
+			PlayedDefSnapshot,
+			true,
+			bWasRelevant,
+			DropLocalPos,
+			TargetImpactPos,
+			HomeSlotPos,
+			DropAngle,
+			bSoftGraceBounce,
+			bSoftGraceBounce ? SourceCardPtr : nullptr);
+	}
+
 	ShiftPixelWidgetUtils::ReturnFocusToGameViewport();
 	return true;
 }
@@ -1963,6 +2098,15 @@ void UShiftMainWidget::SetDragOverlayActive(bool bActive, bool bForceSync)
 
 	if (!bActive)
 	{
+		ActiveCardDragOp.Reset();
+		bHasLastDragPos = false;
+		LastDragSampleRealTime = -1.0;
+		SmoothedDragVelocity = FVector2D::ZeroVector;
+		CurrentDragTiltDeg = 0.0f;
+		DragAerialFlipRemaining = 0.0f;
+		bWasShiftDownDuringDrag = false;
+		HideAllDragAimDots();
+
 		SetDragPlayArmed(false, bForceSync);
 		if (DraggedCardTargetColleague != EShiftColleagueId::None)
 		{
@@ -2028,8 +2172,9 @@ void UShiftMainWidget::SetCancelZoneHighlight(bool bIsHovered, bool bForceSync)
 		// 手动两行断句并关闭自动换行，避免窄框里被拆成「拖至此取 / 消」
 		Txt_DragCancelLabel->SetAutoWrapText(false);
 		Txt_DragCancelLabel->SetJustification(ETextJustify::Center);
-		Txt_DragCancelLabel->SetText(FText::FromString(
-			bIsHovered ? TEXT("× 松手\n取消出牌") : TEXT("× 拖到这里\n取消出牌")));
+		Txt_DragCancelLabel->SetText(FText::FromString(bIsHovered
+			? ShiftLoc::Pick(TEXT("[X] RELEASE\nTO CANCEL"), TEXT("× 松手\n取消出牌"))
+			: ShiftLoc::Pick(TEXT("[X] DRAG HERE\nTO CANCEL"), TEXT("× 拖到这里\n取消出牌"))));
 		Txt_DragCancelLabel->SetColorAndOpacity(FSlateColor(
 			bIsHovered ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::QuotePink()));
 	}
@@ -2048,19 +2193,496 @@ void UShiftMainWidget::SetActiveDropHighlight(bool bIsHovered, bool bForceSync)
 	if (bChanged)           { BP_OnDropZoneHoverChanged(bIsDropZoneHovered); }
 }
 
-void UShiftMainWidget::HandleSubsystemStateChanged()
+void UShiftMainWidget::EnsureDragAimLinesCreated()
 {
-	if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
-		Subsystem && Subsystem->GetFlowState() != EShiftFlowState::HandReady)
+	if ((!PrimaryAimDots.IsEmpty() && !BlameAimDots.IsEmpty()) || !WidgetTree)
 	{
-		HoveredCardTargetColleague = EShiftColleagueId::None;
-		DraggedCardTargetColleague = EShiftColleagueId::None;
-		if (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping())
+		return;
+	}
+
+	UCanvasPanel* HostCanvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!HostCanvas && Panel_DesktopIM)
+	{
+		HostCanvas = Cast<UCanvasPanel>(Panel_DesktopIM->GetParent());
+	}
+	if (!HostCanvas)
+	{
+		return;
+	}
+
+	auto BuildDotPool = [this, HostCanvas](TArray<TObjectPtr<UBorder>>& OutPool, int32 Count)
+	{
+		if (!OutPool.IsEmpty())
 		{
-			FSlateApplication::Get().CancelDragDrop();
+			return;
+		}
+		OutPool.Reserve(Count);
+		for (int32 i = 0; i < Count; ++i)
+		{
+			UBorder* Dot = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			if (!Dot)
+			{
+				continue;
+			}
+			Dot->SetVisibility(ESlateVisibility::Collapsed);
+			Dot->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+			if (UCanvasPanelSlot* DotSlot = HostCanvas->AddChildToCanvas(Dot))
+			{
+				DotSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
+				DotSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+				DotSlot->SetAutoSize(false);
+				DotSlot->SetSize(FVector2D(8.0, 8.0));
+				DotSlot->SetZOrder(22);
+			}
+			OutPool.Add(Dot);
+		}
+	};
+
+	BuildDotPool(PrimaryAimDots, 10);
+	BuildDotPool(BlameAimDots, 8);
+}
+
+void UShiftMainWidget::HideAllDragAimDots()
+{
+	for (UBorder* Dot : PrimaryAimDots)
+	{
+		if (Dot && Dot->IsVisible())
+		{
+			Dot->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
-	SetDragOverlayActive(false, true);
+	for (UBorder* Dot : BlameAimDots)
+	{
+		if (Dot && Dot->IsVisible())
+		{
+			Dot->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+}
+
+FVector2D UShiftMainWidget::ResolveActiveDialogueCenterLocalPos() const
+{
+	const FGeometry MainGeo = GetCachedGeometry();
+	FVector2D ViewportLocalSize = MainGeo.GetLocalSize();
+	if (ViewportLocalSize.X <= 1.0 || ViewportLocalSize.Y <= 1.0)
+	{
+		const float DPIScale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(this));
+		ViewportLocalSize = UWidgetLayoutLibrary::GetViewportSize(this) / static_cast<double>(DPIScale);
+	}
+
+	if (bLogicalSpeechBubbleVisible && Panel_SpeechBubble && Panel_SpeechBubble->IsVisible())
+	{
+		const FGeometry Geo = Panel_SpeechBubble->GetCachedGeometry();
+		if (Geo.GetLocalSize().X > 4.0)
+		{
+			return MainGeo.AbsoluteToLocal(Geo.GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f)));
+		}
+	}
+	if (bLogicalDesktopIMVisible && Panel_DesktopIM && Panel_DesktopIM->IsVisible())
+	{
+		const FGeometry Geo = Panel_DesktopIM->GetCachedGeometry();
+		if (Geo.GetLocalSize().X > 4.0)
+		{
+			return MainGeo.AbsoluteToLocal(Geo.GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f)));
+		}
+	}
+	return FVector2D(ViewportLocalSize.X * 0.5, ViewportLocalSize.Y * 0.36);
+}
+
+void UShiftMainWidget::TryAerialFlipDraggedCard()
+{
+	UShiftCardDragDropOp* CardOp = ActiveCardDragOp.Get();
+	UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
+	if (!CardOp || !Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady || Subsystem->IsMismatchBeatActive())
+	{
+		return;
+	}
+
+	const TArray<FShiftHandCardInstance>& HandBefore = Subsystem->GetHandCards();
+	int32 ResolvedIdx = CardOp->HandIndex;
+	if (!HandBefore.IsValidIndex(ResolvedIdx) || HandBefore[ResolvedIdx].InstanceId != CardOp->CardInstanceId)
+	{
+		ResolvedIdx = HandBefore.IndexOfByPredicate([CardOp](const FShiftHandCardInstance& Item)
+		{
+			return Item.InstanceId == CardOp->CardInstanceId;
+		});
+	}
+	if (!HandBefore.IsValidIndex(ResolvedIdx))
+	{
+		return;
+	}
+
+	const bool bWasFlipped = HandBefore[ResolvedIdx].bIsFlipped;
+	Subsystem->FlipSingleHandCard(ResolvedIdx);
+
+	const TArray<FShiftHandCardInstance>& HandAfter = Subsystem->GetHandCards();
+	if (!HandAfter.IsValidIndex(ResolvedIdx) || HandAfter[ResolvedIdx].bIsFlipped == bWasFlipped)
+	{
+		return;
+	}
+
+	const FShiftHandCardInstance& UpdatedInst = HandAfter[ResolvedIdx];
+	bDraggedCardIsDark = UpdatedInst.bIsFlipped;
+	FShiftCardDefinition CardDef;
+	if (const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
+		GameData && GameData->GetCardDefinition(UpdatedInst.CardId, CardDef))
+	{
+		FText DummyReason;
+		const bool bCanPlay = Subsystem->CanPlayCard(ResolvedIdx, DummyReason);
+		const bool bRelevant = Subsystem->IsCardRelevantToCurrentEvent(ResolvedIdx);
+		if (UShiftCardWidget* DragVis = CardOp->DragVisualWidget.Get())
+		{
+			DragVis->SetupCardView(ResolvedIdx, HandAfter.Num(), UpdatedInst, CardDef, bCanPlay, bRelevant, true);
+		}
+		const FShiftCardSide& NewSide = UpdatedInst.bIsFlipped ? CardDef.BackSide : CardDef.FrontSide;
+		DraggedCardTargetColleague = NewSide.TargetColleagueId;
+		RefreshAllColleagueBadges(Subsystem);
+	}
+
+	DragAerialFlipRemaining = 0.16f;
+	if (RuntimeTheme)
+	{
+		RuntimeTheme->PlaySoundSlot2D(this, RuntimeTheme->SFX_CardFlipSingle, 0.90f, UpdatedInst.bIsFlipped ? 0.90f : 1.08f);
+	}
+}
+
+void UShiftMainWidget::UpdateActiveDragTactileFeedback(float InDeltaTime)
+{
+	if (!bDragOverlayActive || !ActiveCardDragOp.IsValid())
+	{
+		HideAllDragAimDots();
+		return;
+	}
+
+	// 1. 拖拽途中按 [SHIFT] 空中翻面（无需松手取消拖拽）
+	bool bShiftDownNow = false;
+	if (const APlayerController* OwningPC = GetOwningPlayer())
+	{
+		bShiftDownNow = OwningPC->IsInputKeyDown(EKeys::LeftShift) || OwningPC->IsInputKeyDown(EKeys::RightShift);
+	}
+	if (!bShiftDownNow && FSlateApplication::IsInitialized())
+	{
+		bShiftDownNow = FSlateApplication::Get().GetModifierKeys().IsShiftDown();
+	}
+	if (bShiftDownNow && !bWasShiftDownDuringDrag)
+	{
+		TryAerialFlipDraggedCard();
+	}
+	bWasShiftDownDuringDrag = bShiftDownNow;
+
+	// 2. 速度驱动弹性倾斜（±14°）与空中翻面弹性挤压恢复
+	SmoothedDragVelocity = FMath::Vector2DInterpTo(SmoothedDragVelocity, FVector2D::ZeroVector, InDeltaTime, 12.0f);
+	const float TargetTiltDeg = FMath::Clamp(static_cast<float>(SmoothedDragVelocity.X) * 0.015f, -14.0f, 14.0f);
+	CurrentDragTiltDeg = FMath::FInterpTo(CurrentDragTiltDeg, TargetTiltDeg, InDeltaTime, 18.0f);
+
+	if (DragAerialFlipRemaining > 0.0f)
+	{
+		DragAerialFlipRemaining = FMath::Max(0.0f, DragAerialFlipRemaining - InDeltaTime);
+	}
+
+	if (UShiftCardDragDropOp* CardOp = ActiveCardDragOp.Get(); CardOp && CardOp->DefaultDragVisual)
+	{
+		const float BaseScale = bDragPlayArmed ? (bIsCancelZoneHovered ? 0.90f : 1.06f) : 0.98f;
+		float FlipScaleX = 1.0f;
+		if (DragAerialFlipRemaining > 0.0f)
+		{
+			const float T = 1.0f - FMath::Clamp(DragAerialFlipRemaining / 0.16f, 0.0f, 1.0f);
+			FlipScaleX = FMath::Lerp(0.14f, 1.0f, 1.0f - FMath::Pow(1.0f - T, 3.0f));
+		}
+		CardOp->DefaultDragVisual->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		CardOp->DefaultDragVisual->SetRenderTransformAngle(CurrentDragTiltDeg);
+		CardOp->DefaultDragVisual->SetRenderScale(FVector2D(BaseScale * FlipScaleX, BaseScale));
+	}
+
+	// 3. 像素虚线瞄准线（越过手牌区且不在红框取消区时显示）
+	if (!bDragPlayArmed || bIsCancelZoneHovered || !bHasLastDragPos)
+	{
+		HideAllDragAimDots();
+		return;
+	}
+
+	EnsureDragAimLinesCreated();
+	const double NowSec = GetWorld() ? GetWorld()->GetRealTimeSeconds() : FPlatformTime::Seconds();
+	const float MarchPhase = static_cast<float>(FMath::Fmod(NowSec * 2.1, 1.0));
+
+	auto RenderBezierDotLine = [](
+		const TArray<TObjectPtr<UBorder>>& Dots,
+		const FVector2D& StartPt,
+		const FVector2D& EndPt,
+		const FLinearColor& FillCol,
+		float PhaseOffset,
+		double ArcHeight)
+	{
+		const int32 Count = Dots.Num();
+		if (Count <= 0) { return; }
+
+		const FVector2D ControlPt = (StartPt + EndPt) * 0.5 + FVector2D(0.0, -ArcHeight);
+		FSlateBrush DotBrush;
+		DotBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+		DotBrush.TintColor = FSlateColor(FillCol);
+		DotBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+		DotBrush.OutlineSettings.Color = FSlateColor(ShiftPixelStyle::BgDark());
+		DotBrush.OutlineSettings.Width = 2.0f;
+		DotBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+		DotBrush.OutlineSettings.bUseBrushTransparency = false;
+
+		for (int32 i = 0; i < Count; ++i)
+		{
+			UBorder* Dot = Dots[i].Get();
+			if (!Dot) { continue; }
+
+			const bool bIsTip = (i == Count - 1);
+			const float T = bIsTip
+				? 1.0f
+				: FMath::Clamp((static_cast<float>(i) + PhaseOffset) / static_cast<float>(Count - 1), 0.06f, 0.94f);
+			const float InvT = 1.0f - T;
+			const FVector2D Pos =
+				StartPt * static_cast<double>(InvT * InvT) +
+				ControlPt * static_cast<double>(2.0f * InvT * T) +
+				EndPt * static_cast<double>(T * T);
+
+			Dot->SetBrush(DotBrush);
+			Dot->SetBrushColor(FLinearColor::White);
+			Dot->SetVisibility(ESlateVisibility::HitTestInvisible);
+			const float SizePx = bIsTip ? 14.0f : FMath::Lerp(6.0f, 9.0f, T);
+			if (UCanvasPanelSlot* DotSlot = Cast<UCanvasPanelSlot>(Dot->Slot))
+			{
+				DotSlot->SetPosition(Pos);
+				DotSlot->SetSize(FVector2D(SizePx, SizePx));
+			}
+			Dot->SetRenderTransformAngle(bIsTip ? (45.0f + static_cast<float>(FMath::Sin(PhaseOffset * PI * 2.0f)) * 8.0f) : 0.0f);
+			Dot->SetRenderOpacity(bIsTip ? 0.96f : FMath::Lerp(0.42f, 0.92f, T));
+		}
+	};
+
+	const FVector2D PrimaryTarget = ResolveActiveDialogueCenterLocalPos();
+	const FLinearColor PrimaryColor = bDraggedCardIsDark
+		? ShiftPixelStyle::OrangeLight()
+		: ShiftPixelStyle::BrassHighlight();
+	RenderBezierDotLine(PrimaryAimDots, LastDragLocalPos, PrimaryTarget, PrimaryColor, MarchPhase, 42.0);
+
+	// 4. 若当前面是甩锅牌，额外连出绯红准星虚线直指目标同事 3D 立牌胸口
+	bool bDrewBlameLine = false;
+	if (DraggedCardTargetColleague != EShiftColleagueId::None)
+	{
+		if (const APlayerController* PC = GetOwningPlayer())
+		{
+			if (const AShiftColleagueSpotActor* Spot = FindColleagueSpot(DraggedCardTargetColleague))
+			{
+				FVector2D ColCanvasPos = FVector2D::ZeroVector;
+				const FVector ChestWorld = Spot->GetNameplateWorldLocation() + FVector(0.0, 0.0, 32.0);
+				if (ShiftPixelWidgetUtils::ProjectWorldToCanvasPosition(PC, ChestWorld, ColCanvasPos))
+				{
+					RenderBezierDotLine(BlameAimDots, LastDragLocalPos, ColCanvasPos, ShiftPixelStyle::Red(), MarchPhase, 58.0);
+					bDrewBlameLine = true;
+				}
+			}
+		}
+	}
+	if (!bDrewBlameLine)
+	{
+		for (UBorder* Dot : BlameAimDots)
+		{
+			if (Dot && Dot->IsVisible())
+			{
+				Dot->SetVisibility(ESlateVisibility::Collapsed);
+			}
+		}
+	}
+}
+
+void UShiftMainWidget::StartCardSlamFlight(
+	TSubclassOf<UShiftCardWidget> CardClass,
+	const FShiftHandCardInstance& Instance,
+	const FShiftCardDefinition& CardDef,
+	bool bCanPlay,
+	bool bRelevant,
+	const FVector2D& DropPos,
+	const FVector2D& ImpactPos,
+	const FVector2D& HomePos,
+	float StartAngleDeg,
+	bool bIsBounceBack,
+	UShiftCardWidget* SourceToRevealOnLand)
+{
+	StopCardSlamFlightImmediate();
+	if (!CardClass)
+	{
+		return;
+	}
+
+	UCanvasPanel* HostCanvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!HostCanvas && Panel_DesktopIM)
+	{
+		HostCanvas = Cast<UCanvasPanel>(Panel_DesktopIM->GetParent());
+	}
+	if (!HostCanvas)
+	{
+		return;
+	}
+
+	if (!FlyingSlamCardWidget || FlyingSlamCardWidget->GetClass() != CardClass)
+	{
+		if (FlyingSlamCardWidget)
+		{
+			FlyingSlamCardWidget->RemoveFromParent();
+			FlyingSlamCardWidget = nullptr;
+		}
+		APlayerController* PC = GetOwningPlayer();
+		FlyingSlamCardWidget = PC
+			? CreateWidget<UShiftCardWidget>(PC, CardClass)
+			: CreateWidget<UShiftCardWidget>(GetWorld(), CardClass);
+		if (!FlyingSlamCardWidget)
+		{
+			return;
+		}
+		FlyingSlamCardWidget->InitTheme(RuntimeTheme.Get());
+		FlyingSlamCardWidget->SetVisibility(ESlateVisibility::Collapsed);
+		FlyingSlamCardWidget->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		if (UCanvasPanelSlot* FlySlot = HostCanvas->AddChildToCanvas(FlyingSlamCardWidget))
+		{
+			FlySlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
+			FlySlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			FlySlot->SetAutoSize(true);
+			FlySlot->SetZOrder(34);
+		}
+	}
+
+	FlyingSlamCardWidget->InitTheme(RuntimeTheme.Get());
+	FlyingSlamCardWidget->SetupCardView(0, 1, Instance, CardDef, bCanPlay, bRelevant, true);
+	FlyingSlamCardWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	FlyingSlamCardWidget->SetRenderOpacity(0.96f);
+
+	bFlyingSlamActive = true;
+	bFlyingSlamIsBounce = bIsBounceBack;
+	FlyingSlamElapsed = 0.0f;
+	FlyingSlamDuration = bIsBounceBack ? 0.34f : 0.14f;
+	FlyingSlamStartAngle = StartAngleDeg;
+	FlyingSlamStartPos = DropPos;
+	FlyingSlamImpactPos = ImpactPos;
+	FlyingSlamHomePos = HomePos;
+	BounceReturnSourceCard = SourceToRevealOnLand;
+	if (bIsBounceBack && BounceReturnSourceCard.IsValid())
+	{
+		BounceReturnSourceCard->SetHiddenForBounceReturn(true);
+	}
+
+	UpdateCardSlamFlightAnim(0.0f);
+}
+
+void UShiftMainWidget::UpdateCardSlamFlightAnim(float InDeltaTime)
+{
+	if (!bFlyingSlamActive || !FlyingSlamCardWidget)
+	{
+		return;
+	}
+
+	FlyingSlamElapsed += InDeltaTime;
+	const float P = FMath::Clamp(FlyingSlamElapsed / FMath::Max(0.05f, FlyingSlamDuration), 0.0f, 1.0f);
+
+	if (P >= 1.0f)
+	{
+		StopCardSlamFlightImmediate();
+		return;
+	}
+
+	FVector2D CurPos = FlyingSlamStartPos;
+	float CurScale = 1.0f;
+	float CurAngle = FlyingSlamStartAngle;
+	float CurOpacity = 1.0f;
+
+	if (bFlyingSlamIsBounce)
+	{
+		// 0.00 ~ 0.28：疾速撞向气泡；0.28 ~ 1.00：被弹飞画弧线旋转回原手牌槽
+		if (P < 0.28f)
+		{
+			const float T = P / 0.28f;
+			const float EaseIn = T * T;
+			CurPos = FMath::Lerp(FlyingSlamStartPos, FlyingSlamImpactPos, EaseIn);
+			CurScale = FMath::Lerp(1.02f, 0.86f, EaseIn);
+			CurAngle = FMath::Lerp(FlyingSlamStartAngle, -10.0f, EaseIn);
+			CurOpacity = 0.96f;
+		}
+		else
+		{
+			const float T = (P - 0.28f) / 0.72f;
+			const float EaseOut = 1.0f - FMath::Pow(1.0f - T, 2.4f);
+			const double ArcY = -58.0 * static_cast<double>(FMath::Sin(T * PI));
+			CurPos = FMath::Lerp(FlyingSlamImpactPos, FlyingSlamHomePos, EaseOut) + FVector2D(0.0, ArcY);
+			CurScale = FMath::Lerp(0.86f, 1.0f, EaseOut);
+			CurAngle = FMath::Lerp(22.0f, 0.0f, EaseOut);
+			CurOpacity = 0.96f;
+		}
+	}
+	else
+	{
+		// 常规出牌甩拍：干脆加速拍进事件目标并收束爆发
+		const float EaseIn = P * P;
+		const double WhipArcY = -18.0 * static_cast<double>(FMath::Sin(P * PI));
+		CurPos = FMath::Lerp(FlyingSlamStartPos, FlyingSlamImpactPos, EaseIn) + FVector2D(0.0, WhipArcY);
+		CurScale = FMath::Lerp(1.04f, 0.66f, EaseIn);
+		CurAngle = FMath::Lerp(FlyingSlamStartAngle, -9.0f, EaseIn);
+		CurOpacity = (P < 0.72f) ? 0.96f : FMath::Lerp(0.96f, 0.0f, (P - 0.72f) / 0.28f);
+	}
+
+	if (UCanvasPanelSlot* FlySlot = Cast<UCanvasPanelSlot>(FlyingSlamCardWidget->Slot))
+	{
+		FlySlot->SetPosition(CurPos);
+	}
+	FlyingSlamCardWidget->SetRenderScale(FVector2D(CurScale, CurScale));
+	FlyingSlamCardWidget->SetRenderTransformAngle(CurAngle);
+	FlyingSlamCardWidget->SetRenderOpacity(CurOpacity);
+}
+
+void UShiftMainWidget::StopCardSlamFlightImmediate()
+{
+	const bool bWasBounce = bFlyingSlamIsBounce;
+	bFlyingSlamActive = false;
+	bFlyingSlamIsBounce = false;
+	FlyingSlamElapsed = 0.0f;
+
+	if (FlyingSlamCardWidget)
+	{
+		FlyingSlamCardWidget->SetVisibility(ESlateVisibility::Collapsed);
+		FlyingSlamCardWidget->SetRenderOpacity(0.0f);
+	}
+
+	if (UShiftCardWidget* SourceCard = BounceReturnSourceCard.Get())
+	{
+		if (bWasBounce)
+		{
+			SourceCard->PlayBounceLandingPop();
+		}
+		else
+		{
+			SourceCard->SetHiddenForBounceReturn(false);
+		}
+	}
+	BounceReturnSourceCard.Reset();
+}
+
+void UShiftMainWidget::HandleSubsystemStateChanged()
+{
+	const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
+	const bool bKeepActiveDragAlive =
+		Subsystem &&
+		Subsystem->GetFlowState() == EShiftFlowState::HandReady &&
+		!Subsystem->IsMismatchBeatActive() &&
+		FSlateApplication::IsInitialized() &&
+		FSlateApplication::Get().IsDragDropping();
+
+	if (!bKeepActiveDragAlive)
+	{
+		if (Subsystem && Subsystem->GetFlowState() != EShiftFlowState::HandReady)
+		{
+			HoveredCardTargetColleague = EShiftColleagueId::None;
+			DraggedCardTargetColleague = EShiftColleagueId::None;
+			if (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping())
+			{
+				FSlateApplication::Get().CancelDragDrop();
+			}
+		}
+		SetDragOverlayActive(false, true);
+	}
 	RefreshAllUI();
 }
 
@@ -2155,15 +2777,21 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 				FString OverflowText;
 				if (Stage1OverflowBlame > 0 && Stage1OverflowCarry > 0)
 				{
-					OverflowText = FString::Printf(TEXT("KPI溢出 消锅-%d 明日+%d!"), Stage1OverflowBlame, Stage1OverflowCarry);
+					OverflowText = ShiftLoc::IsEN()
+						? FString::Printf(TEXT("KPI OVERFLOW BLAME -%d NEXT +%d!"), Stage1OverflowBlame, Stage1OverflowCarry)
+						: FString::Printf(TEXT("KPI溢出 消锅-%d 明日+%d!"), Stage1OverflowBlame, Stage1OverflowCarry);
 				}
 				else if (Stage1OverflowBlame > 0)
 				{
-					OverflowText = FString::Printf(TEXT("KPI溢出 消锅-%d!"), Stage1OverflowBlame);
+					OverflowText = ShiftLoc::IsEN()
+						? FString::Printf(TEXT("KPI OVERFLOW BLAME -%d!"), Stage1OverflowBlame)
+						: FString::Printf(TEXT("KPI溢出 消锅-%d!"), Stage1OverflowBlame);
 				}
 				else
 				{
-					OverflowText = FString::Printf(TEXT("KPI溢出 明日+%d!"), Stage1OverflowCarry);
+					OverflowText = ShiftLoc::IsEN()
+						? FString::Printf(TEXT("KPI OVERFLOW NEXT DAY +%d!"), Stage1OverflowCarry)
+						: FString::Printf(TEXT("KPI溢出 明日+%d!"), Stage1OverflowCarry);
 				}
 				const FShiftStateAttribute ZeroDelta;
 				ShiftMainWidgetInternal::SpawnFloatingGainPopups(
@@ -2188,10 +2816,11 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 		break;
 
 	case EShiftFeedbackCue::KeepReplyCommit:
-		// 事件回答成功 / 顺着说确认：大成功/稳健得分触发庆贺礼花 + 上扬弹性震屏 + 漂浮数值弹字；踩坑则走受挫横向摇晃
+		// 事件回答成功 / 顺着说确认：30ms 微顿帧 + 庆贺礼花（随连准加量）+ 上扬弹性震屏 + 漂浮数值弹字；踩坑则走受挫横向摇晃
+		UIHitstopRemaining = CueData.bIsBackfire ? 0.025f : 0.030f;
 		if (!CueData.bIsBackfire)
 		{
-			TriggerStageShake(EShiftFeedbackCue::KeepReplyCommit);
+			TriggerStageShake(EShiftFeedbackCue::KeepReplyCommit, 1.0f + FMath::Min(CueData.ComboCount, 5) * 0.06f);
 			if (Panel_ChoiceDeck)
 			{
 				TriggerWidgetPop(Panel_ChoiceDeck, 0.84f, 1.08f, 0.28f);
@@ -2204,10 +2833,11 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 				ShiftPixelStyle::PureWhite(),
 				ShiftPixelStyle::Green()
 			};
+			const int32 SparkCount = (bBigWin ? 20 : 18) + FMath::Min(CueData.ComboCount, 5) * 3;
 			ShiftMainWidgetInternal::SpawnPixelSparkBurst(
 				Aux,
 				StageCenterOrigin,
-				bBigWin ? 20 : 18,
+				SparkCount,
 				WinPalette,
 				bBigWin ? 270.0f : 220.0f,
 				bBigWin ? 580.0f : 480.0f,
@@ -2295,7 +2925,7 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 				RuntimeTheme.Get(),
 				StageCenterOrigin + FVector2D(0.0, -24.0),
 				true,
-				TEXT("卡牌作废·补抽1张"),
+				ShiftLoc::Str(TEXT("Card Voided - Draw 1"), TEXT("卡牌作废·补抽1张")),
 				&PunishDelta);
 		}
 		else if (CueData.bIsDarkTarget)
@@ -2328,7 +2958,7 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 				RuntimeTheme.Get(),
 				GraceOrigin + FVector2D(0.0, -20.0),
 				false,
-				TEXT("无损退回·换张牌!"),
+				ShiftLoc::Str(TEXT("Free Bounce - Pick Another!"), TEXT("无损退回·换张牌!")),
 				&ZeroDelta);
 		}
 		else if (Border_MismatchPopup)
@@ -2338,11 +2968,14 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 		break;
 
 	case EShiftFeedbackCue::ConfrontationShift:
-		// 二段 SHIFT 逆转裁判式高潮：重冲击顿震 + 结算气泡弹出 + 胜利爆发礼花与飘字 + 反噬喜剧彩蛋微抖
-		TriggerStageShake(EShiftFeedbackCue::ConfrontationShift);
+	{
+		// 二段 SHIFT 逆转裁判式高潮：55ms 拍桌顿帧 + 蓄力放大冲击震屏 + 爆发礼花与飘字 + 反噬喜剧微抖
+		const float ChargeBoost = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
+		UIHitstopRemaining = 0.055f + 0.015f * ChargeBoost;
+		TriggerStageShake(EShiftFeedbackCue::ConfrontationShift, 1.0f + 0.45f * ChargeBoost);
 		if (Panel_ChoiceDeck)
 		{
-			TriggerWidgetPop(Panel_ChoiceDeck, 0.85f, 1.08f, 0.28f);
+			TriggerWidgetPop(Panel_ChoiceDeck, 0.85f - 0.05f * ChargeBoost, 1.08f + 0.05f * ChargeBoost, 0.28f);
 		}
 		if (!CueData.bIsBackfire)
 		{
@@ -2353,16 +2986,17 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 				ShiftPixelStyle::Lime(),
 				ShiftPixelStyle::PureWhite()
 			};
+			const int32 SparkCount = FMath::RoundToInt(20.0f + 10.0f * ChargeBoost + FMath::Min(CueData.ComboCount, 5) * 3.0f);
 			ShiftMainWidgetInternal::SpawnPixelSparkBurst(
 				Aux,
 				StageCenterOrigin,
-				20,
+				SparkCount,
 				ShiftWinPalette,
-				280.0f,
-				610.0f,
-				250.0f,
+				280.0f + 80.0f * ChargeBoost,
+				610.0f + 140.0f * ChargeBoost,
+				250.0f + 40.0f * ChargeBoost,
 				0.95f,
-				1.50f);
+				1.50f + 0.25f * ChargeBoost);
 		}
 		ShiftMainWidgetInternal::SpawnFloatingGainPopups(
 			Aux,
@@ -2385,6 +3019,7 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 			}
 		}
 		break;
+	}
 
 	case EShiftFeedbackCue::BlameSpike:
 		// 同事背锅命中：对应工位铭牌与锅槽弹性跳起高亮
@@ -2448,9 +3083,18 @@ void UShiftMainWidget::ShowMismatchPopup(const UShiftGameSubsystem* Subsystem)
 	const FText& ReactionSpeaker = Subsystem->GetEventReactionSpeakerName();
 	const FString SpeakerName = ShiftPixelWidgetUtils::SanitizePixelString(
 		(!ReactionSpeaker.IsEmpty() ? ReactionSpeaker : Subsystem->GetCurrentEvent().SpeakerName).ToString());
-	const bool bIsSystemBlock = CleanReaction.Contains(TEXT("离职")) || CleanReaction.Contains(TEXT("无法打出"));
+	const bool bIsSystemBlock =
+		CleanReaction.Contains(TEXT("离职")) ||
+		CleanReaction.Contains(TEXT("无法打出")) ||
+		CleanReaction.Contains(TEXT("left"), ESearchCase::IgnoreCase) ||
+		CleanReaction.Contains(TEXT("gone"), ESearchCase::IgnoreCase) ||
+		CleanReaction.Contains(TEXT("resigned"), ESearchCase::IgnoreCase) ||
+		CleanReaction.Contains(TEXT("cannot play"), ESearchCase::IgnoreCase) ||
+		CleanReaction.Contains(TEXT("can't play"), ESearchCase::IgnoreCase);
 	const FString DisplayLine = (!bIsSystemBlock && !SpeakerName.IsEmpty())
-		? FString::Printf(TEXT("%s：「%s」"), *SpeakerName, *CleanReaction)
+		? (ShiftLoc::IsEN()
+			? FString::Printf(TEXT("%s: \"%s\""), *SpeakerName, *CleanReaction)
+			: FString::Printf(TEXT("%s：「%s」"), *SpeakerName, *CleanReaction))
 		: FString::Printf(TEXT("! %s"), *CleanReaction);
 
 	FSlateBrush AngryBrush;
@@ -2475,7 +3119,7 @@ void UShiftMainWidget::ShowMismatchPopup(const UShiftGameSubsystem* Subsystem)
 		Txt_MismatchPopup->SetJustification(ETextJustify::Center);
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_MismatchPopup,
-			RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr,
+			RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
 			ShiftPixelStyle::FontSizeMD,
 			FVector2D(1.0f, 1.0f));
 	}
@@ -2526,17 +3170,81 @@ void UShiftMainWidget::RequestResetLookAround()
 	if (AShiftOfficeStageActor* StageActor = CachedStageActor.Get()) { StageActor->ResetLookAround(false); }
 }
 
-void UShiftMainWidget::TriggerStageShake(EShiftFeedbackCue ShakeCue)
+void UShiftMainWidget::TriggerStageShake(EShiftFeedbackCue ShakeCue, float ScaleMult)
 {
 	if (UWorld* World = GetWorld())
 	{
 		ActiveShakeCue = ShakeCue;
+		ActiveShakeScaleMult = FMath::Clamp(ScaleMult, 0.5f, 2.0f);
 		ActiveShakeStep = 0;
 		StepStageShake();
 		const float StepInterval = (ShakeCue == EShiftFeedbackCue::MismatchReject) ? 0.042f : 0.046f;
 		World->GetTimerManager().ClearTimer(StageShakeTimerHandle);
 		World->GetTimerManager().SetTimer(StageShakeTimerHandle, this, &UShiftMainWidget::StepStageShake, StepInterval, true);
 	}
+}
+
+void UShiftMainWidget::UpdateShiftChargeFeedback(const UShiftGameSubsystem* Subsystem, float InDeltaTime)
+{
+	const bool bCharging = Subsystem && Subsystem->IsShiftCharging();
+	const float ChargeAlpha = bCharging ? FMath::Clamp(Subsystem->GetShiftChargeAlpha(), 0.0f, 1.0f) : 0.0f;
+
+	if (Border_DarkModeFrame)
+	{
+		if (bCharging && ChargeAlpha > 0.01f)
+		{
+			Border_DarkModeFrame->SetVisibility(ESlateVisibility::HitTestInvisible);
+			Border_DarkModeFrame->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+			const float VignetteScale = FMath::Lerp(1.06f, 0.96f, ChargeAlpha);
+			Border_DarkModeFrame->SetRenderScale(FVector2D(VignetteScale, VignetteScale));
+			Border_DarkModeFrame->SetRenderOpacity(FMath::Lerp(0.35f, 1.0f, ChargeAlpha));
+		}
+		else if (bWasShiftChargingForAudio)
+		{
+			Border_DarkModeFrame->SetRenderScale(FVector2D(1.0f, 1.0f));
+			Border_DarkModeFrame->SetRenderOpacity(1.0f);
+			RefreshDarkModeChrome(Subsystem);
+		}
+	}
+
+	// 二段蓄力达到起势点时瞄准潜在背锅同事（令对应立牌开始发抖！）
+	if (bCharging && ChargeAlpha > 0.05f && Subsystem)
+	{
+		const FShiftReplyChoice& ShiftOpt = Subsystem->GetActiveInteraction().CurrentBranch.ShiftOption;
+		const EShiftColleagueId BlameTarget = (ShiftOpt.ColleagueBlameChange > 0) ? ShiftOpt.ColleagueId : EShiftColleagueId::None;
+		if (BlameTarget != EShiftColleagueId::None)
+		{
+			if (AShiftColleagueSpotActor* Spot = FindColleagueSpot(BlameTarget))
+			{
+				Spot->SetAimedTarget(true);
+			}
+		}
+	}
+	else if (bWasShiftChargingForAudio && !bCharging)
+	{
+		RefreshAllColleagueBadges(Subsystem);
+	}
+
+	// 蓄力蓄势低频嗡鸣音效（进入蓄力区间后触发一次）
+	if (bCharging && ChargeAlpha >= 0.05f && !bChargeHumPlayedThisHold)
+	{
+		bChargeHumPlayedThisHold = true;
+		if (RuntimeTheme)
+		{
+			const bool bHasChargeSfx = !RuntimeTheme->SFX_ShiftCharge.IsNull();
+			RuntimeTheme->PlaySoundSlot2D(
+				this,
+				bHasChargeSfx ? RuntimeTheme->SFX_ShiftCharge : RuntimeTheme->SFX_GlobalFlip,
+				bHasChargeSfx ? 0.85f : 0.35f,
+				bHasChargeSfx ? 1.0f : 0.72f);
+		}
+	}
+	else if (!bCharging)
+	{
+		bChargeHumPlayedThisHold = false;
+	}
+
+	bWasShiftChargingForAudio = bCharging;
 }
 
 void UShiftMainWidget::StepStageShake()
@@ -2574,7 +3282,7 @@ void UShiftMainWidget::StepStageShake()
 	}
 
 	const bool bHasNext = (ActiveShakeStep < CurveLen);
-	const FVector2D Offset = bHasNext ? Curve[ActiveShakeStep++] : FVector2D::ZeroVector;
+	const FVector2D Offset = bHasNext ? (Curve[ActiveShakeStep++] * static_cast<double>(ActiveShakeScaleMult)) : FVector2D::ZeroVector;
 	const FVector2D SubtleOffset = Offset * 0.45;
 
 	if (ActiveShakeCue == EShiftFeedbackCue::MismatchReject)
@@ -2819,19 +3527,18 @@ void UShiftMainWidget::StartFlyingReplyTransition(const UShiftGameSubsystem* Sub
 	FlyingReplyBubble->SetPadding(FMargin(14.0f, 8.0f, 14.0f, 8.0f));
 
 	FString Snippet = PlayerSayClean;
-	if (Snippet.Len() > 16)
+	if (Snippet.Len() > 18)
 	{
-		Snippet = Snippet.Left(15) + TEXT("…");
+		Snippet = Snippet.Left(17) + (ShiftLoc::IsEN() ? TEXT("...") : TEXT("…"));
 	}
-	const TCHAR* Prefix = bTargetIM
-		? (bShifted ? TEXT("发送变脸消息 >> ") : TEXT("发送短信 >> "))
-		: (bShifted ? TEXT("当场变脸 >> ") : TEXT("回话 >> "));
-	FlyingReplyText->SetText(FText::FromString(FString::Printf(TEXT("%s「%s」"), Prefix, *Snippet)));
+	FlyingReplyText->SetText(FText::FromString(ShiftLoc::IsEN()
+		? FString::Printf(TEXT("\"%s\""), *Snippet)
+		: FString::Printf(TEXT("「%s」"), *Snippet)));
 	FlyingReplyText->SetColorAndOpacity(FSlateColor(
 		bShifted ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::BubbleInk()));
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 		FlyingReplyText,
-		RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr,
+		RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
 		ShiftPixelStyle::FontSizeSM,
 		bShifted ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
 
@@ -3287,7 +3994,7 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 			ShiftMainWidgetInternal::ApplyWorkstationDockChrome(
 				Aux,
 				false,
-				RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr);
+				RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr);
 		}
 	}
 
@@ -3438,7 +4145,7 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 	Aux.PrevDebuffBitmask = NewDebuffMask;
 
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
-	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr;
 
 	// --- 1. 左上角常驻锦囊栏 ---
 	ActivePerkBadgeEntries.Reset();
@@ -3451,7 +4158,7 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 				WidgetTree,
 				ActivePerksRow,
 				RuntimeTheme.Get(),
-				TEXT("锦囊"),
+				ShiftLoc::Str(TEXT("PERKS"), TEXT("锦囊")),
 				ShiftPixelStyle::PillPurple(),
 				FMargin(8.0f, 4.0f, 8.0f, 4.0f),
 				6.0f,
@@ -3518,7 +4225,7 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 				}
 				else
 				{
-					ChargeTxt->SetText(FText::FromString(TEXT("常驻")));
+					ChargeTxt->SetText(FText::FromString(ShiftLoc::Pick(TEXT("PASSIVE"), TEXT("常驻"))));
 					ChargeTxt->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassGold()));
 				}
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(ChargeTxt, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
@@ -3582,7 +4289,7 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 					S->SetPadding(FMargin(0.0f, 0.0f, 4.0f, 0.0f));
 				}
 
-				TagTxt->SetText(FText::FromString(TEXT("负面")));
+				TagTxt->SetText(FText::FromString(ShiftLoc::Pick(TEXT("DEBUFF"), TEXT("负面"))));
 				TagTxt->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(TagTxt, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
 				if (UHorizontalBoxSlot* S = TagInner->AddChildToHorizontalBox(TagTxt))
@@ -3633,7 +4340,7 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 				}
 
 				const FString TitleStr = ShiftPixelWidgetUtils::SanitizePixelString(
-					UShiftGameSubsystem::GetColleagueDebuffTitle(Debuff.DebuffType).ToString());
+					Subsystem->ResolveColleagueDebuffTitle(Debuff.DebuffType).ToString());
 				NameTxt->SetText(FText::FromString(TitleStr));
 				NameTxt->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(NameTxt, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
@@ -3643,10 +4350,8 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 					S->SetPadding(FMargin(0.0f, 0.0f, 6.0f, 0.0f));
 				}
 
-				const TCHAR* ShortRule = TEXT("待触发");
-				if (Debuff.DebuffType == EShiftColleagueDebuffType::Li_DoubleEnergyLoss)      { ShortRule = TEXT("下次耗精翻倍"); }
-				else if (Debuff.DebuffType == EShiftColleagueDebuffType::Zhang_ReduceKPIGain) { ShortRule = TEXT("下次得KPI-1"); }
-				else if (Debuff.DebuffType == EShiftColleagueDebuffType::Chen_ExtraBlameGain) { ShortRule = TEXT("下次背锅+1"); }
+				const FString ShortRule = ShiftPixelWidgetUtils::SanitizePixelString(
+					Subsystem->ResolveColleagueDebuffShortRule(Debuff.DebuffType).ToString());
 				EffectTxt->SetText(FText::FromString(ShortRule));
 				EffectTxt->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(EffectTxt, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
@@ -3744,7 +4449,7 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		return;
 	}
 
-	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr;
 
 	// A. 悬停在底板同事怨念负面徽章上：浮窗自动就近开在底板负面栏正上方
 	if (NewHoveredDebuff != EShiftColleagueDebuffType::None)
@@ -3774,20 +4479,22 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		if (Txt_PerkTooltipTitle)
 		{
 			Txt_PerkTooltipTitle->SetText(FText::FromString(ShiftPixelWidgetUtils::SanitizePixelString(
-				UShiftGameSubsystem::GetColleagueDebuffTitle(NewHoveredDebuff).ToString())));
+				Subsystem->ResolveColleagueDebuffTitle(NewHoveredDebuff).ToString())));
 			Txt_PerkTooltipTitle->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Red()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_PerkTooltipTitle, FontAsset, ShiftPixelStyle::FontSizeMD, FVector2D(1.0f, 1.0f));
 		}
 		if (Txt_PerkTooltipStatus)
 		{
-			Txt_PerkTooltipStatus->SetText(FText::FromString(TEXT("同事甩锅负面 · 单次触发后解除")));
+			Txt_PerkTooltipStatus->SetText(FText::FromString(ShiftLoc::Pick(
+				TEXT("Teammate Grudge - Clears after 1 trigger"),
+				TEXT("同事甩锅负面 · 单次触发后解除"))));
 			Txt_PerkTooltipStatus->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_PerkTooltipStatus, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 		}
 		if (Txt_PerkTooltipDesc)
 		{
 			Txt_PerkTooltipDesc->SetText(FText::FromString(ShiftPixelWidgetUtils::SanitizePixelString(
-				UShiftGameSubsystem::GetColleagueDebuffDesc(NewHoveredDebuff).ToString())));
+				Subsystem->ResolveColleagueDebuffDesc(NewHoveredDebuff).ToString())));
 			Txt_PerkTooltipDesc->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PaperCream()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_PerkTooltipDesc, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
 			Txt_PerkTooltipDesc->SetLineHeightPercentage(1.28f);
@@ -3813,7 +4520,9 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 			if (bCanShiftSootheNow)
 			{
 				Txt_PerkTooltipFlavor->SetVisibility(ESlateVisibility::HitTestInvisible);
-				Txt_PerkTooltipFlavor->SetText(FText::FromString(TEXT("提示：当前可按 SHIFT 赔笑安抚，提前化解该怨念！")));
+				Txt_PerkTooltipFlavor->SetText(FText::FromString(ShiftLoc::Pick(
+					TEXT("Tip: Press [SHIFT] to apologize & clear this debuff now!"),
+					TEXT("提示：当前可按 SHIFT 赔笑安抚，提前化解该怨念！"))));
 				Txt_PerkTooltipFlavor->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Lime()));
 				ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_PerkTooltipFlavor, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D::ZeroVector);
 			}
@@ -3874,8 +4583,10 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		const bool bHasLimit = (Def.DailyCharges > 0);
 		const bool bSpent = (bHasLimit && RemainingCharges <= 0);
 		const FString StatusStr = bHasLimit
-			? FString::Printf(TEXT("常驻被动 · 今日可用 %d/%d"), RemainingCharges, Def.DailyCharges)
-			: FString(TEXT("常驻被动 · 全程生效"));
+			? (ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Passive Perk - Uses Today: %d/%d"), RemainingCharges, Def.DailyCharges)
+				: FString::Printf(TEXT("常驻被动 · 今日可用 %d/%d"), RemainingCharges, Def.DailyCharges))
+			: ShiftLoc::Str(TEXT("Passive Perk - Always Active"), TEXT("常驻被动 · 全程生效"));
 		Txt_PerkTooltipStatus->SetText(FText::FromString(StatusStr));
 		Txt_PerkTooltipStatus->SetColorAndOpacity(FSlateColor(
 			bSpent ? ShiftPixelStyle::Muted() : (bHasLimit ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassGold())));
@@ -3899,7 +4610,9 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		else
 		{
 			Txt_PerkTooltipFlavor->SetVisibility(ESlateVisibility::HitTestInvisible);
-			Txt_PerkTooltipFlavor->SetText(FText::FromString(FString::Printf(TEXT("「%s」"), *FlavorClean)));
+			Txt_PerkTooltipFlavor->SetText(FText::FromString(ShiftLoc::IsEN()
+				? FString::Printf(TEXT("\"%s\""), *FlavorClean)
+				: FString::Printf(TEXT("「%s」"), *FlavorClean)));
 			Txt_PerkTooltipFlavor->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::QuotePink()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_PerkTooltipFlavor, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D::ZeroVector);
 		}
@@ -4042,7 +4755,7 @@ void UShiftMainWidget::EnsureTopMenuButtonCreated()
 		return;
 	}
 
-	Txt_TopMenuLabel->SetText(FText::FromString(TEXT("菜单 [P]")));
+	Txt_TopMenuLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("MENU [P]"), TEXT("菜单 [P]"))));
 	Txt_TopMenuLabel->SetJustification(ETextJustify::Center);
 	Btn_TopMenuToggle->SetContent(Txt_TopMenuLabel);
 	Btn_TopMenuToggle->OnClicked.AddUniqueDynamic(this, &UShiftMainWidget::OnTopMenuToggleClicked);
@@ -4088,13 +4801,202 @@ void UShiftMainWidget::RefreshTopMenuButtonChrome(bool bDarkMode)
 		1.0f);
 	ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_TopMenuToggle, FMargin(16.0f, 8.0f, 16.0f, 10.0f), 1.0f);
 
+	Txt_TopMenuLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("MENU [P]"), TEXT("菜单 [P]"))));
 	Txt_TopMenuLabel->SetColorAndOpacity(FSlateColor(
 		bDarkMode ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PaperCream()));
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 		Txt_TopMenuLabel,
-		RuntimeTheme ? RuntimeTheme->PixelFontAsset.Get() : nullptr,
+		RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
 		ShiftPixelStyle::FontSizeSM,
 		FVector2D(1.0f, 1.0f));
+}
+
+void UShiftMainWidget::EnsureComboBadgeCreated()
+{
+	if (Border_ComboBadge && Txt_ComboBadge)
+	{
+		return;
+	}
+	if (!WidgetTree)
+	{
+		return;
+	}
+
+	UCanvasPanel* HostCanvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!HostCanvas && Panel_DesktopIM)
+	{
+		HostCanvas = Cast<UCanvasPanel>(Panel_DesktopIM->GetParent());
+	}
+	if (!HostCanvas)
+	{
+		return;
+	}
+
+	Border_ComboBadge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_ComboStreakBadge"));
+	Txt_ComboBadge = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_ComboStreakBadge"));
+	if (!Border_ComboBadge || !Txt_ComboBadge)
+	{
+		return;
+	}
+
+	Txt_ComboBadge->SetJustification(ETextJustify::Center);
+	Border_ComboBadge->SetContent(Txt_ComboBadge);
+	Border_ComboBadge->SetVisibility(ESlateVisibility::Collapsed);
+	Border_ComboBadge->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+
+	if (UCanvasPanelSlot* ComboSlot = HostCanvas->AddChildToCanvas(Border_ComboBadge))
+	{
+		ComboSlot->SetAnchors(FAnchors(1.0f, 0.0f, 1.0f, 0.0f));
+		ComboSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+		ComboSlot->SetAutoSize(true);
+		ComboSlot->SetPosition(FVector2D(-138.0, 16.0));
+		ComboSlot->SetZOrder(14);
+	}
+}
+
+void UShiftMainWidget::RefreshComboBadge(const UShiftGameSubsystem* Subsystem)
+{
+	if (!Subsystem)
+	{
+		return;
+	}
+
+	const EShiftFlowState Flow = Subsystem->GetFlowState();
+	const int32 Combo = Subsystem->GetCurrentComboStreak();
+	const int32 RewardRev = Subsystem->GetComboRewardRevision();
+	const bool bShowNow = (Combo >= 2) &&
+		(Flow == EShiftFlowState::HandReady || Flow == EShiftFlowState::ShiftChoosing || Flow == EShiftFlowState::ShiftResult) &&
+		!Subsystem->IsGamePaused();
+
+	if (RewardRev != LastObservedComboRewardRevision)
+	{
+		LastObservedComboRewardRevision = RewardRev;
+		const FString RewardText = Subsystem->GetLastComboRewardText().ToString();
+		if (!RewardText.IsEmpty() && RewardRev > 0)
+		{
+			if (RuntimeTheme)
+			{
+				const bool bHasComboSfx = !RuntimeTheme->SFX_ComboBonus.IsNull();
+				RuntimeTheme->PlaySoundSlot2D(
+					this,
+					bHasComboSfx ? RuntimeTheme->SFX_ComboBonus : RuntimeTheme->SFX_UIConfirm,
+					0.96f,
+					bHasComboSfx ? 1.0f : 1.18f);
+			}
+
+			ShiftMainWidgetInternal::FMainWidgetDockAuxState& Aux = ShiftMainWidgetInternal::GetDockAuxState(this);
+			FVector2D ViewportLocalSize = GetCachedGeometry().GetLocalSize();
+			if (ViewportLocalSize.X <= 1.0 || ViewportLocalSize.Y <= 1.0)
+			{
+				const float DPIScale = FMath::Max(0.01f, UWidgetLayoutLibrary::GetViewportScale(this));
+				ViewportLocalSize = UWidgetLayoutLibrary::GetViewportSize(this) / static_cast<double>(DPIScale);
+			}
+			const FVector2D BonusOrigin(ViewportLocalSize.X * 0.5, ViewportLocalSize.Y * 0.30);
+			const FShiftStateAttribute ZeroDelta;
+			ShiftMainWidgetInternal::SpawnFloatingGainPopups(
+				Aux,
+				Subsystem,
+				RuntimeTheme.Get(),
+				BonusOrigin,
+				false,
+				RewardText,
+				&ZeroDelta);
+			const TArray<FLinearColor> ComboPalette = {
+				ShiftPixelStyle::BrassHighlight(),
+				ShiftPixelStyle::BrassGold(),
+				ShiftPixelStyle::Orange(),
+				ShiftPixelStyle::Lime(),
+				ShiftPixelStyle::PureWhite()
+			};
+			ShiftMainWidgetInternal::SpawnPixelSparkBurst(Aux, BonusOrigin, 16, ComboPalette, 220.0f, 520.0f, 180.0f, 0.72f, 1.25f);
+		}
+	}
+
+	if (!bShowNow)
+	{
+		if (Border_ComboBadge)
+		{
+			Border_ComboBadge->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		if (Combo < 2)
+		{
+			LastDisplayedComboCount = Combo;
+		}
+		return;
+	}
+
+	EnsureComboBadgeCreated();
+	if (!Border_ComboBadge || !Txt_ComboBadge)
+	{
+		return;
+	}
+
+	if (Combo > LastDisplayedComboCount)
+	{
+		ComboBadgePopRemaining = 0.34f;
+	}
+	LastDisplayedComboCount = Combo;
+
+	const bool bHighTier = (Combo >= 5);
+	const bool bMidTier = (Combo >= 3);
+	const FString BadgeText = bHighTier
+		? (ShiftLoc::IsEN() ? FString::Printf(TEXT("* %dx ACE!"), Combo) : FString::Printf(TEXT("★ %d连影帝!"), Combo))
+		: (bMidTier
+			? (ShiftLoc::IsEN() ? FString::Printf(TEXT("* %dx STREAK!"), Combo) : FString::Printf(TEXT("★ %d连顺风!"), Combo))
+			: (ShiftLoc::IsEN() ? FString::Printf(TEXT("* %dx COMBO"), Combo) : FString::Printf(TEXT("★ %d连拿捏"), Combo)));
+
+	FSlateBrush ComboBrush;
+	ComboBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	ComboBrush.TintColor = FSlateColor(bHighTier
+		? ShiftPixelStyle::FromHex(TEXT("#6A0D25"))
+		: (bMidTier ? ShiftPixelStyle::FromHex(TEXT("#6E2D08")) : ShiftPixelStyle::FromHex(TEXT("#4A320A"))));
+	ComboBrush.OutlineSettings.CornerRadii = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+	ComboBrush.OutlineSettings.Color = FSlateColor(bHighTier
+		? ShiftPixelStyle::Red()
+		: (bMidTier ? ShiftPixelStyle::OrangeLight() : ShiftPixelStyle::BrassGold()));
+	ComboBrush.OutlineSettings.Width = 3.0f;
+	ComboBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	ComboBrush.OutlineSettings.bUseBrushTransparency = false;
+
+	Border_ComboBadge->SetBrush(ComboBrush);
+	Border_ComboBadge->SetBrushColor(FLinearColor::White);
+	Border_ComboBadge->SetPadding(FMargin(14.0f, 7.0f, 14.0f, 8.0f));
+	Border_ComboBadge->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	Txt_ComboBadge->SetText(FText::FromString(BadgeText));
+	Txt_ComboBadge->SetColorAndOpacity(FSlateColor(
+		bHighTier ? ShiftPixelStyle::BrassHighlight() : (bMidTier ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::BrassHighlight())));
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+		Txt_ComboBadge,
+		RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr,
+		ShiftPixelStyle::FontSizeSM,
+		FVector2D(1.0f, 1.0f));
+}
+
+void UShiftMainWidget::UpdateComboBadgeAnim(float InDeltaTime)
+{
+	if (!Border_ComboBadge || !Border_ComboBadge->IsVisible())
+	{
+		return;
+	}
+
+	const double NowSec = GetWorld() ? GetWorld()->GetRealTimeSeconds() : FPlatformTime::Seconds();
+	float Scale = 1.0f + 0.035f * static_cast<float>(FMath::Sin(NowSec * 5.2));
+	float AngleDeg = static_cast<float>(FMath::Sin(NowSec * 3.8)) * 1.6f;
+
+	if (ComboBadgePopRemaining > 0.0f)
+	{
+		ComboBadgePopRemaining = FMath::Max(0.0f, ComboBadgePopRemaining - InDeltaTime);
+		const float Norm = 1.0f - FMath::Clamp(ComboBadgePopRemaining / 0.34f, 0.0f, 1.0f);
+		const float Pop = (Norm < 0.40f)
+			? FMath::Lerp(0.75f, 1.36f, FMath::InterpEaseOut(0.0f, 1.0f, Norm / 0.40f, 2.2f))
+			: FMath::Lerp(1.36f, 1.0f, (Norm - 0.40f) / 0.60f);
+		Scale = Pop;
+		AngleDeg = FMath::Sin(Norm * PI * 2.0f) * 6.0f * (1.0f - Norm);
+	}
+
+	Border_ComboBadge->SetRenderScale(FVector2D(Scale, Scale));
+	Border_ComboBadge->SetRenderTransformAngle(AngleDeg);
 }
 
 void UShiftMainWidget::HandleSubsystemPauseStateChanged(bool bIsPaused)
@@ -4119,6 +5021,15 @@ void UShiftMainWidget::HandleSubsystemSettingsChanged()
 	if (RuntimeSystemOverlayWidget && RuntimeSystemOverlayWidget->IsOverlayOpen())
 	{
 		RuntimeSystemOverlayWidget->RefreshActiveOverlay();
+	}
+
+	const bool bCurrentEN = ShiftLoc::IsEN();
+	ShiftMainWidgetInternal::FMainWidgetDockAuxState& Aux = ShiftMainWidgetInternal::GetDockAuxState(this);
+	if (!Aux.bSettingsLanguageInitialized || Aux.bLastSettingsEnglish != bCurrentEN)
+	{
+		Aux.bSettingsLanguageInitialized = true;
+		Aux.bLastSettingsEnglish = bCurrentEN;
+		RefreshAllUI();
 	}
 }
 
@@ -4253,12 +5164,17 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 		return;
 	}
 
+	const EShiftFlowState FlowState = Subsystem->GetFlowState();
 	const bool bShowDraftBanner = Subsystem->IsTutorialDailyDraftTipActive();
+	const bool bShowSoftTargetBanner =
+		!bShowDraftBanner &&
+		Subsystem->IsSoftTargetTipActive() &&
+		(FlowState == EShiftFlowState::ShiftResult || FlowState == EShiftFlowState::HandReady);
 	const bool bShowSpotlight = Subsystem->IsTutorialSpotlightActive() &&
-		(Subsystem->GetFlowState() == EShiftFlowState::HandReady ||
-			Subsystem->GetFlowState() == EShiftFlowState::ShiftChoosing);
+		(FlowState == EShiftFlowState::HandReady ||
+			FlowState == EShiftFlowState::ShiftChoosing);
 
-	if (!bShowSpotlight && !bShowDraftBanner)
+	if (!bShowSpotlight && !bShowDraftBanner && !bShowSoftTargetBanner)
 	{
 		if (RuntimeTutorialOverlayWidget)
 		{
@@ -4378,7 +5294,17 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 
 	FShiftTutorialSpotlightLayout Layout;
 	Layout.bShowSpotlight = bShowSpotlight;
-	Layout.bShowDailyDraftBanner = bShowDraftBanner;
+	Layout.bShowDailyDraftBanner = bShowDraftBanner || bShowSoftTargetBanner;
+	Layout.bTopTipIsSoftTarget = bShowSoftTargetBanner;
+	if (bShowSoftTargetBanner)
+	{
+		Layout.TopTipTitle = ShiftLoc::Str(
+			TEXT("HR Brenda - Pushover Inertia Alert!"),
+			TEXT("HR姐姐 · 【软柿子惯性】规则提醒"));
+		Layout.TopTipBody = ShiftLoc::Str(
+			TEXT("Playing Polite cards 3+ turns in a row triggers [Pushover Inertia]: sudden [SHIFT] flips cost extra SAN & Blame, and Flow Streaks pause! Flip a card to DARK side ([SHIFT] / RMB) and play it to break free immediately."),
+			TEXT("连续 3 次只打正面牌会触发【软柿子惯性】：二段临时按 [SHIFT] 变脸会额外扣精力与黑锅，且暂停顺风连准！主动按 [SHIFT] 或右键翻到背面出牌即可立刻破除~"));
+	}
 	Layout.bIsCognitiveBeat = Subsystem->IsTutorialCognitiveBeatActive();
 	Layout.bIsDraggingCardNow = bIsDraggingCardNow;
 	Layout.ViewportSize = ViewportLocalSize;
@@ -4415,15 +5341,21 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 		switch (Step)
 		{
 		case EShiftTutorialStep::P1_DragCard:
-			Layout.StepPillText = TEXT("入职培新 1/3 · 切题出牌");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 1/3 - PLAY CARDS"), TEXT("入职培新 1/3 · 切题出牌"));
 			Layout.bUseAngryHR = false;
 			if (bIsDraggingCardNow)
 			{
 				Layout.bPassThroughAllInput = true;
 				Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 12.0, 12.0);
-				Layout.TitleText = TEXT("拖到上方事件区松手即可打出！");
-				Layout.BodyText = TEXT("越过手牌区在红框外任意上方位置松手即正式回复；拖进红色取消区松手可反悔归位。");
-				Layout.ActionHintText = TEXT("● 移至亮起区域上方松手出牌");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Drop above the hand tray to play!"),
+					TEXT("拖到上方事件区松手即可打出！"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Release above the tray (outside the red cancel box) to reply. Drop inside the red box to return it."),
+					TEXT("越过手牌区在红框外任意上方位置松手即正式回复；拖进红色取消区松手可反悔归位。"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT(">> Move above the lit zone & release"),
+					TEXT("● 移至亮起区域上方松手出牌"));
 			}
 			else
 			{
@@ -4435,74 +5367,113 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					: GetWidgetLocalBounds(Panel_HandTray.Get(), Layout.PrimaryMin, Layout.PrimaryMax, 6.0, 6.0);
 				Layout.bShowFocusArrow = !(TargetCard && TargetCard->IsCardHovered());
 				Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
-				Layout.TitleText = TEXT("欢迎入职！先看王总监发来的交付任务");
-				Layout.BodyText = TEXT("左上角电脑职聊弹出了【稳步推进】事件。入职第一课：把亮起的切题牌【排查线上故障】用鼠标向上拖出打出！");
-				Layout.ActionHintText = TEXT("▲ 按住亮起卡牌，向上拖进上方职聊区");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Welcome aboard! Handle Director Vance's ping first"),
+					TEXT("欢迎入职！先看王总监发来的交付任务"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Top-left IM popped a [PUSH] task. Lesson 1: drag the lit matching card [Debug Prod Outage] up to play it!"),
+					TEXT("左上角电脑职聊弹出了【稳步推进】事件。入职第一课：把亮起的切题牌【排查线上故障】用鼠标向上拖出打出！"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT("^ Drag the lit card up into the IM window"),
+					TEXT("▲ 按住亮起卡牌，向上拖进上方职聊区"));
 			}
 			break;
 
 		case EShiftTutorialStep::P1_ShiftReverse:
-			Layout.StepPillText = TEXT("入职培新 1/3 · 当场变脸");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 1/3 - SHIFT FACE!"), TEXT("入职培新 1/3 · 当场变脸"));
 			Layout.bUseAngryHR = true;
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_BottomDock && Panel_BottomDock->Size_ShiftKeycap) ? static_cast<const UWidget*>(Panel_BottomDock->Size_ShiftKeycap.Get()) : static_cast<const UWidget*>(Panel_BottomDock.Get()),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
 			Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
-			Layout.TitleText = TEXT("等等！王总监在得寸进尺扣你绩效！");
-			Layout.BodyText = TEXT("出牌只是上半场！看他这语气是打算把锅全算你头上……虽然手册没写，但此时按 [SHIFT] 可当场变脸甩锅老张反杀！");
-			Layout.ActionHintText = TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，当场变脸！");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("Hold on! Director Vance is pinning this on you!"),
+				TEXT("慢着！王总监准备把责任人填你名字了！"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Playing the card is only Round 1! He's about to log your name on the outage -- press [SHIFT] to pull gateway logs and pass it to Hank!"),
+				TEXT("出牌只是上半场！看他这口径是打算把事故记录算你头上……此时按 [SHIFT] 把网关日志根因摆出来，精准转交老张！"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT("[!] Press [SHIFT] or click the lit keycap to flip!"),
+				TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，摆日志反转！"));
 			break;
 
 		case EShiftTutorialStep::P1_Beat_Colleague:
-			Layout.StepPillText = TEXT("入职培新 1/3 · 锅槽与怨念");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 1/3 - BLAME POTS"), TEXT("入职培新 1/3 · 锅槽与怨念"));
 			Layout.bUseAngryHR = true;
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(Badge_Zhang.Get(), Layout.PrimaryMin, Layout.PrimaryMax, 10.0, 10.0);
 			if (Aux.bLogicalDebuffDockVisible && Aux.DebuffDockContainer.IsValid())
 			{
 				Layout.bHasSecondaryHole = GetWidgetLocalBounds(Aux.DebuffDockContainer.Get(), Layout.SecondaryMin, Layout.SecondaryMax, 8.0, 6.0);
 			}
-			Layout.TitleText = TEXT("……你真把锅甩给了老张！记住控温法则");
-			Layout.BodyText = TEXT("同事背 1~3 格锅下班会被迫替你【顶班】挡刀消罚，但满 4 格会当场破防反噬甚至离职！此外被甩锅的同事会挂 1 次【怨念】负面。");
-			Layout.ActionHintText = TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 继续");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("...You really pinned it on Hank! Mind the pot meter"),
+				TEXT("……你真把锅甩给了老张！记住控温法则"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("1-3 pots force teammates into [Cover Shift] after hours to absorb penalties, but 4/4 triggers BOIL OVER -- blowups or quits! Blamed peers also apply 1 [Debuff]."),
+				TEXT("同事背 1~3 格锅下班会被迫替你【顶班】挡刀消罚，但满 4 格会当场破防反噬甚至离职！此外被甩锅的同事会挂 1 次【怨念】负面。"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT(">> Click anywhere or press [Space / SHIFT]"),
+				TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 继续"));
 			break;
 
 		case EShiftTutorialStep::P1_Beat_Whiteboard:
 		{
 			const int32 TodayKPITarget = Subsystem->GetCurrentDailyKPITarget();
-			Layout.StepPillText = TEXT("入职培新 1/3 · 每日 KPI");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 1/3 - DAILY KPI"), TEXT("入职培新 1/3 · 每日 KPI"));
 			Layout.bUseAngryHR = false;
 			Layout.bHasPrimaryHole = GetWhiteboardBounds(Layout.PrimaryMin, Layout.PrimaryMax);
-			Layout.TitleText = FString::Printf(TEXT("抬头看正中白板：今天要攒满 KPI %d/%d！"), TodayKPITarget, TodayKPITarget);
-			Layout.BodyText = FString::Printf(
-				TEXT("白板实时展示班次进度与今日 KPI（当前 %d/%d）。周二起 KPI 目标与老板黑锅审查会逐日升级，下班未达标将强制加班甚至加锅！"),
-				Subsystem->GetKPI(),
-				TodayKPITarget);
-			Layout.ActionHintText = TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 进入下一时段");
+			Layout.TitleText = ShiftLoc::IsEN()
+				? FString::Printf(TEXT("Check the whiteboard: hit KPI %d/%d today!"), TodayKPITarget, TodayKPITarget)
+				: FString::Printf(TEXT("抬头看正中白板：今天要攒满 KPI %d/%d！"), TodayKPITarget, TodayKPITarget);
+			Layout.BodyText = ShiftLoc::IsEN()
+				? FString::Printf(
+					TEXT("The board tracks shift slots & daily KPI (now %d/%d). Starting Tuesday, KPI goals & Boss audits climb -- miss quota and face overtime or Blame!"),
+					Subsystem->GetKPI(),
+					TodayKPITarget)
+				: FString::Printf(
+					TEXT("白板实时展示班次进度与今日 KPI（当前 %d/%d）。周二起 KPI 目标与老板黑锅审查会逐日升级，下班未达标将强制加班甚至加锅！"),
+					Subsystem->GetKPI(),
+					TodayKPITarget);
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT(">> Click anywhere or press [Space / SHIFT] for next slot"),
+				TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 进入下一时段"));
 			break;
 		}
 
 		case EShiftTutorialStep::P2_FlipDark:
-			Layout.StepPillText = TEXT("入职培新 2/3 · 表里翻面");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 2/3 - FLIP CARDS"), TEXT("入职培新 2/3 · 表里翻面"));
 			Layout.bUseAngryHR = false;
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_BottomDock && Panel_BottomDock->Size_ShiftKeycap) ? static_cast<const UWidget*>(Panel_BottomDock->Size_ShiftKeycap.Get()) : static_cast<const UWidget*>(Panel_BottomDock.Get()),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
 			Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 4.0, 4.0);
-			Layout.TitleText = TEXT("座位上的陈哥推翻需求了！试试翻开背面");
-			Layout.BodyText = TEXT("在座同事会直接在工位冒出漫画气泡。每张手牌都有【表·认怂自扛】和【里·腹黑甩锅】两面——按 [SHIFT] 即可全局翻面！");
-			Layout.ActionHintText = TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，切到腹黑背面");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("PM Chad just flipped the spec! Check the back side"),
+				TEXT("座位上的陈哥推翻需求了！试试翻开背面"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Desk teammates pop speech bubbles directly. Every card has a [Polite / Own It] front and [Shady / Blame] back -- press [SHIFT] to flip your whole hand!"),
+				TEXT("在座同事会直接在工位冒出漫画气泡。每张手牌都有【表·认怂自扛】和【里·腹黑甩锅】两面——按 [SHIFT] 即可全局翻面！"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT("[!] Press [SHIFT] or click the lit keycap to flip"),
+				TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，切到腹黑背面"));
 			break;
 
 		case EShiftTutorialStep::P2_DragBlameCard:
-			Layout.StepPillText = TEXT("入职培新 2/3 · 背面甩锅");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 2/3 - BLAME BACK"), TEXT("入职培新 2/3 · 背面甩锅"));
 			Layout.bUseAngryHR = true;
 			if (bIsDraggingCardNow)
 			{
 				Layout.bPassThroughAllInput = true;
 				Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 12.0, 12.0);
-				Layout.TitleText = TEXT("松手把需求变更锅甩回给陈哥！");
-				Layout.BodyText = TEXT("越过手牌区在红框外松手即可出牌。");
-				Layout.ActionHintText = TEXT("● 移至亮起气泡上方松手甩锅");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Drop to pin the spec creep right back on Chad!"),
+					TEXT("松手把需求变更锅甩回给陈哥！"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Release above the tray outside the red cancel box to play."),
+					TEXT("越过手牌区在红框外松手即可出牌。"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT(">> Move over the lit bubble & release"),
+					TEXT("● 移至亮起气泡上方松手甩锅"));
 			}
 			else
 			{
@@ -4514,43 +5485,148 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					: GetWidgetLocalBounds(Panel_HandTray.Get(), Layout.PrimaryMin, Layout.PrimaryMax, 6.0, 6.0);
 				Layout.bShowFocusArrow = !(TargetCard && TargetCard->IsCardHovered());
 				Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 4.0, 4.0);
-				Layout.TitleText = TEXT("背面省精力还能消锅，甩给陈哥试试！");
-				Layout.BodyText = TEXT("腹黑背面能把锅直接甩给指定同事（悬停时对方铭牌会亮准星）。把亮起的背面【需求理解偏差】拖上去回怼陈哥！（我什么都没看见…）");
-				Layout.ActionHintText = TEXT("▲ 拖动亮起的背面【需求理解偏差】向上打出");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Back side saves SAN & dumps Blame -- aim at Chad!"),
+					TEXT("背面省精力还能消锅，甩给陈哥试试！"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Shady backs target a peer directly (their desk badge flashes a crosshair on hover). Drag the lit [Spec Mismatch Fix] back up to clap back at Chad!"),
+					TEXT("腹黑背面能把锅直接甩给指定同事（悬停时对方铭牌会亮准星）。把亮起的背面【需求理解偏差】拖上去回怼陈哥！（我什么都没看见…）"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT("^ Drag the lit [Spec Mismatch Fix] back upward"),
+					TEXT("▲ 拖动亮起的背面【需求理解偏差】向上打出"));
 			}
 			break;
 
 		case EShiftTutorialStep::P2_ShiftDefuse:
-			Layout.StepPillText = TEXT("入职培新 2/3 · 赔笑拆弹");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 2/3 - DEFUSE"), TEXT("入职培新 2/3 · 赔笑拆弹"));
 			Layout.bUseAngryHR = true;
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_BottomDock && Panel_BottomDock->Size_ShiftKeycap) ? static_cast<const UWidget*>(Panel_BottomDock->Size_ShiftKeycap.Get()) : static_cast<const UWidget*>(Panel_BottomDock.Get()),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
 			Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 4.0, 4.0);
-			Layout.TitleText = TEXT("坏了！陈哥抓到把柄要拉总监对峙！");
-			Layout.BodyText = TEXT("甩锅被抓现行千万别头铁硬刚！再按一次 [SHIFT] 光速赔笑给台阶——保住一段收益，还能帮陈哥消 1 格锅并当场化解怨念拆弹！");
-			Layout.ActionHintText = TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，赔笑拆弹！");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("Uh oh! Chad pulled meeting receipts to verify with Vance!"),
+				TEXT("糟了！陈哥翻出会议录音要找王总核对！"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Never double down when they hold receipts! Press [SHIFT] to give an out -- keep Round 1 gains, clear 1 pot on Chad, and wipe his grudge!"),
+				TEXT("对方手里有凭证时千万别硬顶！再按一次 [SHIFT] 顺势给个台阶——保住一段收益，还能帮陈哥消 1 格锅并当场化解怨念！"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT("[!] Press [SHIFT] or click the lit keycap to defuse!"),
+				TEXT("⚡ 按键盘 [SHIFT] 或点击亮起键帽，给台阶拆弹！"));
 			break;
 
+		case EShiftTutorialStep::P3_TryMismatch:
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - READ THE ROOM"), TEXT("入职培新 3/3 · 辨别切题"));
+			Layout.bUseAngryHR = false;
+			if (bIsDraggingCardNow)
+			{
+				Layout.bPassThroughAllInput = true;
+				Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 12.0, 12.0);
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Release to test an [OFF-TOPIC!] bounce!"),
+					TEXT("松手体验一次「答非所问」退牌！"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Monday retries are free -- drop this [PUSH] card into the [NOISE] ping and see what happens~"),
+					TEXT("周一全程无损，大胆把这张【推进】牌丢进【横事】对话里看看会发生什么~"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT(">> Release over the lit zone to test bounce"),
+					TEXT("● 移至亮起区域松手体验退牌"));
+			}
+			else
+			{
+				const UShiftCardWidget* TargetCard = Panel_HandTray
+					? Panel_HandTray->FindCardWidgetByCardId(Subsystem->GetTutorialTargetCardId())
+					: nullptr;
+				Layout.bHasPrimaryHole = TargetCard
+					? GetHandCardFaceBounds(TargetCard, Layout.PrimaryMin, Layout.PrimaryMax, 4.0, 4.0)
+					: GetWidgetLocalBounds(Panel_HandTray.Get(), Layout.PrimaryMin, Layout.PrimaryMax, 6.0, 6.0);
+				Layout.bShowFocusArrow = !(TargetCard && TargetCard->IsCardHovered());
+				Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("My turn to test you! Try playing off-topic first"),
+					TEXT("最后一关由我出题！先试试「答非所问」"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Top-left shows my [NOISE] audit ping, while lit [Core Tech Refactor] is tagged [PUSH]. Monday bounces are free -- drag it up once to see!"),
+					TEXT("看左上角我发的是【横事】考勤核查，而亮起的【底层架构赋能】标着【推进】——周一答偏无损，先故意拖上去试一次！"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT("^ Drag [Core Tech Refactor] up to test a bounce"),
+					TEXT("▲ 把亮起的【底层架构赋能】向上拖出体验退牌"));
+			}
+			break;
+
+		case EShiftTutorialStep::P3_Beat_Mismatch:
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - TYPES & ANY"), TEXT("入职培新 3/3 · 切题与通用牌"));
+			Layout.bUseAngryHR = true;
+			Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 6.0, 6.0);
+			Layout.bHasSecondaryHole = GetWidgetLocalBounds(
+				(Panel_HandTray && Panel_HandTray->Box_HandArea) ? static_cast<const UWidget*>(Panel_HandTray->Box_HandArea.Get()) : static_cast<const UWidget*>(Panel_HandTray.Get()),
+				Layout.SecondaryMin, Layout.SecondaryMax, 6.0, 6.0);
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("See? Off-topic cards bounce right back!"),
+				TEXT("就是这样！对不上诉求就会被原路退回"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Events fall into [PUSH / FIRE / NOISE], while [ANY] cards fit every slot! Monday shows tags with free retries; from Tuesday on, tags vanish and misfires cost Blame~"),
+				TEXT("职场事件分【推进 / 翻车 / 横事】三类，标着【通用】的牌随时能出！周一帮你贴着事项备忘贴且答偏无损，周二起撤贴就要看清群消息应对，答偏会记过作废哦~"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT(">> Click anywhere or press [Space / SHIFT] for RMB flip"),
+				TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 学右键单张翻牌"));
+			break;
+
+		case EShiftTutorialStep::P3_RightClickFlip:
+		{
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - RMB FLIP"), TEXT("入职培新 3/3 · 右键单翻"));
+			Layout.bUseAngryHR = false;
+			const UShiftCardWidget* TargetCard = Panel_HandTray
+				? Panel_HandTray->FindCardWidgetByCardId(Subsystem->GetTutorialTargetCardId())
+				: nullptr;
+			Layout.bHasPrimaryHole = TargetCard
+				? GetHandCardFaceBounds(TargetCard, Layout.PrimaryMin, Layout.PrimaryMax, 4.0, 4.0)
+				: GetWidgetLocalBounds(Panel_HandTray.Get(), Layout.PrimaryMin, Layout.PrimaryMax, 6.0, 6.0);
+			Layout.bShowFocusArrow = !(TargetCard && TargetCard->IsCardHovered());
+			Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("Want to flip just one card? Try [Right-Click]!"),
+				TEXT("不想整手一起翻？试试右键单张翻牌！"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Besides flipping your whole hand with [SHIFT], [Right-Click] any card to flip it solo and compare front vs back stats before you play!"),
+				TEXT("除了按 [SHIFT] 全手翻面，对任意手牌点【鼠标右键】还能单独翻开这一张，方便随时对比正反收益再决定怎么出！"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT("Right-click the lit [HR Compliance Form] to single-flip"),
+				TEXT("右键点击亮起的【应对人事抽查】，体验单张翻面"));
+			break;
+		}
+
 		case EShiftTutorialStep::P3_FreeRelevant:
-			Layout.StepPillText = TEXT("入职培新 3/3 · 切题实战");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - LIVE MATCH"), TEXT("入职培新 3/3 · 切题实战"));
 			if (Subsystem->IsMismatchBeatActive())
 			{
 				Layout.bPassThroughAllInput = true;
 				Layout.bUseAngryHR = true;
 				Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
-				Layout.TitleText = TEXT("哈！这就是周一【不切题无损容错】");
-				Layout.BodyText = TEXT("技术推进牌答不了突发人事核查哦！周一答偏会无损退回原牌并给线索，周二起答偏就会扣黑锅补抽啦~");
-				Layout.ActionHintText = TEXT("… 稍候退回原牌后，换张切题或通用牌再试");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Off-topic! Try a [NOISE] or [ANY] card instead"),
+					TEXT("答非所问啦！换张【横事】或【通用】牌吧"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Monday misfires bounce free with a clue; Tuesday onward without tags, wrong plays void and add Blame~"),
+					TEXT("周一答偏会无损退回原牌并给线索，周二起撤掉便签答偏就会真扣黑锅啦~"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT("... Wait for bounce, then play a matching or ANY card"),
+					TEXT("… 稍候退回原牌后，换张切题或通用牌再试"));
 			}
 			else if (bIsDraggingCardNow)
 			{
 				Layout.bPassThroughAllInput = true;
 				Layout.bUseAngryHR = false;
 				Layout.bHasPrimaryHole = GetActiveDialogueBounds(Layout.PrimaryMin, Layout.PrimaryMax, 12.0, 12.0);
-				Layout.TitleText = TEXT("松手提交你的应对！");
-				Layout.BodyText = TEXT("若牌面不切题，周一会无损退回并给出事件线索。");
-				Layout.ActionHintText = TEXT("● 移至上方区域松手出牌");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Release to submit your reply!"),
+					TEXT("松手提交你的应对！"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("You can even press [SHIFT] mid-drag to flip sides in midair!"),
+					TEXT("拖动途中也能随时按 [SHIFT] 空中翻面调整态度！"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT(">> Release above the tray to play"),
+					TEXT("● 移至上方区域松手出牌"));
 			}
 			else
 			{
@@ -4573,39 +5649,60 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					Layout.PrimaryMax = HandMax;
 				}
 				Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
-				Layout.TitleText = TEXT("最后一关由我出题！看准【横事】挑切题牌");
-				Layout.BodyText = TEXT("这是突发考勤合规核查，手牌里混了不切题的技术卡（如底层架构赋能）。现在完全放手：自由按 [SHIFT] 选表/里态，拖张切题牌来应对！");
-				Layout.ActionHintText = TEXT("▲ 挑一张切题或通用手牌，向上拖出应对");
+				Layout.TitleText = ShiftLoc::Str(
+					TEXT("Nice! Now pick a [NOISE] or [ANY] card to respond"),
+					TEXT("学会啦！现在选张【横事】或【通用】牌应对吧"));
+				Layout.BodyText = ShiftLoc::Str(
+					TEXT("Flip with [SHIFT] or [RMB] anytime, then drag [HR Compliance Form] or an [ANY] card up to reply!"),
+					TEXT("按 [SHIFT] 整手翻或【右键】单翻任意手牌，挑一张【应对人事抽查】或【通用】牌向上拖出应对！"));
+				Layout.ActionHintText = ShiftLoc::Str(
+					TEXT("^ Drag a [NOISE] or [ANY] card upward"),
+					TEXT("▲ 挑一张【横事】或【通用】牌，向上拖出应对"));
 			}
 			break;
 
 		case EShiftTutorialStep::P3_ReadToneKeep:
-			Layout.StepPillText = TEXT("入职培新 3/3 · 察言观色");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - READ THE TONE"), TEXT("入职培新 3/3 · 察言观色"));
 			Layout.bUseAngryHR = false;
 			Layout.bPassThroughAllInput = true; // P3 放开自由抉择，允许点顺着说或试错按 SHIFT
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_ChoiceDeck && Panel_ChoiceDeck->Btn_KeepOption) ? static_cast<const UWidget*>(Panel_ChoiceDeck->Btn_KeepOption.Get()) : static_cast<const UWidget*>(Panel_ChoiceDeck.Get()),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
 			Layout.bHasSecondaryHole = GetActiveDialogueBounds(Layout.SecondaryMin, Layout.SecondaryMax, 3.0, 3.0);
-			Layout.TitleText = TEXT("慢着！读准语气，千万别无脑按 SHIFT！");
-			Layout.BodyText = TEXT("仔细看上方回复：对方现在很受用或已顺着你的话接招，这时选【顺着说】才能稳拿奖励；乱按 SHIFT 反而会撞枪口！");
-			Layout.ActionHintText = TEXT("✓ 点击亮起【顺着说】按钮 或 按 [Space] 稳拿奖励");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("Wait! Read her tone -- don't mash [SHIFT] blindly!"),
+				TEXT("慢着！读准语气，千万别无脑按 SHIFT！"));
+			Layout.BodyText = ShiftLoc::Str(
+				TEXT("Look at the reply above: she's happy or playing right along! Click [PLAY ALONG] to lock the reward; blind [SHIFT] flips backfire!"),
+				TEXT("仔细看上方回复：对方现在很受用或已顺着你的话接招，这时选【顺着说】才能稳拿奖励；乱按 SHIFT 反而会撞枪口！"));
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT("[OK] Click [PLAY ALONG] or press [Space] to claim reward"),
+				TEXT("✓ 点击亮起【顺着说】按钮 或 按 [Space] 稳拿奖励"));
 			break;
 
 		case EShiftTutorialStep::P4_Beat_Slacking:
 		{
 			const int32 TodayKPITarget = Subsystem->GetCurrentDailyKPITarget();
-			Layout.StepPillText = TEXT("培新结业 · 摸鱼大法");
+			Layout.StepPillText = ShiftLoc::Str(TEXT("GRADUATED - SLACK OFF PASS"), TEXT("培新结业 · 摸鱼大法"));
 			Layout.bUseAngryHR = false;
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_HandTray && Panel_HandTray->Size_EndCard) ? static_cast<const UWidget*>(Panel_HandTray->Size_EndCard.Get()) : static_cast<const UWidget*>(Panel_HandTray ? Panel_HandTray->Btn_EndPhase.Get() : nullptr),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);
-			Layout.TitleText = TEXT("入职培新结业！记住右侧【摸鱼】逃生口");
-			Layout.BodyText = FString::Printf(
-				TEXT("精力见底或手牌卡手时，点右侧【摸鱼】（或按 [Space]）可回精力并整手重洗新牌（周三起高压冲刺摸鱼会多背1锅）！冲刺今日 KPI %d/%d 吧~"),
-				TodayKPITarget,
-				TodayKPITarget);
-			Layout.ActionHintText = TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 正式自由上班！");
+			Layout.TitleText = ShiftLoc::Str(
+				TEXT("Training done! Remember [SLACK OFF] on the right"),
+				TEXT("入职培新结业！记住右侧【摸鱼】逃生口"));
+			Layout.BodyText = ShiftLoc::IsEN()
+				? FString::Printf(
+					TEXT("Low on SAN or stuck with bricked cards? Click [SLACK OFF] (or press [Space]) to recover SAN & redraw (adds +1 Blame from Wed). Go hit KPI %d/%d!"),
+					TodayKPITarget,
+					TodayKPITarget)
+				: FString::Printf(
+					TEXT("精力见底或手牌卡手时，点右侧【摸鱼】（或按 [Space]）可回精力并整手重洗新牌（周三起高压冲刺摸鱼会多背1锅）！冲刺今日 KPI %d/%d 吧~"),
+					TodayKPITarget,
+					TodayKPITarget);
+			Layout.ActionHintText = ShiftLoc::Str(
+				TEXT(">> Click anywhere or press [Space / SHIFT] to start work!"),
+				TEXT("▶ 点击任意处 或 按 [Space / SHIFT] 正式自由上班！"));
 			break;
 		}
 

@@ -1,5 +1,6 @@
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
@@ -38,16 +39,65 @@ namespace ShiftUIThemeInternal
 		}
 	}
 
-	static bool ContainsNonSeatedTitle(const FString& Combined)
+	static bool IsAsciiAlphaNum(TCHAR C)
 	{
-		return Combined.Contains(TEXT("HR")) ||
+		return (C >= TEXT('A') && C <= TEXT('Z'))
+			|| (C >= TEXT('a') && C <= TEXT('z'))
+			|| (C >= TEXT('0') && C <= TEXT('9'));
+	}
+
+	static bool ContainsAsciiWord(const FString& Haystack, const TCHAR* Word)
+	{
+		const int32 WordLen = Word ? FCString::Strlen(Word) : 0;
+		if (WordLen <= 0 || Haystack.Len() < WordLen)
+		{
+			return false;
+		}
+		int32 SearchStart = 0;
+		while (SearchStart <= Haystack.Len() - WordLen)
+		{
+			const int32 Idx = Haystack.Find(Word, ESearchCase::IgnoreCase, ESearchDir::FromStart, SearchStart);
+			if (Idx == INDEX_NONE)
+			{
+				return false;
+			}
+			const bool bLeftOk = (Idx == 0) || !IsAsciiAlphaNum(Haystack[Idx - 1]);
+			const int32 EndIdx = Idx + WordLen;
+			const bool bRightOk = (EndIdx >= Haystack.Len()) || !IsAsciiAlphaNum(Haystack[EndIdx]);
+			if (bLeftOk && bRightOk)
+			{
+				return true;
+			}
+			SearchStart = Idx + 1;
+		}
+		return false;
+	}
+
+	static bool ContainsHRTitle(const FString& Combined)
+	{
+		return ContainsAsciiWord(Combined, TEXT("HR")) ||
+			ContainsAsciiWord(Combined, TEXT("Brenda")) ||
+			Combined.Contains(TEXT("People Ops"), ESearchCase::IgnoreCase) ||
 			Combined.Contains(TEXT("人事")) ||
-			Combined.Contains(TEXT("行政")) ||
+			Combined.Contains(TEXT("行政"));
+	}
+
+	static bool ContainsBossTitle(const FString& Combined)
+	{
+		return ContainsAsciiWord(Combined, TEXT("Director")) ||
+			ContainsAsciiWord(Combined, TEXT("Boss")) ||
+			ContainsAsciiWord(Combined, TEXT("VP")) ||
+			ContainsAsciiWord(Combined, TEXT("Vance")) ||
 			Combined.Contains(TEXT("老板")) ||
 			Combined.Contains(TEXT("总监")) ||
 			Combined.Contains(TEXT("主管")) ||
 			Combined.Contains(TEXT("组长")) ||
 			Combined.Contains(TEXT("领导"));
+	}
+
+	static bool ContainsNonSeatedTitle(const FString& Combined)
+	{
+		return ContainsHRTitle(Combined) || ContainsBossTitle(Combined);
 	}
 }
 
@@ -67,6 +117,16 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	if (!PixelFontAsset)
 	{
 		PixelFontAsset = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/F_ShiftPixel_Font.F_ShiftPixel_Font"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	// 1.1 英文比例像素字体
+	if (!PixelFontAsset_EN)
+	{
+		PixelFontAsset_EN = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/Font_ShiftPixel_EN.Font_ShiftPixel_EN"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	if (!PixelFontAsset_EN)
+	{
+		PixelFontAsset_EN = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/F_ShiftPixel_EN.F_ShiftPixel_EN"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
 	// 2. 角色头像 (7 张低锅常态 + 7 张高锅破防/暴怒态 = 14 张 128x128)
@@ -178,6 +238,12 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(UI_SpotlightScrim, TEXT("/Game/UI/PixelArt/T_UI_SpotlightScrim.T_UI_SpotlightScrim"));
 	TryLoadTexture(UI_TitleLogo_Normal, TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Normal.T_UI_TitleLogo_Normal"));
 	TryLoadTexture(UI_TitleLogo_Dark,   TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Dark.T_UI_TitleLogo_Dark"));
+	TryLoadTexture(UI_TitleLogo_Normal_EN, TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Normal_EN.T_UI_TitleLogo_Normal_EN"));
+	TryLoadTexture(UI_TitleLogo_Dark_EN,   TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Dark_EN.T_UI_TitleLogo_Dark_EN"));
+	TryLoadTexture(Poster_Align_ZH, TEXT("/Game/Art/Stage3D/Textures/T_Poster_Align.T_Poster_Align"));
+	TryLoadTexture(Poster_Align_EN, TEXT("/Game/Art/Stage3D/Textures/T_Poster_Align_EN.T_Poster_Align_EN"));
+	TryLoadTexture(Poster_KPI_ZH,   TEXT("/Game/Art/Stage3D/Textures/T_Poster_KPI.T_Poster_KPI"));
+	TryLoadTexture(Poster_KPI_EN,   TEXT("/Game/Art/Stage3D/Textures/T_Poster_KPI_EN.T_Poster_KPI_EN"));
 	for (int32 CardNum = 1; CardNum <= 14; ++CardNum)
 	{
 		const FName CardKey(*FString::Printf(TEXT("card_%02d"), CardNum));
@@ -248,6 +314,8 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadSound(SFX_UIConfirm,      TEXT("/Game/Audio/SFX/SW_SFX_UIConfirm.SW_SFX_UIConfirm"));
 	TryLoadSound(SFX_DayVictory,     TEXT("/Game/Audio/SFX/SW_SFX_DayVictory.SW_SFX_DayVictory"));
 	TryLoadSound(SFX_GameOver,       TEXT("/Game/Audio/SFX/SW_SFX_GameOver.SW_SFX_GameOver"));
+	TryLoadSound(SFX_ShiftCharge,    TEXT("/Game/Audio/SFX/SW_SFX_ShiftCharge.SW_SFX_ShiftCharge"));
+	TryLoadSound(SFX_ComboBonus,     TEXT("/Game/Audio/SFX/SW_SFX_ComboBonus.SW_SFX_ComboBonus"));
 }
 
 USoundBase* UShiftUIThemeDataAsset::ResolveFeedbackSFX(EShiftFeedbackCue Cue) const
@@ -285,6 +353,14 @@ void UShiftUIThemeDataAsset::PlayFeedbackCueSFX(const UObject* WorldContextObjec
 		return;
 	}
 
+	// [V5] Balatro 式连准音高爬升（每连准 +1 半音，上限 +4 半音，无反噬时生效）
+	const int32 PitchSteps = (!CueData.bIsBackfire && CueData.ComboCount >= 2)
+		? FMath::Clamp(CueData.ComboCount - 1, 0, 4)
+		: 0;
+	const float ComboPitchMul = (PitchSteps > 0)
+		? FMath::Pow(2.0f, static_cast<float>(PitchSteps) / 12.0f)
+		: 1.0f;
+
 	switch (CueData.Cue)
 	{
 	case EShiftFeedbackCue::CardPlaySnap:
@@ -302,7 +378,8 @@ void UShiftUIThemeDataAsset::PlayFeedbackCueSFX(const UObject* WorldContextObjec
 		}
 		else
 		{
-			PlaySoundSlot2D(WorldContextObject, SFX_KeepReply, 0.92f, CueData.bIsDarkTarget ? 1.05f : 1.0f);
+			const float BasePitch = CueData.bIsDarkTarget ? 1.04f : 1.0f;
+			PlaySoundSlot2D(WorldContextObject, SFX_KeepReply, 0.92f, BasePitch * ComboPitchMul);
 		}
 		break;
 
@@ -311,8 +388,13 @@ void UShiftUIThemeDataAsset::PlayFeedbackCueSFX(const UObject* WorldContextObjec
 		break;
 
 	case EShiftFeedbackCue::ConfrontationShift:
-		PlaySoundSlot2D(WorldContextObject, SFX_ShiftObjection, 1.0f, 1.0f);
+	{
+		const float ChargeBoost = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
+		const float Vol = 1.0f + 0.16f * ChargeBoost;
+		const float Pitch = ComboPitchMul * (1.0f - 0.05f * ChargeBoost);
+		PlaySoundSlot2D(WorldContextObject, SFX_ShiftObjection, Vol, Pitch);
 		break;
+	}
 
 	case EShiftFeedbackCue::BlameSpike:
 		PlaySoundSlot2D(WorldContextObject, SFX_BlameHit, 0.82f, FMath::FRandRange(0.95f, 1.06f));
@@ -417,34 +499,63 @@ UShiftUIThemeDataAsset* UShiftUIThemeDataAsset::LoadOrCreateDefaultTheme(UObject
 	return Theme;
 }
 
+UObject* UShiftUIThemeDataAsset::GetActivePixelFont() const
+{
+	if (ShiftLoc::IsEN() && PixelFontAsset_EN)
+	{
+		return PixelFontAsset_EN.Get();
+	}
+	return PixelFontAsset.Get();
+}
+
+UTexture2D* UShiftUIThemeDataAsset::GetActiveTitleLogo(bool bDarkMode) const
+{
+	if (ShiftLoc::IsEN())
+	{
+		UTexture2D* EnLogo = bDarkMode ? UI_TitleLogo_Dark_EN.Get() : UI_TitleLogo_Normal_EN.Get();
+		if (EnLogo)
+		{
+			return EnLogo;
+		}
+	}
+	return bDarkMode ? UI_TitleLogo_Dark.Get() : UI_TitleLogo_Normal.Get();
+}
+
 EShiftColleagueId UShiftUIThemeDataAsset::ResolveSpeakerColleagueId(
 	const FString& SpeakerName,
 	const FString& SpeakerRole) const
 {
+	using namespace ShiftUIThemeInternal;
+
 	const FString Combined = SpeakerName + TEXT(" ") + SpeakerRole;
 
-	// 1. 优先精确匹配三位在座同事姓名/昵称与专属身份词
-	if (Combined.Contains(TEXT("小李")) || Combined.Contains(TEXT("实习")))
+	// 1. 优先精确匹配三位在座同事姓名/昵称与专属身份词（兼容中英文）
+	if (Combined.Contains(TEXT("小李")) || Combined.Contains(TEXT("实习")) ||
+		ContainsAsciiWord(Combined, TEXT("Leo")) || ContainsAsciiWord(Combined, TEXT("Intern")))
 	{
 		return EShiftColleagueId::Li;
 	}
-	if (Combined.Contains(TEXT("老张")) || Combined.Contains(TEXT("张哥")) || Combined.Contains(TEXT("外包")))
+	if (Combined.Contains(TEXT("老张")) || Combined.Contains(TEXT("张哥")) || Combined.Contains(TEXT("外包")) ||
+		ContainsAsciiWord(Combined, TEXT("Hank")) || ContainsAsciiWord(Combined, TEXT("Contractor")) || ContainsAsciiWord(Combined, TEXT("Vendor")))
 	{
 		return EShiftColleagueId::Zhang;
 	}
-	if (Combined.Contains(TEXT("陈哥")) || Combined.Contains(TEXT("王哥")))
+	if (Combined.Contains(TEXT("陈哥")) || Combined.Contains(TEXT("王哥")) ||
+		ContainsAsciiWord(Combined, TEXT("Chad")))
 	{
 		return EShiftColleagueId::Chen;
 	}
 
-	// 2. 排除明确的非在座高层与 HR/行政（防止如“产品总监”被误判为陈哥）
-	if (ShiftUIThemeInternal::ContainsNonSeatedTitle(Combined))
+	// 2. 排除明确的非在座高层与 HR/行政（防止如“产品总监”/“Product Director”被误判为陈哥/Chad）
+	if (ContainsNonSeatedTitle(Combined))
 	{
 		return EShiftColleagueId::None;
 	}
 
-	// 3. 职级写“产品”（如“产品经理”）兜底归属陈哥
-	if (Combined.Contains(TEXT("产品")))
+	// 3. 职级写“产品”/“Product”/“PM”兜底归属陈哥/Chad
+	if (Combined.Contains(TEXT("产品")) ||
+		ContainsAsciiWord(Combined, TEXT("Product")) ||
+		ContainsAsciiWord(Combined, TEXT("PM")))
 	{
 		return EShiftColleagueId::Chen;
 	}
@@ -495,12 +606,11 @@ UTexture2D* UShiftUIThemeDataAsset::ResolveSpeakerAvatar(
 	UTexture2D* HRTex   = (bStressedOrAngry && Spr_HR_Angry)   ? Spr_HR_Angry.Get()   : Spr_HR.Get();
 
 	const FString Combined = SpeakerName + TEXT(" ") + SpeakerRole;
-	if (Combined.Contains(TEXT("HR")) || Combined.Contains(TEXT("人事")) || Combined.Contains(TEXT("行政")))
+	if (ShiftUIThemeInternal::ContainsHRTitle(Combined))
 	{
 		return HRTex;
 	}
-	if (Combined.Contains(TEXT("老板")) || Combined.Contains(TEXT("总监")) || Combined.Contains(TEXT("主管")) ||
-		Combined.Contains(TEXT("组长")) || Combined.Contains(TEXT("领导")))
+	if (ShiftUIThemeInternal::ContainsBossTitle(Combined))
 	{
 		return BossTex;
 	}

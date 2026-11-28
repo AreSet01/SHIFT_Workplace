@@ -1,0 +1,30 @@
+---,TriggerType,DayIndex,LineOrder,ReactivePriority,TriggerColleagueId,TriggerThreshold,ChapterSubtitle,Speaker,SpeakerName,SpeakerRole,bAngryExpression,LineText,DarkThoughtText,FallbackSpeakerIfLeft,FallbackLineIfLeft
+day1_010_hr,ScheduledDay,0,10,100,None,0,全栈接盘侠,HR,HR姐姐,人事专员,False,欢迎咱们新入职的全栈！左边是实习生小李，右边是驻场老张，那头是产品陈哥。头一天刚接手，桌角我给你留了几张事项备忘贴方便认门~,,Chen,
+day1_015_li,ScheduledDay,0,15,100,None,0,全栈接盘侠,Li,小李,校招新人,False,前辈好呀~ 我刚来还在熟悉环境，核心代码不敢乱碰，平时帮前辈整理下周报和汇报材料打打下手还行！后面还得请前辈多带带我~,,Chen,
+day1_020_zhang,ScheduledDay,0,20,100,None,0,全栈接盘侠,Zhang,老张,驻场开发,False,欢迎新同事。老系统跑了好几年逻辑比较深，平时迭代紧也没留多少文档，有需要直接看源码最准。我这边主要盯二期维保单，新需求就多仰仗你了。,,Chen,
+day1_025_chen,ScheduledDay,0,25,100,None,0,全栈接盘侠,Chen,陈哥,产品经理,False,欢迎全栈老师！我是产品老陈，这次工期紧，咱们小步快跑沟通从简，方案细节我随时直接找你对齐。下午四点我约了外部合作方碰头，尽量那之前提测哈！,,Chen,
+day1_030_boss,ScheduledDay,0,30,100,None,0,全栈接盘侠,Boss,王总监,部门总监,False,人到齐了正好！周五下午要向集团做大版本阶段汇报，核心支付全链路这五天必须稳稳跑通，各端衔接谁都别掉链子。,,Chen,
+day1_040_player,ScheduledDay,0,40,100,None,0,全栈接盘侠,Player,我,超级全栈,False,请王总和各位放心！前后端联调和环境发布我一并盯紧，保证按排期把版本稳稳交付！,（一个只挑汇报材料做，一个拿维保单挡箭，一个嘴上说见合作方、桌底下健身包拉链都没拉严……合着脏活全留给我兜底是吧？）,Chen,
+day2_010_hr,ScheduledDay,1,10,100,None,0,需求大挪移,HR,HR姐姐,人事专员,False,周二早安~ 昨天看你交接得挺顺利，入职第一天的事项备忘贴我就先撤掉啦。今天起各组需求直接走大群，回消息前多留个心眼哦~,,Chen,
+day2_020_chen,ScheduledDay,1,20,100,None,0,需求大挪移,Chen,陈哥,产品经理,False,早啊各位！昨晚结合最新业务反馈，我把主流程交互重新梳理了一版，体验能顺不少。原型晚点再补，全栈老师你先按咱们刚聊的新思路调一下？,,Chen,
+day2_030_zhang,ScheduledDay,1,30,100,None,0,需求大挪移,Zhang,老张,驻场开发,True,这块底层牵扯好几个历史链路，动起来风险不小，而且也没列在本期驻场排期里。你们先评估着，我出去接个维保方的电话。,,Chen,老张昨天突然撤场交接都没留全，历史模块这块今天怕是得全仰仗全栈老师一肩挑了~
+day2_040_player,ScheduledDay,1,40,100,None,0,需求大挪移,Player,我,超级全栈,False,没问题陈哥，上下游接口影响面我先拉个清单，评估完马上按新口径推进！,（管他把推倒重做叫“重新梳理”呢，昨天定稿那版飞书纪要我可顺手截了图，待会儿谁认账还不一定呢。）,Chen,
+day3_010_hr,ScheduledDay,2,10,100,None,0,周中大高压,HR,HR姐姐,人事专员,False,周中早安~ 今天季度 360 互评和考勤核对赶在一块儿了，王总上午刚调了各组的线上问题台账，大家手头的事可得盯紧点呀~,,Chen,
+day3_020_li,ScheduledDay,2,20,100,None,0,周中大高压,Li,小李,校招新人,False,前辈~ 昨天跑通的那组数据我顺手汇总进阶段汇报材料里啦，不过压测补录那几张明细表我还不太会导，能不能劳烦前辈帮忙收个尾呀？,,HR,小李办完离职手续后，组里平时汇总材料和跑腿对接的杂事暂时没人分担，大家这几天多担待一下哈~
+day3_040_player,ScheduledDay,2,40,100,None,0,周中大高压,Player,我,超级全栈,False,谢谢 HR 姐提醒，明细表交给我来补就行，小李你先把汇报材料格式核对好！,（现成的亮眼数据顺手填进自己材料里，费工夫的压测表倒全留给我……行，看今晚谁留下来补漏。）,Chen,
+day4_010_boss,ScheduledDay,3,10,100,None,0,决战前夜,Boss,王总监,部门总监,True,离明天的集团终审只剩最后一天了！今天下班前必须完成封版回归，哪个环节在演示前出岔子，季度绩效直接按事故处理。,,Chen,
+day4_020_chen,ScheduledDay,3,20,100,None,0,决战前夜,Chen,陈哥,产品经理,False,王总放心，汇报 PPT 框架我已经搭好了，业务侧价值点全都提炼到位——接下来只要研发侧接口稳住不出波动，明天演示肯定出彩！,,Chen,
+day4_040_player,ScheduledDay,3,40,100,None,0,决战前夜,Player,我,超级全栈,False,收到王总！今天全链路回归和监控告警我全程盯着，确保明天的演示环境万无一失！,（先把功劳框进 PPT 里，再把线上风险提前划给研发是吧？今晚谁也别想拍拍屁股准点溜。）,Chen,
+day5_010_boss,ScheduledDay,4,10,100,None,0,终局渡劫日,Boss,王总监,部门总监,False,集团领导今天下午巡场听汇报！把最后这六个时段稳稳盯下来，今晚六点半全组准时收工过周末，都把精神绷紧了！,,Chen,
+day5_020_li,ScheduledDay,4,20,100,None,0,终局渡劫日,Li,小李,校招新人,False,终于熬到周五啦前辈！今天演示环境千万稳住呀，我下午还得拿这次项目总结去参加转正预答辩，晚上约了同学聚餐庆祝呢~,,Zhang,总算熬到周五了，只要今天别出线上事故惊动驻场经理，晚上大家都能消停下班。
+day5_040_player,ScheduledDay,4,40,100,None,0,终局渡劫日,Player,我,超级全栈,False,就差临门一脚了，今天所有发布节点我逐一复核，保证本周圆满收官！,（熬完最后这六个时段就解脱了——谁再敢暗戳戳甩活过来，我连本带利全给他退回去！）,Chen,
+override_day5_both_left,FridayBothColleaguesLeft,4,20,5,None,2,终局渡劫日,Chen,陈哥,产品经理,True,小李和老张全都提桶跑路了，整排工位就剩咱俩大眼瞪小眼……今天终审求你稳着点，别把我逼急了找总监告状！,,HR,
+reactive_left_multi,ColleaguesLeftMultiple,-1,35,10,None,2,,HR,HR姐姐,人事专员,True,早会点个名……那边工位一下空了两张，交接手续走得急，剩下的排期大家今天得多分担点了。,,Boss,
+reactive_left_li,ColleagueNewlyLeft,-1,35,20,Li,0,,Chen,陈哥,产品经理,False,诶，小李那边工位清空了？昨晚走之前还在大群发了长篇离职感言……那平时对接跑腿的细碎活，今天只能劳烦全栈老师多费心咯~,,HR,
+reactive_left_zhang,ColleagueNewlyLeft,-1,35,21,Zhang,0,,Boss,王总监,部门总监,True,老张昨天突然办完撤场，手头那摊历史模块交接文档都没留全，你是全栈，今天先把这块空缺顶上！,,HR,
+reactive_left_any,ColleagueNewlyLeft,-1,35,29,None,0,,HR,HR姐姐,人事专员,False,昨天刚有位同事办完手续离岗，旁边工位还空着呢，大家平时沟通协作多注意方式方法呀~,,Boss,
+reactive_overtime,YesterdayOvertime,-1,35,30,None,0,,Li,小李,校招新人,False,前辈早呀，看您今天脸色有点憔悴，昨晚是不是忙到挺晚？昨晚我走的时候看您正专注就没敢打扰，给您带了包速溶咖啡放桌角啦~,,HR,看门禁记录你昨晚走得挺晚呀，今天气色不太好，手头事项注意排下优先级，别太透支身体了~
+reactive_high_blame,HighPlayerBlame,-1,35,40,None,5,,HR,HR姐姐,人事专员,True,会前私下给你提个醒：王总那边的异常台账上最近记了你快满页了，今天千万稳妥点，别再撞枪口上啦。,,Boss,
+reactive_cover_li,YesterdayCoverShift,-1,35,50,Li,0,,Li,小李,校招新人,True,前辈……昨晚为了把收尾回归测试跑完，我在工位守到快十一点，今天眼皮直打架，那些琐碎活您今天可别再派给我啦~,,HR,
+reactive_cover_zhang,YesterdayCoverShift,-1,35,51,Zhang,0,,Zhang,老张,驻场开发,True,昨晚怕维保考核单亮红灯，我硬着头皮留下来查了半宿日志才把隐患兜住。今天我可得缓口气，新麻烦别往我这边引了。,,HR,
+reactive_cover_chen,YesterdayCoverShift,-1,35,52,Chen,0,,Chen,陈哥,产品经理,False,兄弟，昨晚我找王总同步进展，结果被留下来追问了一晚上方案细节，等于顺带替你把压力扛了！今天需求微调可要多配合我哈~,,HR,

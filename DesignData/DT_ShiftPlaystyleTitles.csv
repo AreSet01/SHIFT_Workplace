@@ -1,0 +1,16 @@
+---,Priority,OutcomeFilter,bRequireEnergyZero,bRequireNearLimitOrSecondWind,MinTotalKPI,MinShiftCount,MinBlamePassCount,MaxBlamePassCount,MinSlackCount,MinCoverShiftCount,MinColleaguesLeft,MaxColleaguesLeft,TitleText
+lose_overwork_kpi,10,DefeatOnly,True,False,20,-1,-1,-1,-1,-1,-1,-1,【猝死卷王·福报燃尽】
+lose_overwork,20,DefeatOnly,True,False,-1,-1,-1,-1,-1,-1,-1,-1,【燃尽耗材·急诊常客】
+lose_no_blame_pass,30,DefeatOnly,False,False,-1,-1,-1,0,-1,-1,-1,-1,【纯良背锅侠·HR最爱】
+lose_team_wipe,40,DefeatOnly,False,False,-1,-1,-1,-1,-1,-1,2,-1,【同归于尽·团灭发动机】
+lose_default,90,DefeatOnly,False,False,-1,-1,-1,-1,-1,-1,-1,-1,【毕业校友·大礼包得主】
+win_zero_blame_saint,105,VictoryOnly,False,False,-1,-1,-1,0,-1,-1,-1,-1,【职场圣人·零甩锅传说】
+win_lone_survivor,110,VictoryOnly,False,False,-1,-1,-1,-1,-1,-1,2,-1,【孤勇者·全员跑路幸存者】
+win_science_master,120,VictoryOnly,False,False,-1,-1,10,-1,-1,5,-1,-1,【科学分锅大师·端水宗师】
+win_blame_master,130,VictoryOnly,False,False,-1,-1,8,-1,-1,-1,-1,-1,【甩锅宗师·不粘锅人柱力】
+win_shift_actor,140,VictoryOnly,False,False,-1,8,-1,-1,-1,-1,-1,-1,【变脸影帝·川剧嫡传】
+win_slacking_king,150,VictoryOnly,False,False,-1,-1,-1,-1,6,-1,-1,-1,【带薪摸鱼王·茶水间战神】
+win_kpi_machine,160,VictoryOnly,False,False,36,-1,-1,-1,-1,-1,-1,-1,【年度卷王·人形KPI永动机】
+win_team_glue,170,VictoryOnly,False,False,-1,-1,-1,-1,-1,4,-1,0,【职场端水大师·团队粘合剂】
+win_clutch,180,VictoryOnly,False,True,-1,-1,-1,-1,-1,-1,-1,-1,【极限卡点生还者】
+win_default,900,VictoryOnly,False,False,-1,-1,-1,-1,-1,-1,-1,-1,【老练职场油条·稳健渡劫】

@@ -162,9 +162,43 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables")
 	TObjectPtr<UDataTable> PerkTable;
 
-	/** 可选：每日早会小剧场外部配表覆盖槽（留空时自动启用内置五天递进剧本） */
+	/** 每日早会小剧场配表（五天主线 + 动态局势彩蛋，默认自动加载 /Game/Table/DT_ShiftMorningStory） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables")
 	TObjectPtr<UDataTable> MorningStoryTable;
+
+	/** 富文本关键词自动高亮词库配表（默认自动加载 /Game/Table/DT_ShiftRichKeywords） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables")
+	TObjectPtr<UDataTable> RichKeywordTable;
+
+	/** 单局结局/周报打法称号评定配表（默认自动加载 /Game/Table/DT_ShiftPlaystyleTitles） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables")
+	TObjectPtr<UDataTable> PlaystyleTitleTable;
+
+	// 英文配表槽位（当语言切换为 English 时优先使用；空时自动回退 /Game/Table/EN/DT_Shift*_EN） //
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> ColleagueTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> ReplyTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> CardTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> EventTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> PerkTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> MorningStoryTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> RichKeywordTable_EN;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shift|DataTables|EN")
+	TObjectPtr<UDataTable> PlaystyleTitleTable_EN;
 
 	// 运行时缓冲 //
 	// 从表中读取出来然后游戏时存储
@@ -184,25 +218,26 @@ public:
 	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Shift|RunTimeCache")
 	TArray<FShiftMorningLineDefinition> MorningStoryLines;
 
+	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Shift|RunTimeCache")
+	TArray<FShiftRichKeywordRule> RichKeywords;
+
+	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Shift|RunTimeCache")
+	TArray<FShiftPlaystyleTitleDefinition> PlaystyleTitles;
+
 	// 对应的卡牌
 	TMap<FName, TArray<FShiftReplyBranch>> ReplyGroups;
 
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Shift|Data")
 	void LoadOrInitData();
 
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Shift|Data")
-	void InitMinimalTestStubData();
-
-	// 初始化默认 17 条每日下班锦囊池（未配置 PerkTable 时直接生效）
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Shift|Data")
-	void InitDefaultPerkPool();
-
-	// 初始化默认五天「大版本冲刺周」早会小剧场剧本（未配置 MorningStoryTable 时直接生效）
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Shift|Data")
-	void InitDefaultMorningStoryPool();
-
-	// 查询指定工作日（0~4）的早会主线台词（按 LineOrder 升序排列）
+	// 查询指定工作日（0~4）的早会固定主线台词（按 LineOrder 升序排列）
 	void GetMorningStoryLinesForDay(int32 InDayIndex, TArray<FShiftMorningLineDefinition>& OutLines) const;
+
+	// 查询早会动态局势彩蛋候选行（按 ReactivePriority 升序排列）
+	void GetMorningReactiveLines(TArray<FShiftMorningLineDefinition>& OutLines) const;
+
+	// 查询指定触发类型与日期的早会特殊替身行（如周五双人离职彩蛋）
+	bool FindMorningOverrideLine(EShiftMorningTriggerType TriggerType, int32 InDayIndex, FShiftMorningLineDefinition& OutLine) const;
 
 	// 查询卡牌的定义
 	UFUNCTION(BlueprintPure, Category = "Shift|Data")
@@ -210,6 +245,9 @@ public:
 	// 查询同事的定义
 	UFUNCTION(BlueprintPure, Category = "Shift|Data")
 	bool GetColleagueDefinition(EShiftColleagueId ColleagueId, FShiftColleagueDefinition& OutDef) const;
+	// 按怨念负面枚举反查对应同事定义
+	UFUNCTION(BlueprintPure, Category = "Shift|Data")
+	bool GetColleagueDefinitionByDebuff(EShiftColleagueDebuffType DebuffType, FShiftColleagueDefinition& OutDef) const;
 	// 查询锦囊的定义
 	UFUNCTION(BlueprintPure, Category = "Shift|Data")
 	bool GetPerkDefinition(FName PerkId, FShiftPerkDefinition& OutDef) const;
@@ -217,6 +255,9 @@ public:
 	void GetEventsByType(EShiftEventType Type, TArray<FShiftEventDefinition>& OutEvents) const;
 	// 查询回复的分支池
 	void GetReplyBranchesByGroup(FName ReplyGroupId, TArray<FShiftReplyBranch>& OutBranches) const;
+	// 获取富文本高亮规则与结局称号规则缓存
+	const TArray<FShiftRichKeywordRule>& GetRichKeywords() const { return RichKeywords; }
+	const TArray<FShiftPlaystyleTitleDefinition>& GetPlaystyleTitles() const { return PlaystyleTitles; }
 
 	// --- 按工作日索引（0=周一 .. 4=周五）查询动态难度参数 ---
 	UFUNCTION(BlueprintPure, Category = "Shift|Rules|DailyScaling")

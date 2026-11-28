@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -20,6 +21,8 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Framework/Text/TextLayout.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Styling/SlateBrush.h"
 #include "Styling/SlateColor.h"
 
@@ -63,51 +66,71 @@ namespace ShiftChoicePanelInternal
 		const bool bPlayerGained = (Delta.KPI > 0) || (Delta.Blame < 0) || (Delta.Energy > 0);
 		const bool bEnergyDrainOnly = !bPlayerBackfired && !bPlayerGained && (Delta.Energy < 0);
 
-		const TCHAR* ReactionQuote = TEXT("平稳过关！");
+		const TCHAR* ReactionQuote = ShiftLoc::Pick(TEXT("Clean clear!"), TEXT("平稳过关！"));
 		if (bShifted)
 		{
 			if (bPlayerBackfired)
 			{
-				ReactionQuote = TEXT("糟了，当场变脸撞枪口上了…");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Oof -- that backfired right on the spot..."),
+					TEXT("糟了，当场变脸撞枪口上了…"));
 			}
 			else if (bSoothedColleague)
 			{
-				ReactionQuote = TEXT("险险圆了回来，顺手给同事消了火！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Nice save -- and cooled your teammate down!"),
+					TEXT("险险圆了回来，顺手给同事消了火！"));
 			}
 			else if (bBlamedColleague)
 			{
-				ReactionQuote = TEXT("完美反转甩锅，深藏功与名！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Clean blame pivot -- not a scratch on you!"),
+					TEXT("完美反转甩锅，深藏功与名！"));
 			}
 			else if (bPlayerGained)
 			{
-				ReactionQuote = TEXT("当场变脸大成功，这波血赚！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Huge shift -- that paid off big time!"),
+					TEXT("当场变脸大成功，这波血赚！"));
 			}
 			else
 			{
-				ReactionQuote = TEXT("极限变脸糊弄过去了！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Clutch bluff -- somehow they bought it!"),
+					TEXT("极限变脸糊弄过去了！"));
 			}
 		}
 		else
 		{
 			if (bPlayerBackfired && bBlamedColleague)
 			{
-				ReactionQuote = TEXT("两边不讨好，场面有点失控…");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Worst of both worlds -- things got messy..."),
+					TEXT("两边不讨好，场面有点失控…"));
 			}
 			else if (bPlayerBackfired)
 			{
-				ReactionQuote = TEXT("完蛋，还是吃亏背锅了…");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Ouch -- ate the blame after all..."),
+					TEXT("完蛋，还是吃亏背锅了…"));
 			}
 			else if (bEnergyDrainOnly)
 			{
-				ReactionQuote = TEXT("累是累了点，好歹稳住了！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Tiring, sure, but kept it together!"),
+					TEXT("累是累了点，好歹稳住了！"));
 			}
 			else if (bPlayerGained)
 			{
-				ReactionQuote = TEXT("稳了，顺着演这波不亏！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Solid -- playing along paid off!"),
+					TEXT("稳了，顺着演这波不亏！"));
 			}
 			else
 			{
-				ReactionQuote = TEXT("波澜不惊，平安过关！");
+				ReactionQuote = ShiftLoc::Pick(
+					TEXT("Smooth sailing -- got through cleanly!"),
+					TEXT("波澜不惊，平安过关！"));
 			}
 		}
 
@@ -125,7 +148,7 @@ namespace ShiftChoicePanelInternal
 		}
 		if (Clean.IsEmpty())
 		{
-			return FString(TEXT("顺着发送 [Space]"));
+			return ShiftLoc::Str(TEXT("Play As Is [Space]"), TEXT("顺着发送 [Space]"));
 		}
 		if (!Clean.Contains(TEXT("Space"), ESearchCase::IgnoreCase))
 		{
@@ -188,7 +211,10 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		&& Btn_ShiftOption && Btn_ShiftOption->IsVisible() && Btn_ShiftOption->GetIsEnabled();
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_KeepOption, bKeepActive, 1.02f);
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ShiftOption, bShiftActive, 1.08f);
-	const bool bKeepPressed = bKeepActive && Btn_KeepOption->IsPressed();
+	const APlayerController* OwningPC = GetOwningPlayer();
+	const bool bPhysSpaceDown = OwningPC &&
+		(OwningPC->IsInputKeyDown(EKeys::SpaceBar) || OwningPC->IsInputKeyDown(EKeys::Enter));
+	const bool bKeepPressed = bKeepActive && (Btn_KeepOption->IsPressed() || bPhysSpaceDown);
 	const float TargetKeep = (bKeepActive && Btn_KeepOption->IsHovered() && !bKeepPressed) ? 1.0f : 0.0f;
 	if (bKeepPressed != bLastKeepPressed)
 	{
@@ -210,7 +236,7 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	const bool bConfirmActive = Panel_ResultReveal && Panel_ResultReveal->IsVisible()
 		&& Btn_ConfirmResult && Btn_ConfirmResult->IsVisible() && Btn_ConfirmResult->GetIsEnabled();
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ConfirmResult, bConfirmActive, 1.04f);
-	const bool bConfirmPressed = bConfirmActive && Btn_ConfirmResult->IsPressed();
+	const bool bConfirmPressed = bConfirmActive && (Btn_ConfirmResult->IsPressed() || bPhysSpaceDown);
 	const float TargetConfirm = (bConfirmActive && Btn_ConfirmResult->IsHovered() && !bConfirmPressed) ? 1.0f : 0.0f;
 	if (bConfirmPressed != bLastConfirmPressed)
 	{
@@ -398,7 +424,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			Txt_KeepKeyTag->SetVisibility(ESlateVisibility::HitTestInvisible);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_KeepKeyTag,
-				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+				ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
 				ShiftPixelStyle::FontSizeXS,
 				FVector2D(1.0f, 1.0f));
 		}
@@ -458,7 +484,9 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		if (Txt_KeepOptionSay)
 		{
 			FString KeepSayLine = !KeepSayClean.IsEmpty()
-				? FString::Printf(TEXT("「%s」"), *KeepSayClean)
+				? (ShiftLoc::IsEN()
+					? FString::Printf(TEXT("\"%s\""), *KeepSayClean)
+					: FString::Printf(TEXT("「%s」"), *KeepSayClean))
 				: FallbackLabel;
 			if (!bHasKeyChip)
 			{
@@ -472,7 +500,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			Txt_KeepOptionSay->SetVisibility(ESlateVisibility::HitTestInvisible);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_KeepOptionSay,
-				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+				ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
 				ShiftPixelStyle::FontSizeMD,
 				FVector2D(1.0f, 1.0f));
 		}
@@ -617,7 +645,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 				bShifted ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_ResultDetail,
-				ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+				ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
 				ShiftPixelStyle::FontSizeMD,
 				FVector2D(1.0f, 1.0f));
 			Txt_ResultDetail->SetLineHeightPercentage(1.32f);
@@ -714,7 +742,7 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 {
 	using namespace ShiftChoicePanelInternal;
 
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D SmShadow(1.0f, 1.0f);
 
 	// 1. V3.5：面板外框全态保持透明无内边距，去除多余漫画外框
@@ -943,7 +971,9 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			WidgetTree,
 			Box_ResultChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("精力%+d"), Delta.Energy),
+			ShiftLoc::IsEN()
+				? FString::Printf(TEXT("SAN %+d"), Delta.Energy)
+				: FString::Printf(TEXT("精力%+d"), Delta.Energy),
 			Delta.Energy > 0 ? ShiftPixelStyle::PillSky() : ShiftPixelStyle::PillOrange(),
 			ChipPadding,
 			ChipGap,
@@ -958,7 +988,9 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			WidgetTree,
 			Box_ResultChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("黑锅%+d"), Delta.Blame),
+			ShiftLoc::IsEN()
+				? FString::Printf(TEXT("BLAME %+d"), Delta.Blame)
+				: FString::Printf(TEXT("黑锅%+d"), Delta.Blame),
 			Delta.Blame < 0 ? ShiftPixelStyle::PillGreen() : ShiftPixelStyle::PillRed(),
 			ChipPadding,
 			ChipGap,
@@ -981,7 +1013,7 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			ColName = ShiftPixelWidgetUtils::GetColleagueFallbackShortName(Chosen.ColleagueId);
 			if (ColName.IsEmpty())
 			{
-				ColName = TEXT("同事");
+				ColName = ShiftLoc::Str(TEXT("Peer"), TEXT("同事"));
 			}
 		}
 
@@ -989,7 +1021,9 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			WidgetTree,
 			Box_ResultChips,
 			ThemeAsset.Get(),
-			FString::Printf(TEXT("%s锅%+d"), *ColName, Chosen.ColleagueBlameChange),
+			ShiftLoc::IsEN()
+				? FString::Printf(TEXT("%s %+d"), *ColName, Chosen.ColleagueBlameChange)
+				: FString::Printf(TEXT("%s锅%+d"), *ColName, Chosen.ColleagueBlameChange),
 			ShiftPixelStyle::PillPurple(),
 			ChipPadding,
 			ChipGap,
@@ -1004,7 +1038,7 @@ void UShiftChoicePanelWidget::RebuildResultDeltaChips(
 			WidgetTree,
 			Box_ResultChips,
 			ThemeAsset.Get(),
-			TEXT("平稳无损"),
+			ShiftLoc::Str(TEXT("NO CHANGE"), TEXT("平稳无损")),
 			ShiftPixelStyle::Dim(),
 			ChipPadding,
 			ChipGap,
@@ -1083,14 +1117,22 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 		}
 
 		// 新附加的负面已直接在底部「负面」栏弹显，不重复挤占结果明细区
-		if (Clean.StartsWith(TEXT("附加")))
+		if (Clean.StartsWith(TEXT("附加")) || Clean.StartsWith(TEXT("Added"), ESearchCase::IgnoreCase))
 		{
 			continue;
 		}
 
-		if (Clean.Contains(TEXT("怨念")) || Clean.Contains(TEXT("摆烂")) || Clean.Contains(TEXT("小报告")))
+		if (Clean.Contains(TEXT("怨念")) || Clean.Contains(TEXT("摆烂")) || Clean.Contains(TEXT("小报告")) ||
+			Clean.Contains(TEXT("Grudge"), ESearchCase::IgnoreCase) ||
+			Clean.Contains(TEXT("Slacking"), ESearchCase::IgnoreCase) ||
+			Clean.Contains(TEXT("Snitch"), ESearchCase::IgnoreCase))
 		{
-			if (!Clean.Contains(TEXT("化解")))
+			const bool bCleared = Clean.Contains(TEXT("化解")) ||
+				Clean.Contains(TEXT("Cleared"), ESearchCase::IgnoreCase) ||
+				Clean.Contains(TEXT("Resolved"), ESearchCase::IgnoreCase) ||
+				Clean.Contains(TEXT("Defused"), ESearchCase::IgnoreCase) ||
+				Clean.Contains(TEXT("Soothed"), ESearchCase::IgnoreCase);
+			if (!bCleared)
 			{
 				bHasDebuffPenalty = true;
 			}
@@ -1099,16 +1141,20 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 				bHasPositiveBonus = true;
 			}
 		}
-		if (Clean.Contains(TEXT("KPI溢出")) || Clean.Contains(TEXT("抵消")) || Clean.Contains(TEXT("免耗")) ||
-			Clean.Contains(TEXT("KPI+")) || Clean.Contains(TEXT("精力+")))
+		if (Clean.Contains(TEXT("KPI溢出")) || Clean.Contains(TEXT("KPI Overflow"), ESearchCase::IgnoreCase) ||
+			Clean.Contains(TEXT("抵消")) || Clean.Contains(TEXT("Offset"), ESearchCase::IgnoreCase) ||
+			Clean.Contains(TEXT("免耗")) || Clean.Contains(TEXT("Free"), ESearchCase::IgnoreCase) ||
+			Clean.Contains(TEXT("KPI+"), ESearchCase::IgnoreCase) || Clean.Contains(TEXT("精力+")) ||
+			Clean.Contains(TEXT("SAN+"), ESearchCase::IgnoreCase))
 		{
 			bHasPositiveBonus = true;
 		}
 
 		// 压缩成单行极短因果句，避免「->」跨行断裂和多余括号嵌套
-		if (Clean.StartsWith(TEXT("【")))
+		if (Clean.StartsWith(TEXT("【")) || Clean.StartsWith(TEXT("[")))
 		{
-			const int32 CloseIdx = Clean.Find(TEXT("】"));
+			const TCHAR* CloseDelim = Clean.StartsWith(TEXT("【")) ? TEXT("】") : TEXT("]");
+			const int32 CloseIdx = Clean.Find(CloseDelim);
 			if (CloseIdx > 1)
 			{
 				const FString Tag = Clean.Mid(1, CloseIdx - 1);
@@ -1116,14 +1162,21 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 				Body.RemoveFromStart(TEXT("："));
 				Body.RemoveFromStart(TEXT(":"));
 				Body.TrimStartAndEndInline();
-				Body.ReplaceInline(TEXT("耗精翻倍("), TEXT("精力 "));
-				Body.ReplaceInline(TEXT("得KPI-1("), TEXT("KPI "));
-				Body.ReplaceInline(TEXT("背锅加码("), TEXT("黑锅 "));
-				Body.ReplaceInline(TEXT("->"), TEXT(" 变 "));
-				Body.RemoveFromEnd(TEXT(")"));
-				Body.ReplaceInline(TEXT("转化自身黑锅"), TEXT("消锅 "));
-				Body.ReplaceInline(TEXT("结转明日KPI"), TEXT("明日KPI "));
-				Clean = FString::Printf(TEXT("%s：%s"), *Tag, *Body);
+				if (!ShiftLoc::IsEN())
+				{
+					Body.ReplaceInline(TEXT("耗精翻倍("), TEXT("精力 "));
+					Body.ReplaceInline(TEXT("得KPI-1("), TEXT("KPI "));
+					Body.ReplaceInline(TEXT("背锅加码("), TEXT("黑锅 "));
+					Body.ReplaceInline(TEXT("->"), TEXT(" 变 "));
+					Body.RemoveFromEnd(TEXT(")"));
+					Body.ReplaceInline(TEXT("转化自身黑锅"), TEXT("消锅 "));
+					Body.ReplaceInline(TEXT("结转明日KPI"), TEXT("明日KPI "));
+					Clean = FString::Printf(TEXT("%s：%s"), *Tag, *Body);
+				}
+				else
+				{
+					Clean = FString::Printf(TEXT("%s: %s"), *Tag, *Body);
+				}
 			}
 		}
 
@@ -1166,7 +1219,7 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 		(bHasPositiveBonus && !bHasDebuffPenalty) ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassHighlight()));
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 		Txt_CausalBreakdown,
-		ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+		ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
 		ShiftPixelStyle::FontSizeSM,
 		FVector2D(1.0f, 1.0f));
 }

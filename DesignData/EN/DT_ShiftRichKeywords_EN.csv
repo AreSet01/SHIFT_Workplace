@@ -1,0 +1,98 @@
+---,Keyword,StyleTag,SortOrder
+kw_001,pointing fingers,warn,10
+kw_002,Contractor Hank,col,20
+kw_003,cloud recording,warn,30
+kw_004,360 peer review,kw,40
+kw_005,partner billing,kw,50
+kw_006,Incident Owner,warn,60
+kw_007,tail latencies,warn,70
+kw_008,SQL injection,warn,80
+kw_009,StackOverflow,warn,90
+kw_010,Core checkout,kw,100
+kw_011,502 timeouts,warn,110
+kw_012,badge export,warn,120
+kw_013,blame-tennis,warn,130
+kw_014,force-pushed,warn,140
+kw_015,merge rights,warn,150
+kw_016,white screen,warn,160
+kw_017,return-offer,kw,170
+kw_018,smoke checks,kw,180
+kw_019,badge audit,warn,190
+kw_020,code freeze,warn,200
+kw_021,post-mortem,warn,210
+kw_022,Core Values,kw,220
+kw_023,iced coffee,kw,230
+kw_024,iced lattes,kw,240
+kw_025,integration,kw,250
+kw_026,Intern Leo,col,260
+kw_027,Needs Work,warn,270
+kw_028,audit logs,warn,280
+kw_029,rush-merge,warn,290
+kw_030,screenshot,warn,300
+kw_031,Notion doc,kw,310
+kw_032,cross-team,kw,320
+kw_033,happy path,kw,330
+kw_034,slow query,kw,340
+kw_035,smoke test,kw,350
+kw_036,throughput,kw,360
+kw_037,deduction,warn,370
+kw_038,git blame,warn,380
+kw_039,recording,warn,390
+kw_040,vaporware,warn,400
+kw_041,bandwidth,kw,410
+kw_042,hype reel,kw,420
+kw_043,lifesaver,kw,430
+kw_044,one-pager,kw,440
+kw_045,ownership,kw,450
+kw_046,deadline,warn,460
+kw_047,recorded,warn,470
+kw_048,stalling,warn,480
+kw_049,checkout,kw,490
+kw_050,refactor,kw,500
+kw_051,sharding,kw,510
+kw_052,timecard,kw,520
+kw_053,tracking,kw,530
+kw_054,PM Chad,col,540
+kw_055,clipped,warn,550
+kw_056,dropped,warn,560
+kw_057,Workday,kw,570
+kw_058,backlog,kw,580
+kw_059,gateway,kw,590
+kw_060,metrics,kw,600
+kw_061,retreat,kw,610
+kw_062,staging,kw,620
+kw_063,standup,kw,630
+kw_064,synergy,kw,640
+kw_065,intern,col,650
+kw_066,snitch,warn,660
+kw_067,unpaid,warn,670
+kw_068,Docker,kw,680
+kw_069,Notion,kw,690
+kw_070,canary,kw,700
+kw_071,deploy,kw,710
+kw_072,legacy,kw,720
+kw_073,outage,kw,730
+kw_074,blame,warn,740
+kw_075,wiped,warn,750
+kw_076,Slack,kw,760
+kw_077,audit,kw,770
+kw_078,pivot,kw,780
+kw_079,Chad,col,790
+kw_080,Hank,col,800
+kw_081,502s,warn,810
+kw_082,nuke,warn,820
+kw_083,trap,warn,830
+kw_084,Demo,kw,840
+kw_085,Jira,kw,850
+kw_086,Zoom,kw,860
+kw_087,Leo,col,870
+kw_088,502,warn,880
+kw_089,SLA,warn,890
+kw_090,OKR,kw,900
+kw_091,ROI,kw,910
+kw_092,p99,kw,920
+kw_093,P0,warn,930
+kw_094,HR,kw,940
+kw_095,PR,kw,950
+kw_096,QA,kw,960
+kw_097,VP,kw,970

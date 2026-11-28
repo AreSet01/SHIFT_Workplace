@@ -12,6 +12,7 @@ class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class USizeBox;
 class UTextBlock;
+class UVerticalBox;
 
 /**
  * 全屏模态弹窗遮罩基类（对应 WBP_ModalOverlay，主框宽度 700px）：
@@ -87,6 +88,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_ReturnToTitleLabel;
 
+	/** [V5.1] DaySummary 结构化结算分层容器（挂载于 Txt_ModalBody 正下方，非 DaySummary 自动折叠） */
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> Box_DaySummaryPanel;
+
 	float ConfirmBtnHoverAlpha = 0.0f;
 	bool bLastConfirmPressed = false;
 	float ReturnBtnHoverAlpha = 0.0f;
@@ -94,6 +99,11 @@ private:
 
 	UShiftGameSubsystem* GetShiftSubsystem() const;
 	void EnsureEndingReturnButtonCreated();
+	void EnsureDaySummaryPanelCreated();
+	void RebuildStructuredDaySummary(const FShiftModalData& Modal);
+	void RebuildStructuredEndingReport(const FShiftModalData& Modal);
+	void RebuildStructuredBoomReport(const FShiftModalData& Modal);
+	UTexture2D* ResolveModalIcon(uint8 IconEnumVal) const;
 	void ApplyStaticChromeAndTypography();
 	void UpdateConfirmHoverVisuals();
 	void RebuildModalSprites(const UShiftGameSubsystem* Subsystem, const FShiftModalData& Modal);

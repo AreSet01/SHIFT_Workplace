@@ -4,6 +4,14 @@
 #include "Engine/DataTable.h"
 #include "ShiftTypes.generated.h"
 
+// 界面与数据表语言
+UENUM(BlueprintType)
+enum class EShiftLanguage : uint8
+{
+	English = 0 UMETA(DisplayName = "English"),
+	ChineseSimplified = 1 UMETA(DisplayName = "简体中文")
+};
+
 // 同事ID
 UENUM(BlueprintType)
 enum class EShiftColleagueId : uint8
@@ -97,6 +105,14 @@ struct FShiftFeedbackCueData
 	/** 是否变脸反噬（霸气反转后实际被领导加锅，触发落地后的喜剧反差微抖） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bIsBackfire = false;
+
+	/** [V5] 二段 [SHIFT] 长按蓄力拍桌强度（0.0 = 快点常规，0.0~1.0 = 蓄力满格，仅放大演出/震动/音效） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ChargeAlpha = 0.0f;
+
+	/** [V5] 当前「职场顺风」连准计数（驱动音高爬升、连击徽章与庆祝粒子加量） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ComboCount = 0;
 };
 
 // 同事日终顶班效果类型（在数据表中配置，驱动日终结算逻辑）
@@ -136,6 +152,16 @@ struct FShiftStateAttribute
 		Blame += Other.Blame;
 		return *this;
 	}
+};
+
+// 同事被甩锅后的怨念负面（每人对应一种针对玩家的短期负面，触发一次或赔笑拆弹即解除）
+UENUM(BlueprintType)
+enum class EShiftColleagueDebuffType : uint8
+{
+	None = 0 UMETA(DisplayName = "无"),
+	Li_DoubleEnergyLoss UMETA(DisplayName = "小李怨念：下次精力减少翻倍"),
+	Zhang_ReduceKPIGain UMETA(DisplayName = "老张摆烂：下次KPI增加-1"),
+	Chen_ExtraBlameGain UMETA(DisplayName = "陈哥小报告：下次黑锅增加+1")
 };
 
 // 定义同事
@@ -182,6 +208,30 @@ struct FShiftColleagueDefinition : public FTableRowBase
 	// 当 CoverShiftEffectType == ModifyPlayerAttributes 时应用的玩家属性增益（例如消 1 格黑锅：{0, 0, -1}）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FShiftStateAttribute CoverShiftBonus;
+
+	// 被甩锅后挂给玩家的怨念负面类型
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftColleagueDebuffType DebuffType = EShiftColleagueDebuffType::None;
+
+	// 怨念负面标题（如「小李怨念」「老张摆烂」「陈哥小报告」）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DebuffTitle;
+
+	// 怨念底栏简短规则标签（如「下次耗精翻倍」「下次得KPI-1」「下次背锅+1」）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DebuffShortRule;
+
+	// 怨念负面悬停详细说明
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DebuffDesc;
+
+	// 挂上怨念时的白板回显短提示（如「附加【小李怨念】：下次耗精翻倍」）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DebuffGrantToast;
+
+	// 卡面悬停预警短句（如「小李怨念:本牌耗精翻倍」）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText DebuffCardHint;
 };
 
 // 当前同事实例的一个状态
@@ -223,6 +273,12 @@ struct FShiftReplyChoice
 	// 同事的背锅值变化
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 ColleagueBlameChange = 0;
+	// 同级冲突反噬时上司/HR 空降定责的发言人名称（留空则沿用原回应人）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText InterjectSpeakerName;
+	// 同级冲突反噬时上司/HR 空降定责的直接喊话（非空时于 ShiftResult 切换至左侧职聊窗定责）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText InterjectQuote;
 };
 // 选项分支
 USTRUCT(BlueprintType)
@@ -246,6 +302,8 @@ struct FShiftReplyBranch : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FShiftReplyChoice ShiftOption;
 
+	// 运行时缓存的 DataTable RowName，用于语言切换时精确重水合当前分支
+	FName BranchRowName;
 };
 // 卡牌的单面定义
 USTRUCT(BlueprintType)
@@ -261,6 +319,9 @@ struct FShiftCardSide
 	// 详细描述
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FText CardDesc;
+	// 卡面悬停/拖拽展示的 1~2 行精炼短句（留空时自动回退 CardDesc）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText ConciseDesc;
 	// 甩锅目标
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	EShiftColleagueId TargetColleagueId = EShiftColleagueId::None;
@@ -317,6 +378,9 @@ struct FShiftEventDefinition : public FTableRowBase
 	// 详细的对话内容
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FText DialogueText;
+	// 气泡/职聊窗默认折叠态展示的 1~2 行精炼核心句（留空或与 DialogueText 相同时直接展示全文并隐藏展开提示）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText ConciseText;
 	// 原生惩罚，点硬抗的默认变换
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FShiftStateAttribute RawPunish;
@@ -353,6 +417,9 @@ struct FShiftChoiceTimeInteraction
 	// 当前随机抽中的回应分支
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FShiftReplyBranch CurrentBranch;
+	// 当前抽中分支在 DataTable 中的 RowName
+	UPROPERTY()
+	FName CurrentBranchRowName;
 	// 最终变量与否
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bChoseShiftFace = false;
@@ -360,6 +427,61 @@ struct FShiftChoiceTimeInteraction
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FShiftReplyChoice ChosenResult;
 };
+// [V5.1] 日终结算卡片与胶囊语义色档
+UENUM(BlueprintType)
+enum class EShiftSummaryTone : uint8
+{
+	Neutral = 0 UMETA(DisplayName = "中性"),
+	Positive    UMETA(DisplayName = "正面收益"),
+	Warning     UMETA(DisplayName = "预警提醒"),
+	Danger      UMETA(DisplayName = "高压惩罚")
+};
+
+USTRUCT(BlueprintType)
+struct FShiftSummaryChip
+{
+	GENERATED_BODY();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText Label;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftSummaryTone Tone = EShiftSummaryTone::Neutral;
+};
+
+USTRUCT(BlueprintType)
+struct FShiftDaySummaryRow
+{
+	GENERATED_BODY();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftSummaryTone RowTone = EShiftSummaryTone::Neutral;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftSummaryChip> Chips;
+};
+
+USTRUCT(BlueprintType)
+struct FShiftDaySummaryColleagueStatus
+{
+	GENERATED_BODY();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftColleagueId ColleagueId = EShiftColleagueId::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText BadgeText;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftSummaryTone Tone = EShiftSummaryTone::Neutral;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHighlighted = false;
+};
+
 // 模态弹窗展示数据
 USTRUCT(BlueprintType)
 struct FShiftModalData
@@ -377,6 +499,69 @@ struct FShiftModalData
 	// 底部交互提示
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FText FooterPrompt;
+
+	/** [V5.1] DaySummary 结构化结算视图数据（非空时启用清晰分层卡片 + 头像状态签 + 明日变动胶囊） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHasStructuredDaySummary = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText PlayerStatusBadge;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftSummaryTone PlayerStatusTone = EShiftSummaryTone::Neutral;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftDaySummaryColleagueStatus> ColleagueStatuses;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftDaySummaryRow> SummaryRows;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText TomorrowHeader;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftSummaryChip> TomorrowChips;
+
+	/** [V5.2] 三大结局（Victory / Overwork / Dismissal）2x3 像素图标战报结构化数据 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHasStructuredEndingReport = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText EndingVerdictLine;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText EndingCareerTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftSummaryChip> EndingHighlightChips;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<uint8> EndingHighlightIcons;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FText> EndingStatValues;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FText> EndingStatLabels;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<uint8> EndingStatIcons;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<EShiftSummaryTone> EndingStatTones;
+
+	/** [V5.2] 同事破防（ColleagueBoom）图标化惩罚胶囊结构化数据 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHasStructuredBoomReport = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText BoomHeadline;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FShiftSummaryChip> BoomPunishChips;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<uint8> BoomPunishIcons;
 };
 
 // =========================================================================
@@ -494,17 +679,8 @@ struct FShiftActivePerkRuntime
 };
 
 // =========================================================================
-// 同事被甩锅后的怨念负面（每人对应一种针对玩家的短期负面，触发一次或赔笑拆弹即解除）
+// 同事被甩锅后的怨念负面运行时实例（枚举定义已前置至 FShiftColleagueDefinition 上方）
 // =========================================================================
-
-UENUM(BlueprintType)
-enum class EShiftColleagueDebuffType : uint8
-{
-	None = 0 UMETA(DisplayName = "无"),
-	Li_DoubleEnergyLoss UMETA(DisplayName = "小李怨念：下次精力减少翻倍"),
-	Zhang_ReduceKPIGain UMETA(DisplayName = "老张摆烂：下次KPI增加-1"),
-	Chen_ExtraBlameGain UMETA(DisplayName = "陈哥小报告：下次黑锅增加+1")
-};
 
 USTRUCT(BlueprintType)
 struct FShiftActiveColleagueDebuff
@@ -550,9 +726,13 @@ struct FShiftRunStats
 	/** 本局触发同事顶班总人次 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 CoverShiftCount = 0;
+
+	/** [V5] 本局最高连续精准应对（职场顺风连准）次数 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MaxComboStreak = 0;
 };
 // =========================================================================
-// 每日早会小剧场（支持内置五天递进主线 + 动态局势彩蛋 + 可选 DataTable 覆盖）
+// 每日早会小剧场（固定五天主线 + 动态局势彩蛋，统一由 DT_ShiftMorningStory 驱动）
 // =========================================================================
 
 UENUM(BlueprintType)
@@ -561,9 +741,21 @@ enum class EShiftMorningSpeaker : uint8
 	Player = 0 UMETA(DisplayName = "主角（我）"),
 	Li         UMETA(DisplayName = "实习生·小李"),
 	Zhang      UMETA(DisplayName = "驻场外包·老张"),
-	Chen       UMETA(DisplayName = "甩手产品·陈哥"),
+	Chen       UMETA(DisplayName = "产品经理·陈哥"),
 	Boss       UMETA(DisplayName = "部门总监·王总监"),
 	HR         UMETA(DisplayName = "人事·HR姐姐")
+};
+
+UENUM(BlueprintType)
+enum class EShiftMorningTriggerType : uint8
+{
+	ScheduledDay = 0             UMETA(DisplayName = "固定日程主线"),
+	ColleaguesLeftMultiple       UMETA(DisplayName = "昨日多名同事离职"),
+	ColleagueNewlyLeft           UMETA(DisplayName = "昨日指定同事离职"),
+	YesterdayOvertime            UMETA(DisplayName = "昨晚强制加班"),
+	HighPlayerBlame              UMETA(DisplayName = "自身黑锅预警"),
+	YesterdayCoverShift          UMETA(DisplayName = "昨晚指定同事顶班"),
+	FridayBothColleaguesLeft     UMETA(DisplayName = "周五双人离职替身彩蛋")
 };
 
 USTRUCT(BlueprintType)
@@ -571,15 +763,31 @@ struct FShiftMorningLineDefinition : public FTableRowBase
 {
 	GENERATED_BODY();
 
-	/** 所属工作日索引（0=周一 .. 4=周五） */
+	/** 触发类型：ScheduledDay 为固定日程主线；其余为按局势条件匹配的动态彩蛋或替身覆盖行 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftMorningTriggerType TriggerType = EShiftMorningTriggerType::ScheduledDay;
+
+	/** 所属工作日索引（0=周一 .. 4=周五；动态彩蛋填 -1 表示周二~周五通用） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 DayIndex = 0;
 
-	/** 同日台词排序值（按升序播放） */
+	/** 同日台词排序值（按升序播放；动态彩蛋默认 35，自动插在主角收尾句之前） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 LineOrder = 0;
 
-	/** 当日章节副标题（显示在顶部像素日历条，如「入职接盘侠」） */
+	/** 动态彩蛋竞争优先级（数值越小越优先，每日最多选最高优 1 条插入） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ReactivePriority = 100;
+
+	/** 动态彩蛋关联同事条件（供 ColleagueNewlyLeft / YesterdayCoverShift 匹配，None 表示通用兜底） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftColleagueId TriggerColleagueId = EShiftColleagueId::None;
+
+	/** 动态彩蛋数值门槛（如 HighPlayerBlame=5、ColleaguesLeftMultiple=2） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 TriggerThreshold = 0;
+
+	/** 当日章节副标题（显示在顶部像素日历条，如「全栈接盘侠」） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FText ChapterSubtitle;
 
@@ -617,6 +825,97 @@ struct FShiftMorningLineDefinition : public FTableRowBase
 };
 
 // =========================================================================
+// 富文本关键词自动高亮词库（对应 DT_ShiftRichKeywords）
+// =========================================================================
+
+USTRUCT(BlueprintType)
+struct FShiftRichKeywordRule : public FTableRowBase
+{
+	GENERATED_BODY();
+
+	/** 匹配关键词（大小写敏感，长词优先建议配置较小 SortOrder） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Keyword;
+
+	/** 富文本样式标签：kw（行动/重点词）、warn（危机警示词）、col（同事名）、dim（弱化词） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName StyleTag = FName(TEXT("kw"));
+
+	/** 匹配顺序（升序生效；同句最多高亮 MaxHighlights 处） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SortOrder = 100;
+};
+
+// =========================================================================
+// 单局结局/周报打法称号评定表（对应 DT_ShiftPlaystyleTitles）
+// =========================================================================
+
+UENUM(BlueprintType)
+enum class EShiftTitleOutcomeFilter : uint8
+{
+	Any = 0      UMETA(DisplayName = "胜负通用"),
+	VictoryOnly  UMETA(DisplayName = "仅通关胜利"),
+	DefeatOnly   UMETA(DisplayName = "仅失败结局")
+};
+
+USTRUCT(BlueprintType)
+struct FShiftPlaystyleTitleDefinition : public FTableRowBase
+{
+	GENERATED_BODY();
+
+	/** 判定优先级（按升序逐条匹配，命中第一条满足全部条件的行） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Priority = 100;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftTitleOutcomeFilter OutcomeFilter = EShiftTitleOutcomeFilter::Any;
+
+	/** 是否要求精力归零（过劳败局专属） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bRequireEnergyZero = false;
+
+	/** 是否要求本局触发过锁血或通关时黑锅/精力濒危 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bRequireNearLimitOrSecondWind = false;
+
+	/** 最小累计获得 KPI（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinTotalKPI = -1;
+
+	/** 最小二段变脸次数（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinShiftCount = -1;
+
+	/** 最小甩锅次数（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinBlamePassCount = -1;
+
+	/** 最大甩锅次数（-1 表示不限制，例如 0 表示全程零甩锅） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MaxBlamePassCount = -1;
+
+	/** 最小摸鱼次数（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinSlackCount = -1;
+
+	/** 最小同事顶班总人次（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinCoverShiftCount = -1;
+
+	/** 最小同事离场人数（-1 表示不限制） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MinColleaguesLeft = -1;
+
+	/** 最大同事离场人数（-1 表示不限制，例如 0 表示全员健在） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MaxColleaguesLeft = -1;
+
+	/** 评定展示称号文本（如「【科学分锅大师·端水宗师】」） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FText TitleText;
+};
+
+// =========================================================================
 // 周一前 3 阶段「HR 姐姐入职培新」新手引导状态机
 // =========================================================================
 
@@ -633,6 +932,9 @@ enum class EShiftTutorialStep : uint8
 	P2_DragBlameCard   UMETA(DisplayName = "P2 拖出背面甩锅牌"),
 	P2_ShiftDefuse     UMETA(DisplayName = "P2 二段SHIFT拆弹"),
 	P2_WaitResult      UMETA(DisplayName = "P2 等待结果确认"),
+	P3_TryMismatch     UMETA(DisplayName = "P3 强制体验答非所问"),
+	P3_Beat_Mismatch   UMETA(DisplayName = "P3 认知拍·答非所问与通用牌"),
+	P3_RightClickFlip  UMETA(DisplayName = "P3 强制体验右键单张翻牌"),
 	P3_FreeRelevant    UMETA(DisplayName = "P3 自由切题选牌"),
 	P3_ReadToneKeep    UMETA(DisplayName = "P3 二段读空气顺着说"),
 	P3_WaitResult      UMETA(DisplayName = "P3 等待结果确认"),
@@ -665,9 +967,17 @@ struct FShiftUserSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bOnboardingCompleted = false;
 
+	/** 是否已看过「软柿子惯性」首次触发时的 HR 提示横幅 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bSoftTargetTipSeen = false;
+
 	/** 是否开启每日早会小剧场对话（可在工位配置中切换开启/自动跳过） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bEnableMorningStory = true;
+
+	/** 当前游戏语言设置（默认英文） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EShiftLanguage Language = EShiftLanguage::English;
 };
 /*UI Change*/
 

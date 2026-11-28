@@ -3,6 +3,7 @@
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -59,37 +60,63 @@ namespace ShiftWhiteboardInternal
 	{
 		FString Note = StripParens(RawNote);
 		Note.RemoveFromStart(TEXT("附加"));
+		Note.RemoveFromStart(TEXT("Added"), ESearchCase::IgnoreCase);
 		Note.TrimStartAndEndInline();
 		if (Note.IsEmpty())
 		{
 			return FString();
 		}
 
-		const int32 L = Note.Find(TEXT("【"));
-		const int32 R = Note.Find(TEXT("】"));
+		int32 L = Note.Find(TEXT("【"));
+		int32 R = (L != INDEX_NONE) ? Note.Find(TEXT("】"), ESearchCase::CaseSensitive, ESearchDir::FromStart, L) : INDEX_NONE;
+		if (L == INDEX_NONE || R <= L)
+		{
+			L = Note.Find(TEXT("["));
+			R = (L != INDEX_NONE) ? Note.Find(TEXT("]"), ESearchCase::CaseSensitive, ESearchDir::FromStart, L) : INDEX_NONE;
+		}
 		if (L == INDEX_NONE || R <= L)
 		{
 			return FString::Printf(TEXT("<kw>%s</>"), *ShiftPixelWidgetUtils::EscapeRichTextMarkup(Note));
 		}
 
-		const FString Title = Note.Mid(L + 1, R - L - 1);
+		const FString Title = Note.Mid(L + 1, R - L - 1).TrimStartAndEnd();
 		FString Rest = Note.Mid(R + 1);
 		Rest.RemoveFromStart(TEXT("："));
 		Rest.RemoveFromStart(TEXT(":"));
-		Rest.ReplaceInline(TEXT("精力减少翻倍"), TEXT("耗精翻倍"));
-		Rest.ReplaceInline(TEXT("KPI收益"), TEXT("得KPI"));
-		Rest.ReplaceInline(TEXT("黑锅加码"), TEXT("背锅+1"));
-		Rest.ReplaceInline(TEXT("黑锅额外"), TEXT("背锅"));
-		Rest.ReplaceInline(TEXT("已安抚化解"), TEXT("已化解"));
-		Rest.ReplaceInline(TEXT("免除摸鱼黑锅"), TEXT("免黑锅"));
+		if (!ShiftLoc::IsEN())
+		{
+			Rest.ReplaceInline(TEXT("精力减少翻倍"), TEXT("耗精翻倍"));
+			Rest.ReplaceInline(TEXT("KPI收益"), TEXT("得KPI"));
+			Rest.ReplaceInline(TEXT("黑锅加码"), TEXT("背锅+1"));
+			Rest.ReplaceInline(TEXT("黑锅额外"), TEXT("背锅"));
+			Rest.ReplaceInline(TEXT("已安抚化解"), TEXT("已化解"));
+			Rest.ReplaceInline(TEXT("免除摸鱼黑锅"), TEXT("免黑锅"));
+		}
 		Rest.TrimStartAndEndInline();
 
-		const bool bDebuff = Title == TEXT("小李怨念") || Title == TEXT("老张摆烂") || Title == TEXT("陈哥小报告");
-		const bool bBad = bDebuff && !Rest.Contains(TEXT("化解"));
-		return FString::Printf(TEXT("<%s>%s</> %s"),
-			bBad ? TEXT("warn") : TEXT("kw"),
-			*ShiftPixelWidgetUtils::EscapeRichTextMarkup(Title),
-			*ShiftPixelWidgetUtils::EscapeRichTextMarkup(Rest));
+		const bool bDebuff =
+			Title == TEXT("小李怨念") ||
+			Title == TEXT("老张摆烂") ||
+			Title == TEXT("陈哥小报告") ||
+			Title.Contains(TEXT("Leo's Grudge"), ESearchCase::IgnoreCase) ||
+			Title.Contains(TEXT("Hank's Slacking"), ESearchCase::IgnoreCase) ||
+			Title.Contains(TEXT("Chad's Snitch"), ESearchCase::IgnoreCase) ||
+			Title.Contains(TEXT("Grudge"), ESearchCase::IgnoreCase) ||
+			Title.Contains(TEXT("Slacking"), ESearchCase::IgnoreCase) ||
+			Title.Contains(TEXT("Snitch"), ESearchCase::IgnoreCase);
+		const bool bCleared =
+			Rest.Contains(TEXT("化解")) ||
+			Rest.Contains(TEXT("Cleared"), ESearchCase::IgnoreCase) ||
+			Rest.Contains(TEXT("Resolved"), ESearchCase::IgnoreCase) ||
+			Rest.Contains(TEXT("Defused"), ESearchCase::IgnoreCase) ||
+			Rest.Contains(TEXT("Soothed"), ESearchCase::IgnoreCase);
+		const bool bBad = bDebuff && !bCleared;
+		return Rest.IsEmpty()
+			? FString::Printf(TEXT("<%s>%s</>"), bBad ? TEXT("warn") : TEXT("kw"), *ShiftPixelWidgetUtils::EscapeRichTextMarkup(Title))
+			: FString::Printf(TEXT("<%s>%s</> %s"),
+				bBad ? TEXT("warn") : TEXT("kw"),
+				*ShiftPixelWidgetUtils::EscapeRichTextMarkup(Title),
+				*ShiftPixelWidgetUtils::EscapeRichTextMarkup(Rest));
 	}
 
 	/**
@@ -100,7 +127,8 @@ namespace ShiftWhiteboardInternal
 	static FString BuildGlanceEchoMarkup(const FString& Raw)
 	{
 		TArray<FString> Segments;
-		Raw.ParseIntoArray(Segments, TEXT("｜"), true);
+		const TCHAR* Sep = Raw.Contains(TEXT("｜")) ? TEXT("｜") : TEXT("|");
+		Raw.ParseIntoArray(Segments, Sep, true);
 		if (Segments.IsEmpty())
 		{
 			return FString();
@@ -112,7 +140,16 @@ namespace ShiftWhiteboardInternal
 
 		// --- 第 1 行：结论 ---
 		FString Head = Segments[0];
-		const bool bShiftFace = Head.RemoveFromStart(TEXT("当场变脸！"));
+		bool bShiftFace = Head.RemoveFromStart(TEXT("当场变脸！"));
+		if (!bShiftFace)
+		{
+			bShiftFace = Head.RemoveFromStart(TEXT("SHIFT FACE!"), ESearchCase::IgnoreCase);
+		}
+		if (!bShiftFace)
+		{
+			bShiftFace = Head.RemoveFromStart(TEXT("SHIFT!"), ESearchCase::IgnoreCase);
+		}
+		Head.TrimStartAndEndInline();
 		TArray<FString> NoteTags;
 
 		// 「…：精力+2，黑锅+1。」这类冒号后跟数值的，拆成数值标签
@@ -151,7 +188,7 @@ namespace ShiftWhiteboardInternal
 
 		// 彻底移除 ... 硬截断：15pt 结论单行可容约 16.5 全角单位，超长时按智能均衡折行完整显示为对称两行
 		Head.TrimStartAndEndInline();
-		const FString PrefixStr = bShiftFace ? TEXT("变脸！") : TEXT("");
+		const FString PrefixStr = bShiftFace ? ShiftLoc::Str(TEXT("SHIFT! "), TEXT("变脸！")) : FString();
 		const FString FullHeadBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(PrefixStr + Head, 16.5f);
 
 		TArray<FString> HeadLines;
@@ -164,9 +201,13 @@ namespace ShiftWhiteboardInternal
 				Markup += TEXT("\n");
 			}
 			FString LineText = HeadLines[LineIdx];
-			if (LineIdx == 0 && bShiftFace && LineText.RemoveFromStart(TEXT("变脸！")))
+			const bool bMatchedPrefix = (LineIdx == 0 && bShiftFace) &&
+				(LineText.RemoveFromStart(TEXT("变脸！")) ||
+				 LineText.RemoveFromStart(TEXT("SHIFT! "), ESearchCase::IgnoreCase) ||
+				 LineText.RemoveFromStart(TEXT("SHIFT!"), ESearchCase::IgnoreCase));
+			if (bMatchedPrefix)
 			{
-				Markup += TEXT("<headwarn>变脸！</>");
+				Markup += ShiftLoc::Pick(TEXT("<headwarn>SHIFT! </>"), TEXT("<headwarn>变脸！</>"));
 			}
 			if (!LineText.IsEmpty())
 			{
@@ -178,7 +219,8 @@ namespace ShiftWhiteboardInternal
 		for (int32 SegIdx = 1; SegIdx < Segments.Num(); ++SegIdx)
 		{
 			TArray<FString> Parts;
-			Segments[SegIdx].ParseIntoArray(Parts, TEXT("、"), true);
+			const TCHAR* PartSep = Segments[SegIdx].Contains(TEXT("、")) ? TEXT("、") : TEXT(";");
+			Segments[SegIdx].ParseIntoArray(Parts, PartSep, true);
 			for (const FString& Part : Parts)
 			{
 				const FString Tag = CompactNote(Part);
@@ -196,7 +238,7 @@ namespace ShiftWhiteboardInternal
 		}
 		if (!NoteTags.IsEmpty())
 		{
-			Markup += TEXT("\n") + FString::Join(NoteTags, TEXT("  ·  "));
+			Markup += TEXT("\n") + FString::Join(NoteTags, ShiftLoc::Pick(TEXT("  |  "), TEXT("  ·  ")));
 		}
 		return Markup;
 	}
@@ -246,7 +288,9 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		if (Txt_ShiftClock)
 		{
 			Txt_ShiftClock->SetText(FText::FromString(
-				bDarkNow ? TEXT("周一 · 09:00 准备开演！") : TEXT("周一 · 09:00 待打卡")));
+				bDarkNow
+					? ShiftLoc::Pick(TEXT("Mon | 09:00 Showtime!"), TEXT("周一 · 09:00 准备开演！"))
+					: ShiftLoc::Pick(TEXT("Mon | 09:00 Clock In"), TEXT("周一 · 09:00 待打卡"))));
 			Txt_ShiftClock->SetColorAndOpacity(FSlateColor(
 				bDarkNow ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::InkDark()));
 		}
@@ -281,7 +325,9 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		if (Txt_KPIProgress)
 		{
 			Txt_KPIProgress->SetText(FText::FromString(
-				bDarkNow ? TEXT("暗面守则 · 科学分锅") : TEXT("本周目标 · 活着到周五")));
+				bDarkNow
+					? ShiftLoc::Pick(TEXT("Shady Rule: Delegate Blame"), TEXT("暗面守则 · 科学分锅"))
+					: ShiftLoc::Pick(TEXT("Goal: Survive to Friday"), TEXT("本周目标 · 活着到周五"))));
 			Txt_KPIProgress->SetColorAndOpacity(FSlateColor(
 				bDarkNow ? ShiftPixelStyle::CrimsonTag() : ShiftPixelStyle::InkDark()));
 		}
@@ -314,7 +360,9 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		}
 
 		ShowActionEcho(
-			FText::FromString(bDarkNow ? TEXT("今日目标 · 这锅甩给谁？") : TEXT("欢迎入职 · 超级全栈开工！")),
+			FText::FromString(bDarkNow
+				? ShiftLoc::Pick(TEXT("Goal: Who Eats the Blame?"), TEXT("今日目标 · 这锅甩给谁？"))
+				: ShiftLoc::Pick(TEXT("Welcome! Full-Stack on the Clock!"), TEXT("欢迎入职 · 超级全栈开工！"))),
 			bDarkNow);
 		RefreshDarkModeMagnet(bDarkNow);
 		BP_OnWhiteboardUpdated(DayIndex, CurPhase, KPI, MaxKPI, bDarkNow);
@@ -325,12 +373,11 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 	if (Txt_ShiftClock)
 	{
 		const FString PhaseText = (FlowState == EShiftFlowState::MorningStory)
-			? FString(TEXT("09:00 早会"))
+			? ShiftLoc::Str(TEXT("09:00 Standup"), TEXT("09:00 早会"))
 			: Subsystem->GetPhaseTimeText().ToString();
-		const FString ClockText = FString::Printf(
-			TEXT("%s · %s"),
-			*Subsystem->GetDayNameText().ToString(),
-			*PhaseText);
+		const FString ClockText = ShiftLoc::IsEN()
+			? FString::Printf(TEXT("%s | %s"), *Subsystem->GetDayNameText().ToString(), *PhaseText)
+			: FString::Printf(TEXT("%s · %s"), *Subsystem->GetDayNameText().ToString(), *PhaseText);
 		Txt_ShiftClock->SetText(FText::FromString(ShiftPixelWidgetUtils::SanitizePixelString(ClockText)));
 		Txt_ShiftClock->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
 	}
@@ -369,7 +416,9 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 	// 3. 当日 KPI 目标进度行（浅底深墨字，达标切深翠绿墨迹）
 	if (Txt_KPIProgress)
 	{
-		Txt_KPIProgress->SetText(FText::FromString(FString::Printf(TEXT("今日 KPI %d/%d"), KPI, MaxKPI)));
+		Txt_KPIProgress->SetText(FText::FromString(ShiftLoc::IsEN()
+			? FString::Printf(TEXT("KPI %d/%d"), KPI, MaxKPI)
+			: FString::Printf(TEXT("今日 KPI %d/%d"), KPI, MaxKPI)));
 		Txt_KPIProgress->SetColorAndOpacity(FSlateColor(
 			KPI >= MaxKPI ? ShiftPixelStyle::GreenDark() : ShiftPixelStyle::InkDark()));
 	}
@@ -471,7 +520,7 @@ void UShiftWhiteboardWidget::ShowActionEcho(const FText& EchoText, bool bIsWarni
 		Txt_EchoBanner->SetLineHeightPercentage(1.28f);
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EchoBanner,
-			ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr,
+			ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr,
 			ShiftPixelStyle::FontSizeMD,
 			FVector2D(1.0f, 1.0f));
 		Txt_EchoBanner->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -545,7 +594,7 @@ void UShiftWhiteboardWidget::EnsureRichEchoWidget()
 
 UDataTable* UShiftWhiteboardWidget::GetEchoStyle(bool bIsWarning)
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	if (CachedEchoFontAsset.Get() != FontAsset)
 	{
 		EchoStyleNormal = nullptr;
@@ -627,7 +676,7 @@ void UShiftWhiteboardWidget::ApplyStaticChrome()
 
 void UShiftWhiteboardWidget::ApplyTypography()
 {
-	const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
 	// [4A-1] 白板为浅白/暖米底面：使用深靛墨色 InkDark 且放大字号（ShiftClock 20pt / KPIProgress 15pt）提升远景可读性
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(

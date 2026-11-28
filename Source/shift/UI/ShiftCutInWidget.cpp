@@ -2,6 +2,7 @@
 #include "UI/ShiftPixelStyle.h"
 #include "UI/ShiftPixelWidgetUtils.h"
 #include "UI/ShiftUIThemeDataAsset.h"
+#include "Core/ShiftLocalization.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -22,6 +23,8 @@ namespace ShiftCutInAnimInternal
 		bool bKeepBackfire = false;
 		bool bKeepBigSuccess = false;
 		bool bMismatchFullStamp = false;
+		bool bMismatchSoftGrace = false;
+		float ChargeAlpha = 0.0f;
 	};
 
 	static TMap<TWeakObjectPtr<const UShiftCutInWidget>, FCutInFlavorState> GCutInFlavorMap;
@@ -108,7 +111,9 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 		if (Txt_StampLabel)
 		{
 			const FString LabelClean = ShiftPixelWidgetUtils::SanitizePixelString(CueData.StampLabel.ToString());
-			const FString DefaultLabel = Flavor.bKeepBackfire ? FString(TEXT("当场背锅！")) : FString(TEXT("稳健得分！"));
+			const FString DefaultLabel = Flavor.bKeepBackfire
+				? ShiftLoc::Str(TEXT("BACKFIRED!"), TEXT("当场背锅！"))
+				: ShiftLoc::Str(TEXT("NAILED IT!"), TEXT("稳健得分！"));
 			Txt_StampLabel->SetText(FText::FromString(LabelClean.IsEmpty() ? DefaultLabel : LabelClean));
 
 			FSlateFontInfo FontInfo = Txt_StampLabel->GetFont();
@@ -144,9 +149,17 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 	}
 
 	case EShiftFeedbackCue::ConfrontationShift:
+	{
+		ShiftCutInAnimInternal::FCutInFlavorState& Flavor = ShiftCutInAnimInternal::GetFlavorState(this);
+		Flavor.bKeepBackfire = CueData.bIsBackfire;
+		Flavor.bKeepBigSuccess = false;
+		Flavor.bMismatchFullStamp = false;
+		Flavor.bMismatchSoftGrace = false;
+		Flavor.ChargeAlpha = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
+
 		ActiveCue = EShiftFeedbackCue::ConfrontationShift;
 		ElapsedTime = 0.0f;
-		TotalDuration = 0.88f;
+		TotalDuration = 0.88f + 0.12f * Flavor.ChargeAlpha;
 		LinesFrameTimer = 0.0f;
 		bShowingLinesFrameB = false;
 
@@ -154,16 +167,23 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 		if (Txt_StampLabel)
 		{
 			const FString LabelClean = ShiftPixelWidgetUtils::SanitizePixelString(CueData.StampLabel.ToString());
-			Txt_StampLabel->SetText(FText::FromString(LabelClean.IsEmpty() ? FString(TEXT("当场变脸！")) : LabelClean));
-			Txt_StampLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::Red()));
+			Txt_StampLabel->SetText(FText::FromString(LabelClean.IsEmpty() ? ShiftLoc::Str(TEXT("SHIFT FACE!"), TEXT("当场变脸！")) : LabelClean));
+			FSlateFontInfo FontInfo = Txt_StampLabel->GetFont();
+			FontInfo.Size = 30.0f + 6.0f * Flavor.ChargeAlpha;
+			FontInfo.OutlineSettings.OutlineSize = 3;
+			FontInfo.OutlineSettings.OutlineColor = ShiftPixelStyle::BgDark();
+			Txt_StampLabel->SetFont(FontInfo);
+			Txt_StampLabel->SetColorAndOpacity(FSlateColor(
+				Flavor.ChargeAlpha > 0.65f ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::Red()));
 		}
 		if (Img_StampBurst)
 		{
+			const float BurstScale = 1.0f + 0.18f * Flavor.ChargeAlpha;
 			ShiftPixelWidgetUtils::ApplyCrispImage(
 				Img_StampBurst,
 				ThemeAsset ? ThemeAsset->VFX_ShiftStampBurst.Get() : nullptr,
-				FVector2D(360.0f, 176.0f),
-				FLinearColor::White);
+				FVector2D(360.0f * BurstScale, 176.0f * BurstScale),
+				Flavor.ChargeAlpha > 0.65f ? FLinearColor(1.18f, 0.96f, 0.92f, 1.0f) : FLinearColor::White);
 		}
 		SwapImpactLinesFrame(false, FLinearColor::White);
 
@@ -171,6 +191,7 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 		UpdateConfrontationShiftFrame(0.0f);
 		BP_OnCutInStarted(CueData.Cue, CueData.StampLabel);
 		break;
+	}
 
 	case EShiftFeedbackCue::MismatchReject:
 	{
@@ -183,7 +204,9 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 		ShiftCutInAnimInternal::FCutInFlavorState& Flavor = ShiftCutInAnimInternal::GetFlavorState(this);
 		Flavor.bKeepBackfire = false;
 		Flavor.bKeepBigSuccess = false;
-		Flavor.bMismatchFullStamp = CueData.bIsBackfire;
+		Flavor.bMismatchFullStamp = CueData.bIsBackfire || CueData.bIsDarkTarget;
+		Flavor.bMismatchSoftGrace = (!CueData.bIsBackfire && CueData.bIsDarkTarget);
+		Flavor.ChargeAlpha = 0.0f;
 
 		ActiveCue = EShiftFeedbackCue::MismatchReject;
 		ElapsedTime = 0.0f;
@@ -191,8 +214,8 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 
 		if (Flavor.bMismatchFullStamp)
 		{
-			// [V4.2] 真实不切题：完整红色漫画爆发大印章「答非所问！」+ 高频红色集中线 + 强红闪（早于 0.84s 切阶段前利落斩收）
-			TotalDuration = 0.70f;
+			// [V4.2 / V5] 正式不切题：深红「答非所问！」爆发印章；周一/首错软容错：暖琥珀金「答非所问！」无损退牌印章
+			TotalDuration = Flavor.bMismatchSoftGrace ? 0.66f : 0.70f;
 			LinesFrameTimer = 0.0f;
 			bShowingLinesFrameB = false;
 
@@ -200,23 +223,26 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 			if (Txt_StampLabel)
 			{
 				const FString LabelClean = ShiftPixelWidgetUtils::SanitizePixelString(CueData.StampLabel.ToString());
-				Txt_StampLabel->SetText(FText::FromString(LabelClean.IsEmpty() ? FString(TEXT("答非所问！")) : LabelClean));
+				Txt_StampLabel->SetText(FText::FromString(LabelClean.IsEmpty() ? ShiftLoc::Str(TEXT("OFF-TOPIC!"), TEXT("答非所问！")) : LabelClean));
 				FSlateFontInfo FontInfo = Txt_StampLabel->GetFont();
-				FontInfo.Size = 32.0f;
+				FontInfo.Size = Flavor.bMismatchSoftGrace ? 30.0f : 32.0f;
 				FontInfo.OutlineSettings.OutlineSize = 3;
 				FontInfo.OutlineSettings.OutlineColor = ShiftPixelStyle::BgDark();
 				Txt_StampLabel->SetFont(FontInfo);
-				Txt_StampLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
+				Txt_StampLabel->SetColorAndOpacity(FSlateColor(
+					Flavor.bMismatchSoftGrace ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::BrassHighlight()));
 			}
 			if (Img_StampBurst)
 			{
 				ShiftPixelWidgetUtils::ApplyCrispImage(
 					Img_StampBurst,
 					ThemeAsset ? ThemeAsset->VFX_ShiftStampBurst.Get() : nullptr,
-					FVector2D(376.0f, 184.0f),
-					FLinearColor(0.92f, 0.24f, 0.32f, 1.0f));
+					Flavor.bMismatchSoftGrace ? FVector2D(352.0f, 172.0f) : FVector2D(376.0f, 184.0f),
+					Flavor.bMismatchSoftGrace
+						? FLinearColor(0.96f, 0.72f, 0.24f, 1.0f)
+						: FLinearColor(0.92f, 0.24f, 0.32f, 1.0f));
 			}
-			SwapImpactLinesFrame(false, ShiftPixelStyle::Red());
+			SwapImpactLinesFrame(false, Flavor.bMismatchSoftGrace ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::Red());
 			UpdateConfrontationShiftFrame(0.0f);
 		}
 		else
@@ -372,7 +398,7 @@ void UShiftCutInWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 			{
 				LinesFrameTimer -= 0.044f;
 				bShowingLinesFrameB = !bShowingLinesFrameB;
-				SwapImpactLinesFrame(bShowingLinesFrameB, ShiftPixelStyle::Red());
+				SwapImpactLinesFrame(bShowingLinesFrameB, Flavor.bMismatchSoftGrace ? ShiftPixelStyle::BrassGold() : ShiftPixelStyle::Red());
 			}
 			UpdateConfrontationShiftFrame(ElapsedTime);
 		}
@@ -426,7 +452,7 @@ void UShiftCutInWidget::ApplyStaticVisuals()
 
 	if (Txt_StampLabel)
 	{
-		const UObject* FontAsset = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : nullptr;
+		const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_StampLabel,
 			FontAsset,
@@ -453,23 +479,26 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 	const float ExitDuration = 0.16f;
 	const float ExitStart = EffectiveDuration - ExitDuration;
 
-	// 第 1 拍 (0.00 ~ 0.13s)：高对比白/暖金闪 -> 翠绿暖金(成功) 或 绯红(逆转/踩坑/不切题)闪帧余晖
+	// 第 1 拍 (0.00 ~ 0.13s)：高对比白/暖金闪 -> 翠绿暖金(成功) 或 暖琥珀(无损退牌) 或 绯红(逆转/踩坑/正式不切题)闪帧余晖
 	if (Border_ImpactFlash)
 	{
+		const bool bSoftGraceAmber = bIsMismatchStamp && Flavor.bMismatchSoftGrace;
 		if (T < 0.036f)
 		{
 			Border_ImpactFlash->SetVisibility(ESlateVisibility::HitTestInvisible);
-			Border_ImpactFlash->SetBrushColor(bIsMismatchStamp
-				? ShiftPixelStyle::Red()
-				: (bKeepSuccess ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite()));
-			Border_ImpactFlash->SetRenderOpacity(bIsMismatchStamp ? 0.50f : (bKeepSuccess ? 0.56f : 0.68f));
+			Border_ImpactFlash->SetBrushColor(bSoftGraceAmber
+				? ShiftPixelStyle::BrassGold()
+				: (bIsMismatchStamp ? ShiftPixelStyle::Red() : (bKeepSuccess ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite())));
+			Border_ImpactFlash->SetRenderOpacity(bSoftGraceAmber ? 0.36f : (bIsMismatchStamp ? 0.50f : (bKeepSuccess ? 0.56f : 0.68f)));
 		}
 		else if (T < 0.135f)
 		{
 			const float Alpha = 1.0f - (T - 0.036f) / 0.099f;
 			Border_ImpactFlash->SetVisibility(ESlateVisibility::HitTestInvisible);
-			Border_ImpactFlash->SetBrushColor(bKeepSuccess ? ShiftPixelStyle::Lime() : ShiftPixelStyle::Red());
-			Border_ImpactFlash->SetRenderOpacity((bIsMismatchStamp ? 0.46f : (bKeepSuccess ? 0.38f : 0.44f)) * FMath::Clamp(Alpha, 0.0f, 1.0f));
+			Border_ImpactFlash->SetBrushColor(bSoftGraceAmber
+				? ShiftPixelStyle::Orange()
+				: (bKeepSuccess ? ShiftPixelStyle::Lime() : ShiftPixelStyle::Red()));
+			Border_ImpactFlash->SetRenderOpacity((bSoftGraceAmber ? 0.30f : (bIsMismatchStamp ? 0.46f : (bKeepSuccess ? 0.38f : 0.44f))) * FMath::Clamp(Alpha, 0.0f, 1.0f));
 		}
 		else
 		{
@@ -752,7 +781,7 @@ bool UShiftCutInWidget::BuildCutInWidgetTree(UWidgetTree* TargetTree, UTexture2D
 		UTextBlock* StampText = ShiftCutInInternal::FindOrConstructWidget<UTextBlock>(TargetTree, TEXT("Txt_StampLabel"));
 		if (StampText)
 		{
-			StampText->SetText(FText::FromString(TEXT("当场变脸！")));
+			StampText->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SHIFT FACE!"), TEXT("当场变脸！"))));
 			StampText->SetJustification(ETextJustify::Center);
 			if (UOverlaySlot* TxtSlot = StampOverlay->AddChildToOverlay(StampText))
 			{

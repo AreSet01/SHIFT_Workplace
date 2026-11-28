@@ -1,5 +1,6 @@
 #include "Stage3D/ShiftOfficeStageActor.h"
 #include "Core/ShiftGameSubsystem.h"
+#include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
 #include "UI/ShiftStatusBarWidget.h"
 #include "UI/ShiftUIThemeDataAsset.h"
@@ -16,10 +17,15 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstance.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -241,6 +247,7 @@ void AShiftOfficeStageActor::BeginPlay()
 	// [V3 增量] 提前初始化 3D 白板与玩家电脑状态屏 World-Space 控件并注入主题资产
 	EnsureWhiteboardWidgetReady();
 	EnsureMonitorStatusWidgetReady();
+	RefreshLocalizedStagePosters();
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -286,8 +293,41 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// 1. 平滑过渡灯光色温、爆灯脉冲与 FOV 冲击回弹
+	// [V5] 拍桌顿帧（55ms / 30ms Hitstop）：在命中瞬间短暂定格冲击峰值，让玩家真切感到敲下去的“份量”
+	if (HitstopRemaining > 0.0f)
+	{
+		HitstopRemaining = FMath::Max(0.0f, HitstopRemaining - DeltaTime);
+		return;
+	}
+
+	// [V5] 二段 [SHIFT] 长按蓄力镜头推近与低幅震颤张力
+	float TargetChargeTension = 0.0f;
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
+		{
+			if (GS->IsShiftCharging())
+			{
+				TargetChargeTension = FMath::Max(0.18f, GS->GetShiftChargeAlpha());
+			}
+		}
+	}
 	bool bNeedVisualRefresh = false;
+	if (!FMath::IsNearlyEqual(ChargeTensionAlpha, TargetChargeTension, 0.002f))
+	{
+		ChargeTensionAlpha = FMath::FInterpTo(ChargeTensionAlpha, TargetChargeTension, DeltaTime, TargetChargeTension > ChargeTensionAlpha ? 14.0f : 18.0f);
+		if (FMath::Abs(ChargeTensionAlpha - TargetChargeTension) < 0.004f)
+		{
+			ChargeTensionAlpha = TargetChargeTension;
+		}
+		bNeedVisualRefresh = true;
+	}
+	if (ChargeTensionAlpha > 0.01f)
+	{
+		ChargeTensionElapsed += DeltaTime;
+	}
+
+	// 1. 平滑过渡灯光色温、爆灯脉冲与 FOV 冲击回弹
 	const float TargetAlpha = bTargetDarkMode ? 1.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(CurrentDarkAlpha, TargetAlpha, 0.001f))
 	{
@@ -402,7 +442,10 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		const float SwayYaw = FMath::Sin(TitleSwayElapsed * TitleCameraSwaySpeed) * TitleCameraSwayYawAmp * SmoothTitleAlpha;
 		const float SwayPitch = FMath::Cos(TitleSwayElapsed * TitleCameraSwaySpeed * 0.72f) * TitleCameraSwayPitchAmp * SmoothTitleAlpha;
 
-		const FVector TargetCamLoc = InitialCameraRelativeLocation + TitlePosOffset + LookParallaxOffset + CurrentShakeOffset;
+		const FVector ChargeJitterOffset = (ChargeTensionAlpha > 0.02f)
+			? FVector(0.0f, FMath::Sin(ChargeTensionElapsed * 76.0f) * 0.65f * ChargeTensionAlpha, FMath::Cos(ChargeTensionElapsed * 62.0f) * 0.42f * ChargeTensionAlpha)
+			: FVector::ZeroVector;
+		const FVector TargetCamLoc = InitialCameraRelativeLocation + TitlePosOffset + LookParallaxOffset + CurrentShakeOffset + ChargeJitterOffset;
 		const FRotator TargetCamRot(
 			InitialCameraRelativeRotation.Pitch + TitleCameraRotationOffset.Pitch * SmoothTitleAlpha + SwayPitch + CurrentLookPitchOffset + CurrentPitchPunch,
 			InitialCameraRelativeRotation.Yaw + TitleCameraRotationOffset.Yaw * SmoothTitleAlpha + SwayYaw + CurrentLookYawOffset + CurrentYawImpulse + HorizontalHeadShakeYaw,
@@ -527,8 +570,10 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 	}
 
 	case EShiftFeedbackCue::KeepReplyCommit:
-		// 事件回答结算：成功触发昂扬推镜 + 上扬微倾 + 暖金翠绿喜庆爆灯 + 利落冲击微震；踩坑则走回缩红闪摇头
+		// 事件回答结算：成功触发 30ms 微顿帧 + 昂扬推镜 + 上扬微倾 + 暖金翠绿喜庆爆灯 + 利落冲击微震；踩坑则走回缩红闪摇头
 		ResetLookAround(false);
+		ChargeTensionAlpha = 0.0f;
+		HitstopRemaining = CueData.bIsBackfire ? 0.025f : 0.030f;
 		if (!CueData.bIsBackfire)
 		{
 			const bool bBigSuccess = CueData.bIsDarkTarget;
@@ -595,17 +640,21 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 		break;
 
 	case EShiftFeedbackCue::ConfrontationShift:
-		// 二段 SHIFT 逆转裁判式高潮：自动回正巡视视角 + 强推镜 FOV -13° + 微倾 Roll -2.0° + 暗红爆灯持续余晖 + 6.2cm 重冲击震屏
+	{
+		// 二段 SHIFT 逆转裁判式高潮：55ms 拍桌顿帧 + 蓄力放大推镜 FOV + 微倾 + 暗红爆灯 + 重冲击震屏
 		ResetLookAround(false);
+		const float ChargeBoost = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
+		ChargeTensionAlpha = 0.0f;
+		HitstopRemaining = 0.055f + 0.015f * ChargeBoost;
 		CurrentDarkAlpha = 1.0f;
 		bTargetDarkMode = true;
-		CurrentFOVPunch = -13.0f;
-		FOVPunchHoldTime = 0.42f;
+		CurrentFOVPunch = -13.0f - 5.2f * ChargeBoost;
+		FOVPunchHoldTime = 0.42f + 0.08f * ChargeBoost;
 		FOVPunchRecoverSpeed = 5.5f;
-		CurrentRollPunch = -2.0f;
+		CurrentRollPunch = -2.0f - 1.4f * ChargeBoost;
 		RollPunchHoldTime = 0.42f;
-		ActiveShakeDuration = 0.38f;
-		ActiveShakeAmplitude = 6.2f;
+		ActiveShakeDuration = 0.38f + 0.08f * ChargeBoost;
+		ActiveShakeAmplitude = 6.2f + 3.4f * ChargeBoost;
 		bActiveShakeHorizontalOnly = false;
 		RemainingShakeTime = ActiveShakeDuration;
 		LightFlashColor = FLinearColor(1.0f, 0.18f, 0.32f, 1.0f);
@@ -613,6 +662,7 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 		LightFlashDecayRate = 2.0f;
 		ApplyBlendedStageVisuals(CurrentDarkAlpha);
 		break;
+	}
 
 	case EShiftFeedbackCue::BlameSpike:
 		// 甩锅命中：镜头更明显地瞥向目标同事工位并柔和停留回正（小李在左，陈哥/老张在右）
@@ -978,11 +1028,12 @@ void AShiftOfficeStageActor::ApplyBlendedStageVisuals(float DarkAlpha)
 
 	if (DarkFaceRimLight)
 	{
+		const float RimChargeBoost = 1.0f + ChargeTensionAlpha * 0.85f;
 		DarkFaceRimLight->SetLightColor(FMath::Lerp(
-			FMath::Lerp(NormalLightColor, DarkRimLightColor, ClampedAlpha),
+			FMath::Lerp(NormalLightColor, DarkRimLightColor, FMath::Max(ClampedAlpha, ChargeTensionAlpha * 0.85f)),
 			LightFlashColor,
 			FlashBoost * 0.60f));
-		DarkFaceRimLight->SetIntensity(FMath::Lerp(NormalRimIntensity, DarkRimIntensity, ClampedAlpha) * (1.0f + FlashBoost * 1.65f));
+		DarkFaceRimLight->SetIntensity(FMath::Lerp(NormalRimIntensity, DarkRimIntensity, FMath::Max(ClampedAlpha, ChargeTensionAlpha * 0.85f)) * (1.0f + FlashBoost * 1.65f) * RimChargeBoost);
 	}
 
 	if (CeilingLightFront)
@@ -1007,7 +1058,8 @@ void AShiftOfficeStageActor::ApplyBlendedStageVisuals(float DarkAlpha)
 	{
 		const float SmoothTitleAlpha = FMath::SmoothStep(0.0f, 1.0f, TitleCameraBlendAlpha);
 		const float BaseFOV = FMath::Lerp(NormalCameraFOV, DarkFaceCameraFOV, ClampedAlpha) + TitleCameraFOVOffset * SmoothTitleAlpha;
-		DeskCamera->SetFieldOfView(FMath::Clamp(BaseFOV + CurrentFOVPunch, 35.0f, 95.0f));
+		const float ChargeFOVOffset = -6.0f * FMath::Clamp(ChargeTensionAlpha, 0.0f, 1.0f);
+		DeskCamera->SetFieldOfView(FMath::Clamp(BaseFOV + CurrentFOVPunch + ChargeFOVOffset, 35.0f, 95.0f));
 	}
 
 	if (bDriveSunByShiftPhase && SunDirectionalLight)
@@ -1024,6 +1076,127 @@ void AShiftOfficeStageActor::ApplyBlendedStageVisuals(float DarkAlpha)
 	}
 }
 
+void AShiftOfficeStageActor::ScanAndCacheStagePosters()
+{
+	CachedPosterMIDs.Reset();
+	bPostersScanned = true;
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const UMaterialInterface* AlignMI = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Game/Art/Stage3D/Materials/MI_Poster_Align.MI_Poster_Align"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const UMaterialInterface* KPIMI = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Game/Art/Stage3D/Materials/MI_Poster_KPI.MI_Poster_KPI"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+
+	static const FName NameAlign(TEXT("MI_Poster_Align"));
+	static const FName NameKPI(TEXT("MI_Poster_KPI"));
+
+	auto DetectPosterKind = [AlignMI, KPIMI](const UMaterialInterface* Mat, EShiftPosterKind& OutKind) -> bool
+	{
+		const UMaterialInterface* Cur = Mat;
+		for (int32 Depth = 0; Cur && Depth < 8; ++Depth)
+		{
+			if ((AlignMI && Cur == AlignMI) || Cur->GetFName() == NameAlign)
+			{
+				OutKind = EShiftPosterKind::Align;
+				return true;
+			}
+			if ((KPIMI && Cur == KPIMI) || Cur->GetFName() == NameKPI)
+			{
+				OutKind = EShiftPosterKind::KPI;
+				return true;
+			}
+			const UMaterialInstance* MI = Cast<UMaterialInstance>(Cur);
+			Cur = MI ? MI->Parent.Get() : nullptr;
+		}
+		return false;
+	};
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+		if (!IsValid(Actor))
+		{
+			continue;
+		}
+		TInlineComponentArray<UStaticMeshComponent*> MeshComps;
+		Actor->GetComponents<UStaticMeshComponent>(MeshComps);
+		for (UStaticMeshComponent* MeshComp : MeshComps)
+		{
+			if (!IsValid(MeshComp))
+			{
+				continue;
+			}
+			const int32 NumMats = MeshComp->GetNumMaterials();
+			for (int32 MatIdx = 0; MatIdx < NumMats; ++MatIdx)
+			{
+				UMaterialInterface* Mat = MeshComp->GetMaterial(MatIdx);
+				EShiftPosterKind Kind = EShiftPosterKind::Align;
+				if (!DetectPosterKind(Mat, Kind))
+				{
+					continue;
+				}
+				UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Mat);
+				if (!MID)
+				{
+					MID = MeshComp->CreateDynamicMaterialInstance(MatIdx, Mat);
+				}
+				if (MID)
+				{
+					FCachedPosterMID Entry;
+					Entry.MID = MID;
+					Entry.Kind = Kind;
+					CachedPosterMIDs.Add(MoveTemp(Entry));
+				}
+			}
+		}
+	}
+}
+
+void AShiftOfficeStageActor::RefreshLocalizedStagePosters()
+{
+	if (!bPostersScanned || CachedPosterMIDs.IsEmpty())
+	{
+		ScanAndCacheStagePosters();
+	}
+
+	if (CachedPosterMIDs.IsEmpty())
+	{
+		return;
+	}
+
+	UShiftUIThemeDataAsset* Theme = ResolveUITheme();
+	if (!Theme)
+	{
+		return;
+	}
+
+	const bool bIsEN = ShiftLoc::IsEN();
+	UTexture2D* AlignTex = bIsEN
+		? (Theme->Poster_Align_EN ? Theme->Poster_Align_EN.Get() : Theme->Poster_Align_ZH.Get())
+		: (Theme->Poster_Align_ZH ? Theme->Poster_Align_ZH.Get() : Theme->Poster_Align_EN.Get());
+	UTexture2D* KPITex = bIsEN
+		? (Theme->Poster_KPI_EN ? Theme->Poster_KPI_EN.Get() : Theme->Poster_KPI_ZH.Get())
+		: (Theme->Poster_KPI_ZH ? Theme->Poster_KPI_ZH.Get() : Theme->Poster_KPI_EN.Get());
+
+	static const FName PosterTexParam(TEXT("PosterTex"));
+	for (const FCachedPosterMID& Entry : CachedPosterMIDs)
+	{
+		if (UMaterialInstanceDynamic* MID = Entry.MID.Get())
+		{
+			UTexture2D* TargetTex = (Entry.Kind == EShiftPosterKind::Align) ? AlignTex : KPITex;
+			if (TargetTex)
+			{
+				MID->SetTextureParameterValue(PosterTexParam, TargetTex);
+			}
+		}
+	}
+}
+
 void AShiftOfficeStageActor::SyncAllFromSubsystem(bool bSnapLighting)
 {
 	UGameInstance* GI = GetGameInstance();
@@ -1032,6 +1205,8 @@ void AShiftOfficeStageActor::SyncAllFromSubsystem(bool bSnapLighting)
 	{
 		return;
 	}
+
+	RefreshLocalizedStagePosters();
 
 	bTargetDarkMode = GS->IsDarkFaceMode() ||
 		(GS->GetFlowState() == EShiftFlowState::MorningStory && GS->IsMorningDarkThoughtActive());
@@ -1127,6 +1302,34 @@ void AShiftOfficeStageActor::SyncUserSettingsFromSubsystem()
 void AShiftOfficeStageActor::OnSettingsChangedHandler()
 {
 	SyncUserSettingsFromSubsystem();
+	RefreshLocalizedStagePosters();
+
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
+		{
+			if (UShiftWhiteboardWidget* Whiteboard = EnsureWhiteboardWidgetReady())
+			{
+				Whiteboard->RefreshFromSubsystem(GS);
+				const bool bDarkNow = GS->IsDarkFaceMode() ||
+					(GS->GetFlowState() == EShiftFlowState::MorningStory && GS->IsMorningDarkThoughtActive());
+				Whiteboard->RefreshDarkModeMagnet(bDarkNow);
+				if (WhiteboardWidgetComp)
+				{
+					WhiteboardWidgetComp->RequestRenderUpdate();
+				}
+			}
+
+			if (UShiftStatusBarWidget* MonitorStatus = EnsureMonitorStatusWidgetReady())
+			{
+				MonitorStatus->RefreshFromSubsystem(GS);
+				if (MonitorStatusWidgetComp)
+				{
+					MonitorStatusWidgetComp->RequestRenderUpdate();
+				}
+			}
+		}
+	}
 }
 
 void AShiftOfficeStageActor::ClearWhiteboardEcho()

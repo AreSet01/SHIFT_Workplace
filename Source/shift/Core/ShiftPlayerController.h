@@ -56,6 +56,10 @@ private:
 	FDelegateHandle AppActivationHandle;
 	int32 FrameRatePresetIndex = 0;
 
+	// [V5] 二段交锋键盘 [SHIFT] 长按蓄力状态（短点 <0.14s 秒发，长按 0.14~0.50s 蓄力松手拍桌，右键/ESC 取消）
+	bool bKeyboardShiftCharging = false;
+	double KeyboardShiftDownRealTime = 0.0;
+
 	void HandleApplicationActivationChanged(bool bIsActive);
 	void OnShiftKeyPressed();
 	void OnConfirmKeyPressed();

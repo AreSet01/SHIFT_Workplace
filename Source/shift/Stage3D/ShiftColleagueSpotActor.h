@@ -154,6 +154,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void TriggerBlameHighlight(float DurationSeconds = -1.0f);
 
+	/** [V5] 当玩家悬停/拖拽甩锅牌或二段蓄力瞄准该同事时，立牌实时受惊抖动与惊慌表情预览 */
+	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
+	void SetAimedTarget(bool bInAimed);
+
 	/** 应用或重新解析像素立牌材质与角色贴图 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|Stage3D")
 	void ApplyStandeeMaterial();
@@ -189,6 +193,8 @@ private:
 	int32 CachedMaxBlame = 4;
 	bool bDisplayedLeaves = false;
 	bool bShowingHighBlameTexture = false;
+	bool bIsAimedTarget = false;
+	float AimedRampAlpha = 0.0f;
 
 	FVector InitialStandeeLocation = FVector::ZeroVector;
 	FRotator InitialStandeeRotation = FRotator::ZeroRotator;
