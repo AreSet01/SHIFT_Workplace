@@ -196,7 +196,7 @@ void UShiftSystemOverlayWidget::EnsureWidgetTreeBuilt()
 	UOverlay* RootOverlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Overlay_SystemRoot"));
 	WidgetTree->RootWidget = RootOverlay;
 
-	// 半透明全屏点击吸收暗幕
+	// 全屏暗幕拦截底层点击
 	Border_Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_SystemBackdrop"));
 	if (Border_Backdrop)
 	{
@@ -305,7 +305,6 @@ void UShiftSystemOverlayWidget::RebuildContentForCurrentMode()
 	const bool bIsSettings = (CurrentMode == EShiftSystemOverlayMode::Settings);
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
-	// 1. 外框与标题横幅样式
 	if (Size_ModalBox)
 	{
 		const float Width = (CurrentMode == EShiftSystemOverlayMode::Pause) ? 476.0f : 780.0f;
@@ -352,7 +351,6 @@ void UShiftSystemOverlayWidget::RebuildContentForCurrentMode()
 		Txt_HeaderTitle->SetColorAndOpacity(FSlateColor(bDarkTheme ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::BrassHighlight()));
 	}
 
-	// 2. 清空旧内容并按模式重建（同步重置按钮悬停音效追踪表）
 	ShiftPixelWidgetUtils::ClearTrackedHoverButtons(this);
 	ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, Box_BodyContent);
 	if (Btn_CloseFooter)
@@ -627,7 +625,7 @@ void UShiftSystemOverlayWidget::BuildSettingsContent(bool bDarkTheme)
 		ShiftPixelWidgetUtils::ApplyNineSliceButton(
 			CycleBtn, BtnTex, ShiftSliceMargins::ChoiceBtn,
 			ShiftPixelStyle::PanelLight(), ShiftPixelStyle::SteelLight(), ShiftPixelStyle::PanelBg(), 1.0f);
-		// UI_ChoiceKeep 配合 Zpix 像素字体视觉基线，采用紧凑 5.5/8.5 保持垂直正中
+		// 补偿 Zpix 字体基线偏移，保持按钮文字视觉垂直居中
 		ShiftPixelWidgetUtils::SetButtonContentPadding(CycleBtn, FMargin(14.0f, 5.5f, 14.0f, 8.5f), 2.0f);
 
 		ValTxt->SetJustification(ETextJustify::Center);
@@ -690,7 +688,6 @@ void UShiftSystemOverlayWidget::BuildSettingsContent(bool bDarkTheme)
 		Txt_ValEdgeDelay,
 		GET_FUNCTION_NAME_CHECKED(UShiftSystemOverlayWidget, OnCycleEdgeDelayClicked));
 
-	// 第 5 行：办公室音量（像素格步进条 0% ~ 100%）
 	{
 		UBorder* RowBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		UHorizontalBox* RowHBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -777,21 +774,18 @@ void UShiftSystemOverlayWidget::BuildSettingsContent(bool bDarkTheme)
 		}
 	}
 
-	// 第 6 行：帧率上限（直连 AShiftPlayerController 的 60/120/不限 预设）
 	AppendCycleRow(
 		ShiftLoc::Pick(TEXT("Frame Rate Cap"), TEXT("帧率上限")),
 		ShiftLoc::Pick(TEXT("60 VSync / 120 Smooth / Unlimited (or press [F9])"), TEXT("60节能含垂直同步 / 120流畅 / 不限帧（亦可按 F9 切换）")),
 		Txt_ValFrameRate,
 		GET_FUNCTION_NAME_CHECKED(UShiftSystemOverlayWidget, OnCycleFrameRateClicked));
 
-	// 第 7 行：周一入职培新引导开关（首通/跳过后自动关闭，可随时重新开启重温）
 	AppendCycleRow(
 		ShiftLoc::Pick(TEXT("Onboarding Guide"), TEXT("入职培新引导")),
 		ShiftLoc::Pick(TEXT("Show HR Brenda spotlight tips on first 3 Monday slots"), TEXT("新局周一前 3 时段是否开启 HR 姐姐聚光灯引导")),
 		Txt_ValOnboarding,
 		GET_FUNCTION_NAME_CHECKED(UShiftSystemOverlayWidget, OnToggleOnboardingClicked));
 
-	// 第 8 行：每日早会小剧场开关（可随时切换开启或自动跳过）
 	AppendCycleRow(
 		ShiftLoc::Pick(TEXT("Morning Standup"), TEXT("每日早会剧情")),
 		ShiftLoc::Pick(TEXT("Play the 09:00 standup & banter skit each morning"), TEXT("每天 09:00 打卡进工位时是否播放早会小剧场与局势吐槽")),

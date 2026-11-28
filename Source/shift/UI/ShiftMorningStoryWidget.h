@@ -12,13 +12,7 @@ class UShiftGameSubsystem;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
 
-/**
- * 每日 09:00 早会小剧场 AVG 覆盖层（对应 EShiftFlowState::MorningStory）：
- * - 顶部像素章节日历条（DAY X · 周几 ｜ 副标题），切换新一天自动弹出；
- * - 底部经典像素 AVG 对话条（96x96 双表情头像、角色职称胶囊、逐字打字机演出、进度计数与 [跳过早会]）；
- * - 当主角收尾台词配有腹黑内心 OS 时，点亮脉冲 [SHIFT] 切换胶囊，联动全局暗红紫光实时变脸；
- * - 纯 C++ 自动构树，零蓝图连线依赖，顶栏与中景保持透明穿透直通 3D 办公室与右上角暂停菜单。
- */
+// 每日早会 AVG 覆盖层（纯 C++ 构树，中景透明直通 3D 办公室）
 UCLASS(Blueprintable)
 class SHIFT_API UShiftMorningStoryWidget : public UUserWidget
 {
@@ -56,7 +50,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> Border_BottomScrim;
 
-	// --- 顶部像素章节日历条 ---
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> Border_ChapterRibbon;
 
@@ -75,7 +68,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_ClockTag;
 
-	// --- 底部像素 AVG 对话栏 ---
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> Border_DialogueShell;
 

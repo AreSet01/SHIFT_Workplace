@@ -165,7 +165,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		const bool bIsInstant = (Def.Category == EShiftPerkCategory::Instant);
 		const bool bIsDarkPassive = (!bIsInstant && Def.bUseDarkCardStyle);
 
-		// 1. 卡片 9-Slice 底图：常驻暖米 / 常驻暗紫 / 即时青绿打卡票
 		UTexture2D* BaseTex = nullptr;
 		UTexture2D* HoverTex = nullptr;
 		FLinearColor FallbackBase = ShiftPixelStyle::CardFrontBg();
@@ -198,7 +197,7 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			1.0f,
 			HoverTex);
 
-		// 按底图实际 2x 顶栏像素带精确对齐（CardFront/Back 顶栏 y=4..28px；EndCardSafe 顶栏 y=2..26px；右侧+4px补偿像素投影实现水平严丝合缝居中）
+		// 对齐底图 2x 顶栏像素带，右侧 +4px 补偿投影偏移
 		const FMargin CardPadding = BaseTex
 			? (bIsInstant ? FMargin(12.0f, 2.0f, 16.0f, 16.0f) : FMargin(12.0f, 4.0f, 16.0f, 16.0f))
 			: FMargin(12.0f, 8.0f, 12.0f, 12.0f);
@@ -210,7 +209,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			BtnSlot->SetPadding(FMargin(0.0f));
 		}
 
-		// 2. 顶部类别条文案（落在卡框顶部的彩色标题带内）
 		if (SlotW.TxtHeaderTag)
 		{
 			const FString CatTag = bIsInstant
@@ -229,7 +227,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				SlotW.TxtHeaderTag, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
 		}
 
-		// 3. [V5] 中央 64x64 专属职场道具像素图标 + 细框（1:1 严格原生倍率）
 		if (SlotW.BorderIconFrame)
 		{
 			UTexture2D* PortraitTex = ThemeAsset
@@ -252,7 +249,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			ShiftPixelWidgetUtils::ApplyCrispImage(SlotW.ImgIcon, IconTex, FVector2D(64.0f, 64.0f));
 		}
 
-		// 4. 锦囊名称
 		if (SlotW.TxtTitle)
 		{
 			const FString TitleClean = ShiftPixelWidgetUtils::SanitizePixelString(Def.Title.ToString());
@@ -266,7 +262,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				bIsDarkPassive ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
 		}
 
-		// 5. 清晰规则说明框
 		if (SlotW.BorderDescBox)
 		{
 			FSlateBrush DescBrush;
@@ -302,7 +297,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			SlotW.TxtEffectDesc->SetLineHeightPercentage(1.30f);
 		}
 
-		// 6. 职场吐槽副文案
 		if (SlotW.TxtFlavor)
 		{
 			const FString FlavorClean = ShiftPixelWidgetUtils::SanitizePixelString(Def.FlavorText.ToString());
@@ -323,7 +317,6 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			SlotW.TxtFlavor->SetLineHeightPercentage(1.25f);
 		}
 
-		// 7. 底部快捷键胶囊提示
 		if (SlotW.BorderKeyPill)
 		{
 			const FLinearColor PillColor = bIsInstant
@@ -387,7 +380,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 	}
 	bTreeBuilt = true;
 
-	// 全屏根叠层：底层 GPU 高斯模糊 + 轻透深暗压底遮罩（无重型外弹窗框，经典肉鸽三张悬浮卡质感）
 	UOverlay* RootOverlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Overlay_DraftRoot"));
 	WidgetTree->RootWidget = RootOverlay;
 
@@ -414,7 +406,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 		BackdropSlot->SetVerticalAlignment(VAlign_Fill);
 	}
 
-	// 居中悬浮内容区（940px 宽，无外框束缚，3 张 268px 锦囊卡之间留出 32px 舒展呼吸距）
 	Size_ModalBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Size_DraftModalBox"));
 	Size_ModalBox->SetWidthOverride(940.0f);
 	Border_Backdrop->SetContent(Size_ModalBox);
@@ -425,7 +416,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 	UVerticalBox* RootVBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VBox_DraftRoot"));
 	Border_ModalFrame->SetContent(RootVBox);
 
-	// 顶部居中悬浮黄铜标题横幅（收窄至 560px 独立悬浮于三卡正上方，去大外框与虚线）
 	Border_Header = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_DraftHeader"));
 	if (USizeBox* HeaderSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Size_DraftHeader")))
 	{
@@ -457,11 +447,9 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 		SubSlot->SetHorizontalAlignment(HAlign_Center);
 	}
 
-	// 无外框精简风：保留引用并默认折叠分隔条
 	Border_Divider = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_DraftDivider"));
 	Border_Divider->SetVisibility(ESlateVisibility::Collapsed);
 
-	// 横向 3 张独立悬浮锦囊卡行
 	Box_CardsRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Box_DraftCardsRow"));
 	if (UVerticalBoxSlot* RowSlot = RootVBox->AddChildToVerticalBox(Box_CardsRow))
 	{
@@ -489,7 +477,7 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 		UVerticalBox* CardVBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		SlotW.Button->SetContent(CardVBox);
 
-		// 顶部类别带（精确匹配卡框顶部 30px 彩条实际像素高度，文字严格落于彩条正中）
+		// 高度匹配卡框顶部 30px 彩条
 		USizeBox* HeaderBand = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		HeaderBand->SetHeightOverride(30.0f);
 		SlotW.TxtHeaderTag = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -508,7 +496,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 12.0f));
 		}
 
-		// 中央像素图标框
 		SlotW.BorderIconFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		SlotW.ImgIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 		SlotW.BorderIconFrame->SetContent(SlotW.ImgIcon);
@@ -518,7 +505,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 10.0f));
 		}
 
-		// 标题
 		SlotW.TxtTitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		SlotW.TxtTitle->SetJustification(ETextJustify::Center);
 		SlotW.TxtTitle->SetAutoWrapText(true);
@@ -528,7 +514,7 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(4.0f, 0.0f, 4.0f, 10.0f));
 		}
 
-		// 效果说明框（弹性占据中部空间，水平填满以保证精准折行 + 文本居中对称）
+		// 弹性占满中部，保证居中折行
 		SlotW.BorderDescBox = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		SlotW.BorderDescBox->SetHorizontalAlignment(HAlign_Fill);
 		SlotW.BorderDescBox->SetVerticalAlignment(VAlign_Center);
@@ -543,7 +529,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(2.0f, 0.0f, 2.0f, 10.0f));
 		}
 
-		// 吐槽风味副文案
 		SlotW.TxtFlavor = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		SlotW.TxtFlavor->SetAutoWrapText(true);
 		SlotW.TxtFlavor->SetJustification(ETextJustify::Center);
@@ -553,7 +538,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(4.0f, 0.0f, 4.0f, 10.0f));
 		}
 
-		// 底部 [1/2/3] 选取胶囊
 		SlotW.BorderKeyPill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		SlotW.TxtKeyHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		SlotW.TxtKeyHint->SetJustification(ETextJustify::Center);
@@ -569,7 +553,6 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 	if (CardSlots[1].Button) { CardSlots[1].Button->OnClicked.AddUniqueDynamic(this, &UShiftDailyDraftWidget::OnChoice1Clicked); }
 	if (CardSlots[2].Button) { CardSlots[2].Button->OnClicked.AddUniqueDynamic(this, &UShiftDailyDraftWidget::OnChoice2Clicked); }
 
-	// 底部操作提示（轻透深底小衬垫，在虚化 3D 背景上依然清晰锐利）
 	UBorder* FooterHintPill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_DraftFooterHintPill"));
 	Txt_FooterHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_DraftFooterHint"));
 	Txt_FooterHint->SetJustification(ETextJustify::Center);
@@ -619,7 +602,7 @@ void UShiftDailyDraftWidget::ApplyStaticChromeAndTypography()
 
 	if (Border_ModalFrame)
 	{
-		// 无外框设计：隐藏外层深蓝弹窗底框，让标题横幅与三张锦囊卡直接悬浮于全屏高斯模糊背景之上
+		// 故意隐藏外框，让标题与三张卡片直接悬浮在模糊背景上
 		FSlateBrush TransparentBrush;
 		TransparentBrush.DrawAs = ESlateBrushDrawType::NoDrawType;
 		Border_ModalFrame->SetBrush(TransparentBrush);

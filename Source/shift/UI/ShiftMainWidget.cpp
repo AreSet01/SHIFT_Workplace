@@ -86,7 +86,6 @@ namespace ShiftMainWidgetInternal
 
 	struct FMainWidgetDockAuxState
 	{
-		// 底部工位控制台底板多层像素壳
 		TWeakObjectPtr<UBorder> HandTrayBackingBoard;
 		TWeakObjectPtr<UBorder> BackingTopAccent;
 		TWeakObjectPtr<USizeBox> BackingHeaderSize;
@@ -103,7 +102,6 @@ namespace ShiftMainWidgetInternal
 		TWeakObjectPtr<UBorder> HeaderRightLed;
 		TWeakObjectPtr<UTextBlock> HeaderRightLabel;
 		TWeakObjectPtr<UBorder> DebuffDockContainer;
-		// [V4 B方案] 选卡聚光压暗幕布（Z=0，置于所有 2D HUD 之下，护住 3D 显示器与白板）
 		TWeakObjectPtr<UImage> SpotlightScrimImage;
 		float CurrentSpotlightAlpha = 0.0f;
 		uint32 PrevDebuffBitmask = 0;
@@ -116,7 +114,6 @@ namespace ShiftMainWidgetInternal
 		bool bLogicalDebuffDockVisible = false;
 		bool bLogicalBackingBoardVisible = false;
 
-		// 回答成功 / 反转爆发 2D 像素庆贺粒子与漂浮收益弹字池
 		TArray<FPixelSparkParticle> CelebrationSparks;
 		TArray<FFloatingGainPopup> FloatingGainPopups;
 		bool bCelebrationPoolsInitialized = false;
@@ -175,7 +172,6 @@ namespace ShiftMainWidgetInternal
 
 	static void ApplyWorkstationDockChrome(FMainWidgetDockAuxState& Aux, bool bDarkMode, const UObject* FontAsset)
 	{
-		// 外壳：底部贴地磨砂暗钢板（顶部 5px 精致像素倒角，底边平整贴地，彻底去除老气黄色弹窗包角）
 		if (UBorder* BackingBoard = Aux.HandTrayBackingBoard.Get())
 		{
 			ApplyOutlinedPixelBorder(
@@ -187,17 +183,14 @@ namespace ShiftMainWidgetInternal
 			BackingBoard->SetPadding(FMargin(2.0f, 2.0f, 2.0f, 0.0f));
 		}
 
-		// 顶部 2px 金属反光棱线（与 3D 电脑显示器 / 职聊窗口的像素科技语言统一）
 		ApplyFlatBorder(
 			Aux.BackingTopAccent.Get(),
 			bDarkMode ? MakeHexAlpha(TEXT("#FF3B5C"), 0.96f) : MakeHexAlpha(TEXT("#48A9E6"), 0.92f));
 
-		// 顶部 48px 控制台抬头条（深石板蓝 / 暗绯紫，稳稳托住 SHIFT 键帽与负面怨念条）
 		ApplyFlatBorder(
 			Aux.BackingHeaderBar.Get(),
 			bDarkMode ? MakeHexAlpha(TEXT("#2D0D26"), 0.95f) : MakeHexAlpha(TEXT("#18243E"), 0.94f));
 
-		// 中部 2px 深墨卡槽分隔缝 + 1px 微亮内缘反光
 		ApplyFlatBorder(
 			Aux.BackingTopDivider.Get(),
 			bDarkMode ? MakeHexAlpha(TEXT("#0E0312"), 0.98f) : MakeHexAlpha(TEXT("#070B16"), 0.98f));
@@ -205,7 +198,6 @@ namespace ShiftMainWidgetInternal
 			Aux.BackingBayInnerRim.Get(),
 			bDarkMode ? MakeHexAlpha(TEXT("#7C1A37"), 0.72f) : MakeHexAlpha(TEXT("#354C78"), 0.65f));
 
-		// 下半部内凹卡牌托盘井（更深半透底色，让浅米手牌与摸鱼票高对比浮出，且隐约透出桌面层次）
 		if (UBorder* CardBay = Aux.BackingCardBay.Get())
 		{
 			ApplyOutlinedPixelBorder(
@@ -216,7 +208,6 @@ namespace ShiftMainWidgetInternal
 				FVector4(0.0f, 0.0f, 0.0f, 0.0f));
 		}
 
-		// 抬头左侧常态工位灯（仅在无负面时轻量显示，消除左侧空白，一有负面立即让位）
 		if (UBorder* LeftLed = Aux.HeaderLeftLed.Get())
 		{
 			ApplyOutlinedPixelBorder(
@@ -234,7 +225,6 @@ namespace ShiftMainWidgetInternal
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(LeftTxt, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 		}
 
-		// 抬头右侧模式指示（消除右侧大块空洞，同步提示 SHIFT 切换状态）
 		if (UBorder* RightLed = Aux.HeaderRightLed.Get())
 		{
 			ApplyOutlinedPixelBorder(
@@ -336,7 +326,6 @@ namespace ShiftMainWidgetInternal
 			UBorder* Spark = P.Widget.Get();
 			if (!Spark) { continue; }
 
-			// 均匀扇形覆盖 + 少量随机扰动，呈现干净利落的像素礼花喷射
 			const float BaseArc = (static_cast<float>(i) + 0.5f) / static_cast<float>(SpawnNum);
 			const float AngleRad = FMath::Lerp(-PI * 0.94f, -PI * 0.06f, BaseArc) + FMath::FRandRange(-0.14f, 0.14f);
 			const float Speed = FMath::FRandRange(SpeedMin, SpeedMax);
@@ -454,7 +443,7 @@ namespace ShiftMainWidgetInternal
 				});
 			}
 
-			// [3B-1] KPI 溢出转化专属飘字（优先消锅 / 结转明日开局 KPI）
+			// KPI 溢出转化飘字（优先消锅，否则结转明日 KPI）
 			if (Subsystem && !OverrideDelta)
 			{
 				const int32 OverflowBlame = Subsystem->GetLastKPIOverflowBlameReduced();
@@ -868,7 +857,7 @@ void UShiftMainWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		const bool bCanDragPlay = bIsDraggingCard && Subsystem && (Subsystem->GetFlowState() == EShiftFlowState::HandReady);
 		SetDragOverlayActive(bCanDragPlay);
 
-		// 巡视环顾中（或指针已进入 StageActor 底缘热区 EdgePanZoneY 时）放行边缘巡视，彻底解决贴底手牌/底板卡住向下看视角或抬头后无法低头回看的问题
+		// 环顾中或指针落入底缘热区时放行巡视，避免贴底手牌阻塞低头回看
 		const bool bInInspectLookAround = (CurrentInspectUIAlpha > 0.05f) || StageActor->IsLookingAround();
 		bool bPointerAtBottomRim = false;
 		if (const APlayerController* OwningPC = GetOwningPlayer())
@@ -926,7 +915,6 @@ void UShiftMainWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 
 	UpdateActivePerkTooltipHover();
 
-	// [V4.4] 右上角暂停菜单键与系统/设置/手册弹窗动态按钮悬停音效驱动
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(
 		this,
 		RuntimeTheme.Get(),
@@ -942,12 +930,10 @@ void UShiftMainWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 			RuntimeSystemOverlayWidget->IsOverlayOpen());
 	}
 
-	// 底部负面状态条「放大后缩小」弹入动效、选卡聚光焦点压暗与 2D 庆贺粒子更新
 	{
 		ShiftMainWidgetInternal::FMainWidgetDockAuxState& Aux = ShiftMainWidgetInternal::GetDockAuxState(this);
 		const double NowSec = GetWorld() ? GetWorld()->GetRealTimeSeconds() : FPlatformTime::Seconds();
 
-		// [V4 B方案] 动态聚光压暗幕布平滑过渡（选卡压暗背景、巡视环顾/弹窗自动抬亮）
 		if (UImage* SpotlightImg = Aux.SpotlightScrimImage.Get())
 		{
 			const UShiftGameSubsystem* SubNow = GetShiftSubsystem();
@@ -1048,7 +1034,7 @@ void UShiftMainWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		ShiftMainWidgetInternal::UpdateCelebrationVFX(Aux, InDeltaTime);
 	}
 
-	// [V5] 二段 [SHIFT] 拍桌顿帧（Hitstop）：命中瞬间 55ms/30ms 短暂凝滞 2D 动效与粒子，爆发时力量感倍增
+	// 拍桌顿帧（Hitstop）：短暂冻结 2D 动效与粒子
 	if (UIHitstopRemaining > 0.0f)
 	{
 		UIHitstopRemaining = FMath::Max(0.0f, UIHitstopRemaining - InDeltaTime);
@@ -1176,7 +1162,6 @@ void UShiftMainWidget::RefreshAllUI()
 		}
 	}
 
-	// 每日 09:00 早会小剧场 AVG 覆盖层（仅 MorningStory 且未暂停时显现，同步触发在座发言同事立牌微弹跳）
 	const bool bShowMorningStoryOverlay = bInMorningStory && !Subsystem->IsGamePaused();
 	if (UShiftMorningStoryWidget* StoryWidget = bShowMorningStoryOverlay ? EnsureMorningStoryWidgetCreated() : RuntimeMorningStoryWidget.Get())
 	{
@@ -1222,7 +1207,6 @@ void UShiftMainWidget::RefreshAllUI()
 		LastMorningBounceLineIndex = INDEX_NONE;
 	}
 
-	// 开始标题界面覆盖层（仅 TitleScreen 显示，与 3D 实时办公室无缝衔接）
 	if (UShiftTitleOverlayWidget* TitleWidget = bInTitleScreen ? EnsureTitleOverlayWidgetCreated() : RuntimeTitleOverlayWidget.Get())
 	{
 		TitleWidget->SetVisibility(bInTitleScreen ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
@@ -1255,13 +1239,12 @@ void UShiftMainWidget::RefreshAllUI()
 	UpdateWorldProjectedWidgets();
 	UpdateTutorialOverlay(0.0f);
 
-	// 刚进入二段结果揭晓态时，发射「发送短信 / 话语飞向在座同事」过渡气泡，落位后再点亮对话区蓝/红回话泡
+	// 进入 ShiftResult 时先播回话飞入动画，落位后再显示对话区回话泡
 	if (FlowState == EShiftFlowState::ShiftResult && PrevFlowState != EShiftFlowState::ShiftResult)
 	{
 		StartFlyingReplyTransition(Subsystem);
 	}
 
-	// [V4.3] 模态弹窗、每日锦囊选择与桌面职聊 IM 来信音效（去重且同时覆盖鼠标与快捷键操作）
 	const EShiftModalType CurrentModalType = bShowModal ? Subsystem->GetModalData().ModalType : EShiftModalType::None;
 	const FName CurrentEventId = Subsystem->GetCurrentEvent().EventId;
 	if (!bAudioStateInitialized)
@@ -1510,7 +1493,7 @@ void UShiftMainWidget::RefreshAllColleagueBadges(const UShiftGameSubsystem* Subs
 		Badge_Chen->RefreshBadge(Subsystem, TargetId == EShiftColleagueId::Chen);
 	}
 
-	// [V5] 同步驱动 3D 同事立牌实时受惊抖动与惊慌表情预览（悬停 / 拖拽 / 空中翻面 / 二段蓄力全覆盖）
+	// 同步驱动 3D 同事立牌的受惊抖动与表情预览
 	static const EShiftColleagueId AllColleagues[] = {
 		EShiftColleagueId::Li,
 		EShiftColleagueId::Zhang,
@@ -1558,7 +1541,6 @@ void UShiftMainWidget::RefreshDarkModeChrome(const UShiftGameSubsystem* Subsyste
 		RuntimeSystemOverlayWidget->RefreshActiveOverlay();
 	}
 
-	// 同步更新底部工位控制台表/里态风格（贴地磨砂暗钢板 + 顶边棱线 + 抬头状态条）
 	ShiftMainWidgetInternal::FMainWidgetDockAuxState& Aux = ShiftMainWidgetInternal::GetDockAuxState(this);
 	if (Aux.HandTrayBackingBoard.IsValid())
 	{
@@ -1590,7 +1572,6 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 	}
 	if (ViewportLocalSize.X <= 1.0 || ViewportLocalSize.Y <= 1.0) { return; }
 
-	// 0. 同步底部工位控制台底板、位于卡牌上方的 SHIFT 按钮，以及停靠在控制台抬头条的负面状态栏
 	{
 		FMainWidgetDockAuxState& Aux = GetDockAuxState(this);
 		const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
@@ -1599,7 +1580,6 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 		const bool bShowBoard = bShowHandArea && (FlowState == EShiftFlowState::HandReady || FlowState == EShiftFlowState::ModalPopup);
 		Aux.bLogicalBackingBoardVisible = bShowBoard;
 
-		// 手牌区收贴于内凹托盘井中，底部留 12px 精致沉底边，视野更开阔
 		if (Panel_HandTray)
 		{
 			ApplyCanvasSlotIfChanged(
@@ -1613,7 +1593,7 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 
 		const bool bDebuffsShown = Aux.bLogicalDebuffDockVisible && Aux.DebuffDockContainer.IsValid();
 
-		// [V4] 顶栏抬头带常驻收起：负面状态栏改为悬浮在托盘外上方，彻底不再压住悬停抬起的手牌标题
+		// 收起内嵌顶栏，避免遮挡悬停抬起的手牌标题
 		SetVisibilityIfChanged(Aux.BackingHeaderSize.Get(), ESlateVisibility::Collapsed);
 		SetVisibilityIfChanged(Aux.BackingDividerSize.Get(), ESlateVisibility::Collapsed);
 		SetVisibilityIfChanged(Aux.BackingRimSize.Get(), ESlateVisibility::Collapsed);
@@ -1625,13 +1605,13 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 		constexpr double TopHeaderHeight = 6.0;
 		const double BoardWidth = FMath::Clamp(HandSize.X + 32.0, 840.0, FMath::Max(600.0, ViewportLocalSize.X - 24.0));
 		const double BoardHeight = CompactCardHeight + TopHeaderHeight + 12.0;
-		// 负面栏底边离托盘顶棱的安全距离（> 手牌悬停上浮 22px + 指示箭头余量）
+		// 离托盘顶棱留足余量，避开手牌 22px 悬停上浮与箭头
 		constexpr double DebuffAboveBoardGap = 18.0;
 		const double DebuffLeftX = -BoardWidth * 0.5 + 16.0;
 		const FVector2D DebuffSize = bDebuffsShown
 			? ResolveWidgetCanvasSize(Aux.DebuffDockContainer.Get(), FVector2D(260.0, 34.0))
 			: FVector2D::ZeroVector;
-		// SHIFT 键帽若会与左侧负面栏重叠，则整体向右让位
+		// SHIFT 键帽若与左侧负面栏重叠，整体向右让位
 		constexpr double ShiftKeyHalfWidth = 120.0;
 		double ShiftKeyOffsetX = 0.0;
 		if (bDebuffsShown && bShowBoard)
@@ -1657,9 +1637,7 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 				&TargetBoardSize);
 		}
 
-		// SHIFT 按钮：
-		// - 出牌态：移出暗钢底板外侧，独立悬浮在控制台顶棱正上方 10px 处，视觉干净不突兀且绝不裁切中间悬停抬起的手牌；
-		// - 交锋态：独立悬浮在二段抉择按钮（Panel_ChoiceDeck）正上方！
+		// SHIFT 按钮：出牌态悬浮于托盘上方，交锋态悬浮于抉择面板上方
 		if (Panel_BottomDock)
 		{
 			FVector2D TargetDockPos;
@@ -1692,11 +1670,9 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 				7);
 		}
 
-		// [V4 D方案] 常驻隐藏左右两条装饰提示文本（「工位状态·正常」「拖牌应对·[SHIFT]切里态」）
 		SetVisibilityIfChanged(Aux.HeaderLeftCleanBox.Get(), ESlateVisibility::Collapsed);
 		SetVisibilityIfChanged(Aux.HeaderRightModeBox.Get(), ESlateVisibility::Collapsed);
 
-		// 负面状态条：出牌态悬浮在托盘外左上方（与 SHIFT 键帽同一行，不压手牌）；交锋/揭晓态居中置底
 		if (UBorder* DebuffDock = Aux.DebuffDockContainer.Get())
 		{
 			if (bDebuffsShown)
@@ -1714,7 +1690,6 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 
 	const float BottomSafeMargin = static_cast<float>(FMath::Clamp(ViewportLocalSize.Y * 0.34, 190.0, 325.0));
 
-	// 1. 三位同事随身铭牌投影至立牌底座/胸前（标题大厅界面隐藏所有局内铭牌，保留干净 3D 办公室全景）
 	const UShiftGameSubsystem* SubForBadges = GetShiftSubsystem();
 	const bool bHideBadgesForTitle = (SubForBadges && SubForBadges->GetFlowState() == EShiftFlowState::TitleScreen);
 	const TPair<EShiftColleagueId, UShiftColleagueBadgeWidget*> Badges[] = {
@@ -1741,7 +1716,6 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 			CanvasPos, ResolveWidgetCanvasSize(Badge, FVector2D(132.0, 56.0)), ViewportLocalSize, FMargin(12.0f), Alignment), Alignment);
 	}
 
-	// 2. 在座同事延伸漫画气泡投影至发话人头顶正中，尖角实时锁定角色头部投影点（即便靠边钳位或巡视平移也不偏离）
 	if (bLogicalSpeechBubbleVisible && Panel_SpeechBubble && Panel_SpeechBubble->IsVisible() &&
 		ActiveBubbleSpeakerId != EShiftColleagueId::None)
 	{
@@ -1752,7 +1726,7 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 		FVector2D ProjectedPos(bTailLeft ? ViewportLocalSize.X * 0.30 : ViewportLocalSize.X * 0.72, ViewportLocalSize.Y * 0.38);
 		const bool bHasProjected = Spot && ShiftPixelWidgetUtils::ProjectWorldToCanvasPosition(PC, Spot->GetSpeechBubbleWorldLocation(), ProjectedPos);
 
-		// 按每位同事的工位间距设置最自然的横向落位：小李向右展开兼顾居中、陈哥向左严格避让右侧老张、老张居中落回自身工位上方
+		// 按各同事工位横向错开气泡，避免陈哥气泡遮挡右侧老张
 		double PreferredEdgeToTipX = bTailLeft ? 96.0 : 84.0;
 		if (ActiveBubbleSpeakerId == EShiftColleagueId::Li)
 		{
@@ -1774,7 +1748,7 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 			RawPos, BubbleSize, ViewportLocalSize, FMargin(18.0f, 16.0f, 18.0f, BottomSafeMargin), Alignment);
 		PlaceCanvasWidget(Panel_SpeechBubble, ClampedPos, Alignment);
 
-		// 按钳位后的实际气泡边框反推尖角水平内边距，确保 T_UI_BubbleTail_L/R 尖端精准对准 ProjectedPos.X
+		// 按钳位后的气泡边框反推尖角偏移，确保尖端始终对准角色投影点
 		if (bHasProjected)
 		{
 			const double BubbleLeft = ClampedPos.X - Alignment.X * BubbleSize.X;
@@ -1835,7 +1809,7 @@ void UShiftMainWidget::UpdateWorldProjectedWidgets()
 		}
 	}
 
-	// 3. 桌面电脑职聊弹窗投影至左偏前显示器上方（缺舞台或背向相机时回退左侧视口）
+	// 桌面职聊窗投影至左前显示器上方，缺舞台或背向相机时回退左侧视口
 	if (bLogicalDesktopIMVisible && Panel_DesktopIM && Panel_DesktopIM->IsVisible())
 	{
 		const FVector2D Alignment(0.5, 1.0);
@@ -1979,7 +1953,7 @@ bool UShiftMainWidget::NativeOnDrop(
 		return false;
 	}
 
-	// [V5] 出牌前记录快照（起点、归位槽坐标、目标气泡坐标与卡面数据），用于松手甩拍飞入或无损答偏弹回动画
+	// 出牌前快照卡面与位置，供松手甩拍或答偏弹回动画使用
 	const FShiftHandCardInstance PlayedInstSnapshot = HandCards[ResolvedIndex];
 	FShiftCardDefinition PlayedDefSnapshot;
 	const bool bHasCardDef = Subsystem->GetGameData() && Subsystem->GetGameData()->GetCardDefinition(PlayedInstSnapshot.CardId, PlayedDefSnapshot);
@@ -2046,7 +2020,7 @@ bool UShiftMainWidget::HasPointerReachedPlayArmThreshold(
 	const FVector2D LocalPos = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition());
 	double ArmLineY = LocalSize.Y * static_cast<double>(StageDropThresholdY);
 
-	// 同步参考当前手牌区顶沿，确保玩家必须将卡牌明显拖出手牌区后才进入“打出状态”
+	// 同步参考手牌区顶沿，确保拖出手牌区后才激活打出判定
 	if (Panel_HandTray && Panel_HandTray->IsVisible())
 	{
 		const FGeometry HandGeo = Panel_HandTray->GetCachedGeometry();
@@ -2079,7 +2053,6 @@ bool UShiftMainWidget::IsPointerInPlayDropZone(const FGeometry& InGeometry, cons
 	const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
 	if (!Subsystem || Subsystem->GetFlowState() != EShiftFlowState::HandReady) { return false; }
 
-	// 仅越过打出阈值进入“打出状态”后，松手在非红框区域才打出；未越过阈值直接松手归位
 	return !IsPointerInCancelZone(InDragDropEvent);
 }
 
@@ -2169,7 +2142,7 @@ void UShiftMainWidget::SetCancelZoneHighlight(bool bIsHovered, bool bForceSync)
 
 	if (Txt_DragCancelLabel)
 	{
-		// 手动两行断句并关闭自动换行，避免窄框里被拆成「拖至此取 / 消」
+		// 关闭自动换行改手动断句，防止窄框拆断词语
 		Txt_DragCancelLabel->SetAutoWrapText(false);
 		Txt_DragCancelLabel->SetJustification(ETextJustify::Center);
 		Txt_DragCancelLabel->SetText(FText::FromString(bIsHovered
@@ -2354,7 +2327,6 @@ void UShiftMainWidget::UpdateActiveDragTactileFeedback(float InDeltaTime)
 		return;
 	}
 
-	// 1. 拖拽途中按 [SHIFT] 空中翻面（无需松手取消拖拽）
 	bool bShiftDownNow = false;
 	if (const APlayerController* OwningPC = GetOwningPlayer())
 	{
@@ -2370,7 +2342,6 @@ void UShiftMainWidget::UpdateActiveDragTactileFeedback(float InDeltaTime)
 	}
 	bWasShiftDownDuringDrag = bShiftDownNow;
 
-	// 2. 速度驱动弹性倾斜（±14°）与空中翻面弹性挤压恢复
 	SmoothedDragVelocity = FMath::Vector2DInterpTo(SmoothedDragVelocity, FVector2D::ZeroVector, InDeltaTime, 12.0f);
 	const float TargetTiltDeg = FMath::Clamp(static_cast<float>(SmoothedDragVelocity.X) * 0.015f, -14.0f, 14.0f);
 	CurrentDragTiltDeg = FMath::FInterpTo(CurrentDragTiltDeg, TargetTiltDeg, InDeltaTime, 18.0f);
@@ -2394,7 +2365,6 @@ void UShiftMainWidget::UpdateActiveDragTactileFeedback(float InDeltaTime)
 		CardOp->DefaultDragVisual->SetRenderScale(FVector2D(BaseScale * FlipScaleX, BaseScale));
 	}
 
-	// 3. 像素虚线瞄准线（越过手牌区且不在红框取消区时显示）
 	if (!bDragPlayArmed || bIsCancelZoneHovered || !bHasLastDragPos)
 	{
 		HideAllDragAimDots();
@@ -2461,7 +2431,6 @@ void UShiftMainWidget::UpdateActiveDragTactileFeedback(float InDeltaTime)
 		: ShiftPixelStyle::BrassHighlight();
 	RenderBezierDotLine(PrimaryAimDots, LastDragLocalPos, PrimaryTarget, PrimaryColor, MarchPhase, 42.0);
 
-	// 4. 若当前面是甩锅牌，额外连出绯红准星虚线直指目标同事 3D 立牌胸口
 	bool bDrewBlameLine = false;
 	if (DraggedCardTargetColleague != EShiftColleagueId::None)
 	{
@@ -2592,7 +2561,7 @@ void UShiftMainWidget::UpdateCardSlamFlightAnim(float InDeltaTime)
 
 	if (bFlyingSlamIsBounce)
 	{
-		// 0.00 ~ 0.28：疾速撞向气泡；0.28 ~ 1.00：被弹飞画弧线旋转回原手牌槽
+		// 前 28% 撞向气泡，后 72% 弧线弹回原手牌槽
 		if (P < 0.28f)
 		{
 			const float T = P / 0.28f;
@@ -2615,7 +2584,6 @@ void UShiftMainWidget::UpdateCardSlamFlightAnim(float InDeltaTime)
 	}
 	else
 	{
-		// 常规出牌甩拍：干脆加速拍进事件目标并收束爆发
 		const float EaseIn = P * P;
 		const double WhipArcY = -18.0 * static_cast<double>(FMath::Sin(P * PI));
 		CurPos = FMath::Lerp(FlyingSlamStartPos, FlyingSlamImpactPos, EaseIn) + FVector2D(0.0, WhipArcY);
@@ -2694,9 +2662,7 @@ void UShiftMainWidget::HandleSubsystemFaceModeChanged(bool bIsDarkMode, bool bIs
 
 void UShiftMainWidget::HandleSubsystemFeedback(bool bShake, const FText& EchoText)
 {
-	// V3.2：ActionEcho 已迁至 3D 白板横幅；
-	// V4.2：真实不切题走 0.8s 原气泡/IM 就地变红怒怼 + 大印章 + 惩罚飘字，不再顶部另弹孤立红框；
-	//       仅目标同事离职等未推进阶段的轻拦截保留独立红框提示。
+	// 真实不切题走原气泡就地变红怒怼，仅同事离场等轻拦截弹顶部红框
 	if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
 		Subsystem &&
 		Subsystem->GetFlowState() == EShiftFlowState::HandReady &&
@@ -2713,19 +2679,16 @@ void UShiftMainWidget::HandleSubsystemFeedback(bool bShake, const FText& EchoTex
 
 void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& CueData)
 {
-	// 1. 可选分级音效（结合表/里与反噬语义，DA_ShiftUITheme 音频槽未配置时静默跳过）
 	if (RuntimeTheme)
 	{
 		RuntimeTheme->PlayFeedbackCueSFX(this, CueData);
 	}
 
-	// 2. 顶层漫画爆发印章 / 闪帧 / 外圈集中线
 	if (Panel_CutIn)
 	{
 		Panel_CutIn->PlayCue(CueData);
 	}
 
-	// 3. 分级 2D 动效反馈（确保每种玩法交互在方向、幅度、节奏与庆贺粒子上区分清晰）
 	EnsureActivePerksHudCreated();
 	ShiftMainWidgetInternal::FMainWidgetDockAuxState& Aux = ShiftMainWidgetInternal::GetDockAuxState(this);
 	FVector2D ViewportLocalSize = GetCachedGeometry().GetLocalSize();
@@ -2740,7 +2703,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 	{
 	case EShiftFeedbackCue::CardPlaySnap:
 	{
-		// 切题出牌命中：目标对话气泡强弹性弹出 + 像素命中火花，立刻建立“答对了方向”的爽快感
 		FVector2D HitOrigin(ViewportLocalSize.X * 0.5, ViewportLocalSize.Y * 0.44);
 		if (bLogicalSpeechBubbleVisible && Panel_SpeechBubble)
 		{
@@ -2766,7 +2728,7 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 			: TArray<FLinearColor>{ ShiftPixelStyle::SkyLight(), ShiftPixelStyle::BrassGold(), ShiftPixelStyle::Mint(), ShiftPixelStyle::PureWhite() };
 		ShiftMainWidgetInternal::SpawnPixelSparkBurst(Aux, HitOrigin, 12, HitPalette, 180.0f, 430.0f, 130.0f, 0.48f, 0.78f);
 
-		// [3B-1] 一段出牌若已触发 KPI 溢出且进入二段交锋，立刻在气泡旁飘出溢出转化提示（无二段卡由 DirectWinCue 统一飘出）
+		// 进入二段交锋前先飘一段的 KPI 溢出提示（无二段卡由结算 cue 统一处理）
 		if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
 			Subsystem && Subsystem->GetFlowState() == EShiftFlowState::ShiftChoosing)
 		{
@@ -2808,7 +2770,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 	}
 
 	case EShiftFeedbackCue::GlobalFaceFlip:
-		// 全局 SHIFT 翻面：手牌从左到右 36ms 错峰波浪翻牌，零受击震动
 		if (Panel_HandTray)
 		{
 			Panel_HandTray->TriggerWaveFlipRipple();
@@ -2816,7 +2777,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 		break;
 
 	case EShiftFeedbackCue::KeepReplyCommit:
-		// 事件回答成功 / 顺着说确认：30ms 微顿帧 + 庆贺礼花（随连准加量）+ 上扬弹性震屏 + 漂浮数值弹字；踩坑则走受挫横向摇晃
 		UIHitstopRemaining = CueData.bIsBackfire ? 0.025f : 0.030f;
 		if (!CueData.bIsBackfire)
 		{
@@ -2870,10 +2830,7 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 		break;
 
 	case EShiftFeedbackCue::MismatchReject:
-		// [1B-1 + V4.2]
-		// - 正式不切题（bIsBackfire=true）：原事件气泡/IM 就地强抖弹出 + 警示红火花 + 惩罚飘字（作废补抽，不跳阶段）；
-		// - 软容错（!bIsBackfire && bIsDarkTarget）：原事件气泡/IM 温和弹出吐槽提示 + 暖金无损退回飘字；
-		// - 同事离场轻拦截（!bIsBackfire && !bIsDarkTarget）：横向摇头 + 顶部红框弹出
+		// bIsBackfire=正式不切题，!bIsBackfire&&bIsDarkTarget=无损软容错，其余=同事离场轻拦截
 		TriggerStageShake(EShiftFeedbackCue::MismatchReject);
 		if (CueData.bIsBackfire)
 		{
@@ -2969,7 +2926,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 
 	case EShiftFeedbackCue::ConfrontationShift:
 	{
-		// 二段 SHIFT 逆转裁判式高潮：55ms 拍桌顿帧 + 蓄力放大冲击震屏 + 爆发礼花与飘字 + 反噬喜剧微抖
 		const float ChargeBoost = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
 		UIHitstopRemaining = 0.055f + 0.015f * ChargeBoost;
 		TriggerStageShake(EShiftFeedbackCue::ConfrontationShift, 1.0f + 0.45f * ChargeBoost);
@@ -3022,7 +2978,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 	}
 
 	case EShiftFeedbackCue::BlameSpike:
-		// 同事背锅命中：对应工位铭牌与锅槽弹性跳起高亮
 		if (CueData.TargetColleague == EShiftColleagueId::Li && Badge_Li)
 		{
 			Badge_Li->TriggerBlamePop();
@@ -3038,7 +2993,6 @@ void UShiftMainWidget::HandleSubsystemFeedbackCue(const FShiftFeedbackCueData& C
 		break;
 
 	case EShiftFeedbackCue::ColleagueBoom:
-		// 同事爆煲：重度全向震动 + 模态弹窗重锤砸入
 		TriggerStageShake(EShiftFeedbackCue::ColleagueBoom);
 		if (Panel_ModalOverlay)
 		{
@@ -3207,7 +3161,7 @@ void UShiftMainWidget::UpdateShiftChargeFeedback(const UShiftGameSubsystem* Subs
 		}
 	}
 
-	// 二段蓄力达到起势点时瞄准潜在背锅同事（令对应立牌开始发抖！）
+	// 蓄力达到起势点时锁定潜在背锅同事以触发立牌发抖
 	if (bCharging && ChargeAlpha > 0.05f && Subsystem)
 	{
 		const FShiftReplyChoice& ShiftOpt = Subsystem->GetActiveInteraction().CurrentBranch.ShiftOption;
@@ -3225,7 +3179,6 @@ void UShiftMainWidget::UpdateShiftChargeFeedback(const UShiftGameSubsystem* Subs
 		RefreshAllColleagueBadges(Subsystem);
 	}
 
-	// 蓄力蓄势低频嗡鸣音效（进入蓄力区间后触发一次）
 	if (bCharging && ChargeAlpha >= 0.05f && !bChargeHumPlayedThisHold)
 	{
 		bChargeHumPlayedThisHold = true;
@@ -3249,7 +3202,6 @@ void UShiftMainWidget::UpdateShiftChargeFeedback(const UShiftGameSubsystem* Subs
 
 void UShiftMainWidget::StepStageShake()
 {
-	// 按反馈分级走不同方向与力度的 2D 震动曲线，彻底告别单一微震
 	static const FVector2D MismatchHeadShake[] = {
 		FVector2D(-13.0, 0.0), FVector2D(12.0, 0.0), FVector2D(-8.0, 0.0), FVector2D(5.0, 0.0), FVector2D(-2.0, 0.0)
 	};
@@ -3314,7 +3266,6 @@ void UShiftMainWidget::StepStageShake()
 
 void UShiftMainWidget::TriggerBackfireWobble()
 {
-	// 二段霸气反转却被反噬后的喜剧冷汗横向微抖 + 喜剧泄气滑音（仅在仍停留于 ShiftResult 时触发）
 	if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem();
 		Subsystem && Subsystem->GetFlowState() == EShiftFlowState::ShiftResult && Panel_ChoiceDeck)
 	{
@@ -3443,7 +3394,7 @@ void UShiftMainWidget::StartFlyingReplyTransition(const UShiftGameSubsystem* Sub
 		return;
 	}
 
-	// 发射期间先藏起目标对话区的玩家回话泡，落地瞬间再弹出点亮
+	// 飞行期间先隐藏目标回话泡，落位后再显示
 	if (bTargetIM)
 	{
 		Panel_DesktopIM->SetPlayerReplyRevealed(false);
@@ -3460,7 +3411,6 @@ void UShiftMainWidget::StartFlyingReplyTransition(const UShiftGameSubsystem* Sub
 		ViewportLocalSize = UWidgetLayoutLibrary::GetViewportSize(this) / static_cast<double>(DPIScale);
 	}
 
-	// 起点：底部主角揭晓条中心
 	FlyingReplyStartPos = FVector2D(ViewportLocalSize.X * 0.5, ViewportLocalSize.Y * 0.78);
 	if (Panel_ChoiceDeck)
 	{
@@ -3473,7 +3423,6 @@ void UShiftMainWidget::StartFlyingReplyTransition(const UShiftGameSubsystem* Sub
 		}
 	}
 
-	// 终点：左侧桌面职聊窗底沿（发短信入窗）或目标在座同事气泡底沿（向同事回话）
 	if (bTargetIM)
 	{
 		if (const UCanvasPanelSlot* IMSlot = Cast<UCanvasPanelSlot>(Panel_DesktopIM->Slot))
@@ -3502,7 +3451,6 @@ void UShiftMainWidget::StartFlyingReplyTransition(const UShiftGameSubsystem* Sub
 		}
 	}
 
-	// 样式：顺着说用淡青蓝泡、当场变脸用暗红紫泡，带精炼前缀模拟发短信/向同事发话
 	const bool bShifted = Inter.bChoseShiftFace;
 	if (bShifted)
 	{
@@ -3578,13 +3526,11 @@ void UShiftMainWidget::UpdateFlyingReplyAnim(float InDeltaTime)
 	FlyingReplyElapsed += InDeltaTime;
 	const float SafeDuration = FMath::Max(0.10f, FlyingReplyDuration);
 	const float T = FMath::Clamp(FlyingReplyElapsed / SafeDuration, 0.0f, 1.0f);
-	// 平滑缓入缓出轨迹，告别生硬起停
 	const float Eased = FMath::InterpEaseInOut(0.0f, 1.0f, T, 2.35f);
 
 	FVector2D Pos = FMath::Lerp(FlyingReplyStartPos, FlyingReplyEndPos, Eased);
 	Pos.Y -= 44.0 * 4.0 * static_cast<double>(T) * static_cast<double>(1.0f - T);
 
-	// 前 18% 轻盈弹起出现，中段平滑巡航，末 28% 柔和缩小淡入目标气泡
 	float Scale = 1.0f;
 	float Opacity = 1.0f;
 	if (T < 0.18f)
@@ -3613,7 +3559,7 @@ void UShiftMainWidget::UpdateFlyingReplyAnim(float InDeltaTime)
 	FlyingReplyBubble->SetRenderScale(FVector2D(Scale, Scale));
 	FlyingReplyBubble->SetRenderOpacity(Opacity);
 
-	// 在飞信末段淡入（72%）提前触发目标回复气泡的平滑手风琴展开，实现无缝衔接
+	// 72% 进度提前展开目标回话泡，衔接飞行淡出
 	if (T >= 0.72f && !ShiftReplyFlightInternal::bDeliveredCurrentFlight)
 	{
 		ShiftReplyFlightInternal::bDeliveredCurrentFlight = true;
@@ -3730,7 +3676,6 @@ void UShiftMainWidget::ApplyInspectUIVisuals()
 		HoveredActiveDebuffType = EShiftColleagueDebuffType::None;
 	}
 	if (Panel_HandTray)   { Panel_HandTray->SetInspectBlurAlpha(Alpha); }
-	// 巡视环顾时自动同步所有同事铭牌聚光态（移开视线巡视办公室 -> 全部铭牌平滑恢复清晰）
 	if (const UShiftGameSubsystem* Subsystem = GetShiftSubsystem())
 	{
 		const bool bSpotlightBadgesActive =
@@ -3815,7 +3760,7 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 		return;
 	}
 
-	// -1. [V4 B方案] 选卡聚光焦点压暗遮罩（Z=0，位于 3D 背景之上、全部 2D HUD/对话/手牌之下，柔边护住左下显示器与正中白板）
+	// 选卡压暗幕布（Z=0，位于 3D 场景之上、全部 2D HUD 之下）
 	if (!Aux.SpotlightScrimImage.IsValid())
 	{
 		if (UImage* ScrimImg = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_SpotlightScrim")))
@@ -3849,7 +3794,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 		}
 	}
 
-	// 0. 底部工位控制台底板（贴地磨砂暗钢板 + 顶边棱线 + 48px 控制台抬头条 + 内凹托盘井，彻底告别笨重黄色包角框）
 	if (!Aux.HandTrayBackingBoard.IsValid())
 	{
 		UBorder* BackingBoard = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_HandTrayBackingBoard"));
@@ -3879,7 +3823,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 			RightModeBox && RightLabel && RightLedSize && RightLed &&
 			DividerSize && TopDivider && BayRimSize && BayInnerRim && CardBay)
 		{
-			// 顶边 2px 金属棱线
 			AccentSize->SetHeightOverride(2.0f);
 			AccentSize->SetContent(TopAccent);
 			if (UVerticalBoxSlot* S = BoardVBox->AddChildToVerticalBox(AccentSize))
@@ -3887,7 +3830,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 				S->SetHorizontalAlignment(HAlign_Fill);
 			}
 
-			// 48px 控制台抬头条（左：常态工位灯，中：留白托住 SHIFT，右：模式状态灯）
 			LeftLedSize->SetWidthOverride(7.0f);
 			LeftLedSize->SetHeightOverride(7.0f);
 			LeftLedSize->SetContent(LeftLed);
@@ -3936,7 +3878,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 				S->SetHorizontalAlignment(HAlign_Fill);
 			}
 
-			// 2px 深墨分隔缝 + 1px 微亮内缘反光
 			DividerSize->SetHeightOverride(2.0f);
 			DividerSize->SetContent(TopDivider);
 			if (UVerticalBoxSlot* S = BoardVBox->AddChildToVerticalBox(DividerSize))
@@ -3951,7 +3892,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 				S->SetHorizontalAlignment(HAlign_Fill);
 			}
 
-			// 下半部内凹卡牌托盘井（撑满剩余高度）
 			CardBay->SetPadding(FMargin(6.0f, 4.0f, 6.0f, 0.0f));
 			if (UVerticalBoxSlot* S = BoardVBox->AddChildToVerticalBox(CardBay))
 			{
@@ -3998,10 +3938,8 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 		}
 	}
 
-	// 0.5 懒初始化 2D 像素庆贺粒子与漂浮收益弹字池（ZOrder=38~39，位于 CutIn 印章下方、全部 HUD 上方）
 	ShiftMainWidgetInternal::EnsureCelebrationPoolsCreated(WidgetTree, HostCanvas, Aux);
 
-	// 1. 左上角常驻锦囊徽章栏（专注展示每日下班获得的常驻被动）
 	if (!ActivePerksBarContainer || !ActivePerksRow)
 	{
 		ActivePerksBarContainer = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_ActivePerksBar"));
@@ -4028,7 +3966,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 		}
 	}
 
-	// 2. 底部卡牌底板上的高对比「负面」怨念警戒栏（独立容器，带放大缩小弹入动效）
 	if (!Aux.DebuffDockContainer.IsValid() || !ActiveDebuffsRow)
 	{
 		UBorder* DebuffDock = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_ActiveDebuffDock"));
@@ -4050,7 +3987,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 				DebuffSlot->SetAnchors(FAnchors(0.5f, 1.0f, 0.5f, 1.0f));
 				DebuffSlot->SetAutoSize(true);
 				DebuffSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-				// 上移至 -306px，给悬停抬升后的手牌顶部留足呼吸间隙避免顶撞
 				DebuffSlot->SetPosition(FVector2D(-440.0, -306.0));
 				DebuffSlot->SetZOrder(8);
 			}
@@ -4059,7 +3995,6 @@ void UShiftMainWidget::EnsureActivePerksHudCreated()
 		}
 	}
 
-	// 3. 像素风悬停详情浮窗（悬停锦囊时开在左上，悬停底板负面时自动开在负面栏正上方）
 	if (!ActivePerkTooltipBorder)
 	{
 		ActivePerkTooltipBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_ActivePerkTooltip"));
@@ -4132,7 +4067,6 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 	bLogicalActivePerksVisible = (bHasPerks && !bHideForOverlay);
 	Aux.bLogicalDebuffDockVisible = (bHasDebuffs && !bHideForOverlay);
 
-	// 追踪新增负面位掩码：一旦新增负面立刻触发「放大后缩小」弹入动效
 	uint32 NewDebuffMask = 0;
 	for (const FShiftActiveColleagueDebuff& Debuff : ActiveDebuffs)
 	{
@@ -4147,7 +4081,6 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 	const UShiftGameDataAsset* GameData = Subsystem->GetGameData();
 	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr;
 
-	// --- 1. 左上角常驻锦囊栏 ---
 	ActivePerkBadgeEntries.Reset();
 	if (ActivePerksBarContainer && ActivePerksRow && WidgetTree)
 	{
@@ -4254,14 +4187,12 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 		}
 	}
 
-	// --- 2. 底部卡牌底板上的高对比「负面」怨念警戒栏（更大字体 + 警示红金粗框 + 28x28 同事头像） ---
 	ActiveDebuffBadgeEntries.Reset();
 	if (UBorder* DebuffDock = Aux.DebuffDockContainer.Get(); DebuffDock && ActiveDebuffsRow && WidgetTree)
 	{
 		ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, ActiveDebuffsRow);
 		if (Aux.bLogicalDebuffDockVisible)
 		{
-			// 左侧醒目亮红「负面」警示头牌（带 18x18 感叹号图标 + 12pt 亮白字）
 			UBorder* TagBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 			UHorizontalBox* TagInner = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 			UImage* WarnIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
@@ -4316,7 +4247,6 @@ void UShiftMainWidget::RefreshActivePerksBar(const UShiftGameSubsystem* Subsyste
 					continue;
 				}
 
-				// 高饱和深绯红底 + 明亮黄铜金粗描边，在深色卡牌底板上极其醒目
 				FSlateBrush DebuffBrush;
 				DebuffBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
 				DebuffBrush.TintColor = FSlateColor(ShiftPixelStyle::FromHex(TEXT("#7A1024")));
@@ -4451,7 +4381,6 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 
 	const UObject* FontAsset = RuntimeTheme ? RuntimeTheme->GetActivePixelFont() : nullptr;
 
-	// A. 悬停在底板同事怨念负面徽章上：浮窗自动就近开在底板负面栏正上方
 	if (NewHoveredDebuff != EShiftColleagueDebuffType::None)
 	{
 		if (UCanvasPanelSlot* TipSlot = Cast<UCanvasPanelSlot>(ActivePerkTooltipBorder->Slot))
@@ -4501,8 +4430,7 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		}
 		if (Txt_PerkTooltipFlavor)
 		{
-			// 仅当正处于二段交锋（ShiftChoosing）且当前 SHIFT 选项确实能安抚该同事（消其黑锅）时才显示安抚提示，
-			// 避免结算态或无安抚选项时误导玩家按 SHIFT 消除怨念
+			// 仅在 ShiftChoosing 且当前 SHIFT 选项可消该同事黑锅时显示安抚提示，避免误导
 			bool bCanShiftSootheNow = false;
 			if (Subsystem->GetFlowState() == EShiftFlowState::ShiftChoosing)
 			{
@@ -4537,7 +4465,6 @@ void UShiftMainWidget::UpdateActivePerkTooltipHover()
 		return;
 	}
 
-	// B. 悬停在左上角常驻锦囊徽章上：浮窗开在锦囊栏下方
 	if (UCanvasPanelSlot* TipSlot = Cast<UCanvasPanelSlot>(ActivePerkTooltipBorder->Slot))
 	{
 		TipSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
@@ -5282,7 +5209,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 			}
 		}
 
-		// 回退兜底：正中后景白板经验区域
+		// 投影失败时回退至白板大致区域
 		OutMin = FVector2D(ViewportLocalSize.X * 0.34, ViewportLocalSize.Y * 0.12);
 		OutMax = FVector2D(ViewportLocalSize.X * 0.66, ViewportLocalSize.Y * 0.44);
 		return true;
@@ -5310,7 +5237,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 	Layout.ViewportSize = ViewportLocalSize;
 	Layout.Step = Step;
 
-	// 计算底部手牌/抉择控制台顶沿，供 HR 指引卡优先避让、绝不压住手牌或贴底被裁切
+	// 计算底部控制台顶沿，供引导卡避让防裁切
 	{
 		FVector2D DockMin, DockMax;
 		if (Panel_BottomDock && Panel_BottomDock->IsVisible() && GetWidgetLocalBounds(Panel_BottomDock.Get(), DockMin, DockMax, 0.0, 0.0))
@@ -5664,7 +5591,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 		case EShiftTutorialStep::P3_ReadToneKeep:
 			Layout.StepPillText = ShiftLoc::Str(TEXT("ONBOARDING 3/3 - READ THE TONE"), TEXT("入职培新 3/3 · 察言观色"));
 			Layout.bUseAngryHR = false;
-			Layout.bPassThroughAllInput = true; // P3 放开自由抉择，允许点顺着说或试错按 SHIFT
+			Layout.bPassThroughAllInput = true; // P3 阶段放开自由操作
 			Layout.bHasPrimaryHole = GetWidgetLocalBounds(
 				(Panel_ChoiceDeck && Panel_ChoiceDeck->Btn_KeepOption) ? static_cast<const UWidget*>(Panel_ChoiceDeck->Btn_KeepOption.Get()) : static_cast<const UWidget*>(Panel_ChoiceDeck.Get()),
 				Layout.PrimaryMin, Layout.PrimaryMax, 8.0, 8.0);

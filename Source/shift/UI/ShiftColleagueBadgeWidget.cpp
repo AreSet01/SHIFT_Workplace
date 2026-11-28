@@ -44,7 +44,6 @@ void UShiftColleagueBadgeWidget::NativeTick(const FGeometry& MyGeometry, float I
 		const float Prev = BlameHighlightRemaining;
 		BlameHighlightRemaining = FMath::Max(0.0f, BlameHighlightRemaining - InDeltaTime);
 		bDirty = true;
-		// 高亮结束瞬间刷新回常规底板样式
 		if (Prev > 0.0f && BlameHighlightRemaining <= 0.0f)
 		{
 			if (UGameInstance* GI = GetGameInstance())
@@ -62,7 +61,6 @@ void UShiftColleagueBadgeWidget::NativeTick(const FGeometry& MyGeometry, float I
 		bDirty = true;
 	}
 
-	// [V4 B方案] 选卡聚光期间平滑隐现闲置铭牌（有锅/被瞄准/发话/巡视时立刻恢复全亮）
 	const float TargetVisAlpha = ComputeDesiredBadgeOpacity();
 	if (!FMath::IsNearlyEqual(CurrentSpotlightVisAlpha, TargetVisAlpha, 0.005f))
 	{
@@ -91,7 +89,7 @@ float UShiftColleagueBadgeWidget::ComputeDesiredBadgeOpacity() const
 {
 	if (bLastIsGone)
 	{
-		// 已离场同事在聚光态下默认隐藏，巡视或瞄准时轻量显现
+		// 离场同事在聚光态默认隐藏，仅瞄准或非聚光时半透显示
 		return (bSpotlightFocusActive && !bLastTargeted) ? 0.0f : 0.40f;
 	}
 
@@ -147,7 +145,7 @@ void UShiftColleagueBadgeWidget::InitBadge(EShiftColleagueId InColleagueId, cons
 			: FMargin(8.0f, 5.0f, 8.0f, 5.0f));
 		if (UOverlaySlot* BgOverlaySlot = Cast<UOverlaySlot>(Border_BadgeBg->Slot))
 		{
-			// 顶部预留 32px 给上方状态胶囊独立展示，杜绝「满锅危!/怨念」压住桌牌与姓名
+			// 顶部预留 32px 给上方状态胶囊，避免遮挡铭牌
 			BgOverlaySlot->SetPadding(FMargin(0.0f, 32.0f, 0.0f, 0.0f));
 			BgOverlaySlot->SetHorizontalAlignment(HAlign_Center);
 			BgOverlaySlot->SetVerticalAlignment(VAlign_Bottom);
@@ -196,7 +194,6 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 	const bool bBoomWarn = (!bGone && State.CurrentBlame >= FMath::Max(1, MaxColBlame - 1));
 	const bool bInCoverSafeZone = (!bGone && State.CurrentBlame >= MinCoverBlame && State.CurrentBlame < MaxColBlame);
 
-	// 1. 整体透明度与被瞄准上浮微动（若正处于甩锅弹跳/高亮中则叠加动态表现）
 	bLastTargeted = bTargeted;
 	bLastHasActiveDebuff = bHasActiveDebuff;
 	bLastIsGone = bGone;
@@ -204,13 +201,12 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 	const float DesiredAlpha = ComputeDesiredBadgeOpacity();
 	if (DesiredAlpha > CurrentSpotlightVisAlpha)
 	{
-		// 被瞄准/有锅/发言时即时响应不拖沓
+		// 亮起时即时响应，淡出交由 NativeTick 平滑插值
 		CurrentSpotlightVisAlpha = DesiredAlpha;
 	}
 	SetRenderOpacity(CurrentSpotlightVisAlpha);
 	UpdateBlamePopTransform();
 
-	// 2. 单层 9-Slice 工位铭牌底板（被甩锅高亮或被瞄准时切至高对比红框 UI_BadgeTarget）
 	if (Border_BadgeBg)
 	{
 		const bool bUseTargetFrame = bTargeted || bJustBlamedHighlight;
@@ -242,7 +238,6 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 		}
 	}
 
-	// 3. 姓名与顶班 / 离场状态文案
 	if (Txt_Name)
 	{
 		if (bGone)
@@ -266,7 +261,6 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 		}
 	}
 
-	// 4. 4 格 16x16 迷你黑锅像素图标列（缺贴图时回退离散纯色块）
 	if (Box_Pots && WidgetTree)
 	{
 		UTexture2D* PotOnTex    = ThemeAsset ? ThemeAsset->UI_MiniPot_On.Get()    : nullptr;
@@ -297,7 +291,6 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 		}
 	}
 
-	// 5. 顶部背锅高亮 / 背锅目标 / 满锅危 / 怨念浮标胶囊与 16x16 准星/警告图标
 	const bool bShowTag = (!bGone && (bJustBlamedHighlight || bTargeted || bBoomWarn || bHasActiveDebuff));
 
 	if (Border_StatusTag)
@@ -394,7 +387,6 @@ void UShiftColleagueBadgeWidget::ApplyTypography()
 
 void UShiftColleagueBadgeWidget::UpdateBlamePopTransform()
 {
-	// 1. 顶部怨念 debuff 胶囊专属「放大后缩小」弹入动效 + 常驻呼吸脉冲
 	const float EffectiveHighlightDur = FMath::Max(BlameHighlightDuration, 3.6f);
 	const float EffectivePopDur = FMath::Max(BlamePopDuration, 0.52f);
 	if (Border_StatusTag)
@@ -425,7 +417,6 @@ void UShiftColleagueBadgeWidget::UpdateBlamePopTransform()
 			{
 				const float T = (PopElapsed - PopUpDur - PopHoldDur) / PopDownDur;
 				const float Smooth = FMath::InterpEaseInOut(0.0f, 1.0f, T, 2.0f);
-				// 1.58 -> 0.93 -> 1.00 弹性落位
 				const float Undershoot = FMath::Sin(T * PI) * -0.07f;
 				TagScale = FMath::Lerp(1.58f, 1.0f, Smooth) + Undershoot;
 				TagLiftY = FMath::Lerp(-8.0f, 0.0f, Smooth);
@@ -455,7 +446,6 @@ void UShiftColleagueBadgeWidget::UpdateBlamePopTransform()
 		}
 	}
 
-	// 2. 铭牌本体接锅受惊弹跳与 3.6s 饱满持续高亮（前 2.5s 满亮脉冲，后 1.1s 柔和淡出）
 	const double BaseY = bLastTargeted ? -3.0 : 0.0;
 	if (BlamePopRemaining <= 0.0f && BlameHighlightRemaining <= 0.0f)
 	{
@@ -479,7 +469,6 @@ void UShiftColleagueBadgeWidget::UpdateBlamePopTransform()
 		return;
 	}
 
-	// 持续高亮期（约 3.6s）：前 2.5s 保持饱满亮红金脉冲呼吸 + 轻微上浮放大，末尾 1.1s 平滑收回
 	const float H = FMath::Clamp(BlameHighlightRemaining / 1.1f, 0.0f, 1.0f);
 	const float Pulse = 0.68f + 0.32f * FMath::Sin(BlameHighlightRemaining * 13.0f);
 	const float Scale = 1.0f + 0.08f * H * Pulse;

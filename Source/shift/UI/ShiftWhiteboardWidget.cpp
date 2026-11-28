@@ -21,7 +21,6 @@
 
 namespace ShiftWhiteboardInternal
 {
-	/** 是否含有 +N / -N 形式的数值变化 */
 	static bool HasStatDelta(const FString& S)
 	{
 		for (int32 i = 0; i + 1 < S.Len(); ++i)
@@ -55,7 +54,6 @@ namespace ShiftWhiteboardInternal
 		return Out.TrimStartAndEnd();
 	}
 
-	/** 把「【小李怨念】精力减少翻倍(-1->-2)」压成「<warn>小李怨念</> 精力×2」这类短标签 */
 	static FString CompactNote(const FString& RawNote)
 	{
 		FString Note = StripParens(RawNote);
@@ -119,11 +117,7 @@ namespace ShiftWhiteboardInternal
 				*ShiftPixelWidgetUtils::EscapeRichTextMarkup(Rest));
 	}
 
-	/**
-	 * [V4] 白板回显一眼化：
-	 *  第 1 行：一句大字结论（≤16 字，去掉冗长的过程描写与数值复述）
-	 *  第 2 行：数值变化 + 负面/锦囊触发的彩色短标签（最多 3 个）
-	 */
+	// 拆分为首行结论与次行彩色短标签（最多 3 个）
 	static FString BuildGlanceEchoMarkup(const FString& Raw)
 	{
 		TArray<FString> Segments;
@@ -138,7 +132,6 @@ namespace ShiftWhiteboardInternal
 			Seg.TrimStartAndEndInline();
 		}
 
-		// --- 第 1 行：结论 ---
 		FString Head = Segments[0];
 		bool bShiftFace = Head.RemoveFromStart(TEXT("当场变脸！"));
 		if (!bShiftFace)
@@ -152,7 +145,7 @@ namespace ShiftWhiteboardInternal
 		Head.TrimStartAndEndInline();
 		TArray<FString> NoteTags;
 
-		// 「…：精力+2，黑锅+1。」这类冒号后跟数值的，拆成数值标签
+		// 冒号后若带数值变化则拆为次行 stat 标签
 		int32 ColonIdx = Head.Find(TEXT("："));
 		if (ColonIdx == INDEX_NONE)
 		{
@@ -170,7 +163,7 @@ namespace ShiftWhiteboardInternal
 		}
 		else
 		{
-			// 只保留第一句（到第一个 ！ 或 。）
+			// 仅保留首句作为精简结论
 			int32 CutIdx = INDEX_NONE;
 			for (int32 i = 0; i < Head.Len(); ++i)
 			{
@@ -186,7 +179,6 @@ namespace ShiftWhiteboardInternal
 			}
 		}
 
-		// 彻底移除 ... 硬截断：15pt 结论单行可容约 16.5 全角单位，超长时按智能均衡折行完整显示为对称两行
 		Head.TrimStartAndEndInline();
 		const FString PrefixStr = bShiftFace ? ShiftLoc::Str(TEXT("SHIFT! "), TEXT("变脸！")) : FString();
 		const FString FullHeadBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(PrefixStr + Head, 16.5f);
@@ -215,7 +207,6 @@ namespace ShiftWhiteboardInternal
 			}
 		}
 
-		// --- 第 2 行：短标签（自动去重） ---
 		for (int32 SegIdx = 1; SegIdx < Segments.Num(); ++SegIdx)
 		{
 			TArray<FString> Parts;
@@ -282,7 +273,6 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 	const int32 MaxKPI = FMath::Max(1, Subsystem->GetCurrentDailyKPITarget());
 	const bool bDarkNow = Subsystem->IsDarkFaceMode();
 
-	// 标题大厅态：在 3D 白板实时展示入职标语，随 SHIFT 变脸即时翻面吐槽！
 	if (FlowState == EShiftFlowState::TitleScreen)
 	{
 		if (Txt_ShiftClock)
@@ -369,7 +359,6 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		return;
 	}
 
-	// 1. 星期与打卡时段（深靛白板笔墨色，无重黑阴影；早会剧场期间显示「周几 · 09:00 早会」）
 	if (Txt_ShiftClock)
 	{
 		const FString PhaseText = (FlowState == EShiftFlowState::MorningStory)
@@ -382,7 +371,6 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		Txt_ShiftClock->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
 	}
 
-	// 2. 6 格班次阶段灯（8x6 严格 3x 整数倍率 = 24x18，3D 白板远观清晰无锯齿）
 	if (Box_PhaseDots && WidgetTree)
 	{
 		UTexture2D* DotDone = ThemeAsset ? ThemeAsset->UI_PhaseDot_Done.Get() : nullptr;
@@ -413,7 +401,6 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		}
 	}
 
-	// 3. 当日 KPI 目标进度行（浅底深墨字，达标切深翠绿墨迹）
 	if (Txt_KPIProgress)
 	{
 		Txt_KPIProgress->SetText(FText::FromString(ShiftLoc::IsEN()
@@ -436,7 +423,7 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			{
 				Pips.Add(i < KPI ? PipKPI : PipEmpty);
 			}
-			// [4A-1] 动态自适应灯珠尺寸：6~8 格保持 24x30，9~10+ 格微缩保证 520px 3D 白板内舒展不溢出
+			// 高 KPI 目标时缩小灯珠尺寸，防止超出 520px 白板宽度
 			const FVector2D KPIPipSize = (MaxKPI >= 11)
 				? FVector2D(18.0f, 26.0f)
 				: ((MaxKPI >= 9) ? FVector2D(20.0f, 28.0f) : FVector2D(24.0f, 30.0f));
@@ -456,7 +443,6 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 		}
 	}
 
-	// 4. 表 / 里态高对比磁贴胶囊
 	RefreshDarkModeMagnet(bDarkNow);
 
 	BP_OnWhiteboardUpdated(DayIndex, CurPhase, KPI, MaxKPI, bDarkNow);
@@ -464,7 +450,7 @@ void UShiftWhiteboardWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 
 void UShiftWhiteboardWidget::RefreshDarkModeMagnet(bool bIsDarkMode)
 {
-	// V3.1 精简：去除白板上的“表·老实认怂 / 里·腹黑甩锅”冗余磁贴（由中央 SHIFT 键帽与全室红光表达姿态）
+	// 姿态已由中央 SHIFT 键帽与光照表达，此处统一折叠
 	if (Border_AttitudeMagnet)
 	{
 		Border_AttitudeMagnet->SetVisibility(ESlateVisibility::Collapsed);
@@ -526,7 +512,6 @@ void UShiftWhiteboardWidget::ShowActionEcho(const FText& EchoText, bool bIsWarni
 		Txt_EchoBanner->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
 
-	// [V4] 优先用富文本一眼化排版（大字结论 + 彩色短标签），失败时回退到上面的纯文本
 	EnsureRichEchoWidget();
 	if (Rich_EchoBanner)
 	{
@@ -565,8 +550,7 @@ void UShiftWhiteboardWidget::EnsureRichEchoWidget()
 	Rich_EchoBanner->SetLineHeightPercentage(1.22f);
 	Rich_EchoBanner->SetVisibility(ESlateVisibility::Collapsed);
 
-	// 原 Txt_EchoBanner 直接作为 Border 内容：换成「富文本 + 隐藏的旧文本」垂直盒
-	// 注意：开启自动换行的文本及其父 Slot 必须横向 Fill，居中对齐会让 Slate 按最小宽度逐字折行
+	// 自动换行文本及其父 Slot 必须 HAlign_Fill，否则 Slate 会按最小宽度逐字折行
 	if (UVerticalBox* EchoVBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass()))
 	{
 		if (UVerticalBoxSlot* RichSlot = EchoVBox->AddChildToVerticalBox(Rich_EchoBanner))
@@ -625,7 +609,6 @@ UDataTable* UShiftWhiteboardWidget::GetEchoStyle(bool bIsWarning)
 		Table->AddRow(FName(Name), Row);
 	};
 
-	// 深底（暗蓝 / 暗红）上拉开字号与色相层次：第 1 行 18pt 大字结论，第 2 行 12pt 彩色短标签
 	AddRow(TEXT("Default"), TagFont, ShiftPixelStyle::PureWhite());
 	AddRow(TEXT("head"), HeadFont, bIsWarning ? ShiftPixelStyle::PureWhite() : ShiftPixelStyle::Lime());
 	AddRow(TEXT("headwarn"), HeadFont, ShiftPixelStyle::BrassGold());
@@ -678,7 +661,7 @@ void UShiftWhiteboardWidget::ApplyTypography()
 {
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
-	// [4A-1] 白板为浅白/暖米底面：使用深靛墨色 InkDark 且放大字号（ShiftClock 20pt / KPIProgress 15pt）提升远景可读性
+	// 白板为浅底，采用深墨色并放大字号保证远景可读
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 		Txt_ShiftClock,
 		FontAsset,

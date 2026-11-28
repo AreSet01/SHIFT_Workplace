@@ -17,13 +17,7 @@ class USizeBox;
 class UTextBlock;
 class UVerticalBox;
 
-/**
- * 通道 B：玩家桌面电脑像素职聊弹窗基类（对应 WBP_DesktopIM，宽约 380px）：
- * 当发言人为不在座角色（王总监 / 刘主管 / 大老板 / HR姐姐）或已爆煲离场同事时，
- * 锚定于玩家左偏前 3D 显示器 MonitorPopupAnchor 弹出（仿飞书/钉钉桌面端通知窗），
- * 展示对方头像、姓名/职级、来信气泡、答非所问追加回复及 ShiftResult 下玩家的发出回复气泡。
- * 严格零 FindWidget，全部控件通过 BindWidgetOptional 绑定。
- */
+// 不在座/离场角色的桌面职聊弹窗，锚定 3D 显示器弹出
 UCLASS(Abstract, Blueprintable)
 class SHIFT_API UShiftDesktopIMWidget : public UUserWidget
 {
@@ -33,7 +27,6 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UBorder> Border_IMWindow;
 
-	/** 顶部蓝色状态栏文字容器（精准落入 T_UI_DesktopIMFrame 22px 蓝底标题栏内） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UHorizontalBox> Box_IMTopRow;
 
@@ -58,7 +51,6 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UTextBlock> Txt_SenderRole;
 
-	/** [V3.3 新增] 来信气泡左上指向尖角（直指上方发送者头像，与无尾巴来信气泡无缝衔接） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UImage> Img_IncomingTailTop;
 
@@ -68,7 +60,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UTextBlock> Txt_IncomingMsg;
 
-	/** 追加消息泡（HandReady 下答非所问生气回复，或 ShiftResult 下玩家发出的简短回复气泡） */
+	// 追加气泡：HandReady 显示反问，ShiftResult 显示玩家回复
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DesktopIM")
 	TObjectPtr<UBorder> Border_FollowupBubble;
 
@@ -87,15 +79,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void InitPanel(const UShiftUIThemeDataAsset* InTheme);
 
-	/** 刷新常态事件来信消息（HandReady） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void ShowEventMessage(const UShiftGameSubsystem* Subsystem);
 
-	/** 刷新二段交锋追问与玩家发出回复泡（ShiftChoosing / ShiftResult） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void ShowInteractionMessage(const UShiftGameSubsystem* Subsystem);
 
-	/** 控制玩家发出回复气泡是否已送达显露（配合发送短信飞行过渡动效） */
+	// 配合发信飞行动画控制玩家回复气泡显露时机
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|DesktopIM")
 	void SetPlayerReplyRevealed(bool bRevealed);
 
@@ -120,7 +110,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
-	/** [V4 D+B方案] 富文本关键词高亮来信主体与「展开原文 ▼ / 收起 ▲」丝滑手风琴切换 */
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> DynamicIncomingVBox;
 

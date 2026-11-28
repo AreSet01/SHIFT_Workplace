@@ -36,7 +36,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	StageRoot = CreateDefaultSubobject<USceneComponent>(TEXT("StageRoot"));
 	SetRootComponent(StageRoot);
 
-	// 第一人称坐姿工位固定机位：略微俯视，将前景桌面框入底部手牌后方
 	DeskCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("DeskCamera"));
 	DeskCamera->SetupAttachment(StageRoot);
 	DeskCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 134.0f));
@@ -44,14 +43,12 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	DeskCamera->SetFieldOfView(NormalCameraFOV);
 	DeskCamera->bConstrainAspectRatio = false;
 
-	// 前景玩家办公桌白盒
 	DeskMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DeskMesh"));
 	DeskMesh->SetupAttachment(StageRoot);
 	DeskMesh->SetRelativeLocation(FVector(66.0f, 0.0f, 74.0f));
 	DeskMesh->SetRelativeScale3D(FVector(0.76f, 2.00f, 0.08f));
 	DeskMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// 玩家桌面显示器白盒（V3 移至左偏前抬高位，高于手牌顶沿、避开正中白板）
 	MonitorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MonitorMesh"));
 	MonitorMesh->SetupAttachment(StageRoot);
 	MonitorMesh->SetRelativeLocation(FVector(92.0f, -66.0f, 92.0f));
@@ -59,12 +56,11 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	MonitorMesh->SetRelativeScale3D(FVector(0.05f, 0.46f, 0.28f));
 	MonitorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// [V3 增量] 电脑职聊弹窗投影锚点（挂在 StageRoot 下保持 1:1 厘米坐标，位于左偏前显示器屏幕中心偏上方，可在关卡细节面板微调）
+	// 挂在 StageRoot 而非 MonitorMesh，避免继承显示器的非均匀缩放
 	MonitorPopupAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("MonitorPopupAnchor"));
 	MonitorPopupAnchor->SetupAttachment(StageRoot);
 	MonitorPopupAnchor->SetRelativeLocation(FVector(92.0f, -66.0f, 118.0f));
 
-	// [V3.1 增量] 玩家电脑显示器 World-Space 状态屏组件（精力 / 黑锅直接显示在电脑屏幕上）
 	MonitorStatusWidgetComp = CreateDefaultSubobject<UWidgetComponent>(TEXT("MonitorStatusWidgetComp"));
 	MonitorStatusWidgetComp->SetupAttachment(StageRoot);
 	MonitorStatusWidgetComp->SetRelativeLocation(FVector(132.0f, -66.0f, 102.0f));
@@ -84,7 +80,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	MonitorStatusWidgetComp->SetManuallyRedraw(true);
 	MonitorStatusWidgetComp->SetTickMode(ETickMode::Disabled);
 
-	// [V3 增量] 正中后景 3D 白板 World-Space 日程/KPI 看板组件（紧贴正中 SM_Whiteboard 书写面，面向 -X 玩家相机，可在细节面板微调）
 	WhiteboardWidgetComp = CreateDefaultSubobject<UWidgetComponent>(TEXT("WhiteboardWidgetComp"));
 	WhiteboardWidgetComp->SetupAttachment(StageRoot);
 	WhiteboardWidgetComp->SetRelativeLocation(FVector(460.0f, 0.0f, 156.0f));
@@ -111,7 +106,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 		MonitorMesh->SetStaticMesh(CubeMeshFinder.Object);
 	}
 
-	// 办公室中景柔和漫反射补光（低高度远离天花板、不投阴影，避免天花板光斑与桌面双影）
 	OfficeMainLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("OfficeMainLight"));
 	OfficeMainLight->SetupAttachment(StageRoot);
 	OfficeMainLight->SetRelativeLocation(FVector(360.0f, 0.0f, 175.0f));
@@ -122,7 +116,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	OfficeMainLight->SetIntensity(NormalLightIntensity);
 	OfficeMainLight->SetCastShadows(false);
 
-	// 办公室中后场漫画轮廓补光（腹黑态高亮暗紫/暗红边光）
 	DarkFaceRimLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("DarkFaceRimLight"));
 	DarkFaceRimLight->SetupAttachment(StageRoot);
 	DarkFaceRimLight->SetRelativeLocation(FVector(430.0f, 0.0f, 190.0f));
@@ -133,7 +126,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	DarkFaceRimLight->SetIntensity(NormalRimIntensity);
 	DarkFaceRimLight->SetCastShadows(false);
 
-	// 前排天花板条形灯盘向下矩形面光（紧贴 Office_CeilingLight_Front 下沿 Z=291，向下投射柔和单阴影）
 	CeilingLightFront = CreateDefaultSubobject<URectLightComponent>(TEXT("CeilingLightFront"));
 	CeilingLightFront->SetupAttachment(StageRoot);
 	CeilingLightFront->SetRelativeLocation(FVector(270.0f, 0.0f, 291.0f));
@@ -148,7 +140,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	CeilingLightFront->SetIntensity(CeilingRectNormalIntensity);
 	CeilingLightFront->SetCastShadows(true);
 
-	// 后排天花板条形灯盘向下矩形面光（紧贴 Office_CeilingLight_Back 下沿 Z=291，不投阴影防止双影）
 	CeilingLightBack = CreateDefaultSubobject<URectLightComponent>(TEXT("CeilingLightBack"));
 	CeilingLightBack->SetupAttachment(StageRoot);
 	CeilingLightBack->SetRelativeLocation(FVector(540.0f, 0.0f, 291.0f));
@@ -163,7 +154,6 @@ AShiftOfficeStageActor::AShiftOfficeStageActor()
 	CeilingLightBack->SetIntensity(CeilingRectNormalIntensity * 0.85f);
 	CeilingLightBack->SetCastShadows(false);
 
-	// 玩家桌面左侧台灯暖光聚光灯（位于 Prop_Player_DeskLamp 灯罩内侧，柔光照亮文件与键盘且不投第二道影子）
 	DeskLampLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("DeskLampLight"));
 	DeskLampLight->SetupAttachment(StageRoot);
 	DeskLampLight->SetRelativeLocation(FVector(133.0f, -90.0f, 108.0f));
@@ -211,7 +201,7 @@ void AShiftOfficeStageActor::BeginPlay()
 			UGameplayStatics::GetActorOfClass(this, ADirectionalLight::StaticClass()));
 	}
 
-	// 统一室内单阴影主光规则：仅保留前排天花板矩形面光投射柔和主阴影，避免旧点光源照花天花板或与太阳光叠加双影
+	// 强制单阴影规则：仅 CeilingLightFront 投阴影，并压低 OfficeMainLight 避免天花板光斑
 	if (OfficeMainLight)
 	{
 		OfficeMainLight->SetCastShadows(false);
@@ -244,7 +234,6 @@ void AShiftOfficeStageActor::BeginPlay()
 		}
 	}
 
-	// [V3 增量] 提前初始化 3D 白板与玩家电脑状态屏 World-Space 控件并注入主题资产
 	EnsureWhiteboardWidgetReady();
 	EnsureMonitorStatusWidgetReady();
 	RefreshLocalizedStagePosters();
@@ -293,14 +282,12 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// [V5] 拍桌顿帧（55ms / 30ms Hitstop）：在命中瞬间短暂定格冲击峰值，让玩家真切感到敲下去的“份量”
 	if (HitstopRemaining > 0.0f)
 	{
 		HitstopRemaining = FMath::Max(0.0f, HitstopRemaining - DeltaTime);
 		return;
 	}
 
-	// [V5] 二段 [SHIFT] 长按蓄力镜头推近与低幅震颤张力
 	float TargetChargeTension = 0.0f;
 	if (const UGameInstance* GI = GetGameInstance())
 	{
@@ -327,7 +314,6 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		ChargeTensionElapsed += DeltaTime;
 	}
 
-	// 1. 平滑过渡灯光色温、爆灯脉冲与 FOV 冲击回弹
 	const float TargetAlpha = bTargetDarkMode ? 1.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(CurrentDarkAlpha, TargetAlpha, 0.001f))
 	{
@@ -353,7 +339,6 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		bNeedVisualRefresh = true;
 	}
 
-	// 0. 开始标题大厅相机机位平滑过渡（TitleScreen <-> 第一人称工位落座约 0.55s）
 	{
 		const UGameInstance* GI = GetGameInstance();
 		const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
@@ -378,7 +363,6 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		ApplyBlendedStageVisuals(CurrentDarkAlpha);
 	}
 
-	// Roll 倾斜 / Pitch 点头 / Yaw 偏头看同事 弹性回正
 	if (RollPunchHoldTime > 0.0f)
 	{
 		RollPunchHoldTime = FMath::Max(0.0f, RollPunchHoldTime - DeltaTime);
@@ -399,10 +383,8 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 		if (FMath::Abs(CurrentYawImpulse) < 0.03f) { CurrentYawImpulse = 0.0f; }
 	}
 
-	// 2. RTS 式屏幕边缘巡视环顾（左右环顾 + 抬头低头）
 	UpdateEdgeLookAround(DeltaTime);
 
-	// 3. 分级阻尼相机震屏（全向重击 vs 纯横向摇头抖）+ 探身横向视差 + 旋转统一写回 DeskCamera
 	FVector CurrentShakeOffset = FVector::ZeroVector;
 	float HorizontalHeadShakeYaw = 0.0f;
 	if (RemainingShakeTime > 0.0f)
@@ -414,7 +396,6 @@ void AShiftOfficeStageActor::Tick(float DeltaTime)
 			const float Decay = FMath::Clamp(RemainingShakeTime / SafeDur, 0.0f, 1.0f);
 			if (bActiveShakeHorizontalOnly)
 			{
-				// 答非所问专用：清晰 3 拍横向摇头阻尼振荡（无上下乱跳）
 				const float Elapsed = SafeDur - RemainingShakeTime;
 				const float Wave = FMath::Sin(Elapsed * 56.0f);
 				HorizontalHeadShakeYaw = Wave * 1.9f * Decay;
@@ -473,7 +454,7 @@ void AShiftOfficeStageActor::ApplyPhaseLighting(int32 PhaseIndex, int32 MaxPhase
 	const int32 ClampedMax = FMath::Max(2, MaxPhases);
 	const float Progress = FMath::Clamp(static_cast<float>(PhaseIndex) / static_cast<float>(ClampedMax - 1), 0.0f, 1.0f);
 
-	// 从清晨冷光 -> 午间亮白 -> 下午茶橘黄斜阳 -> 加班深蓝夜色
+	// 日光色温曲线：清晨冷光 -> 午间亮白 -> 傍晚橘阳 -> 深夜冷蓝
 	if (Progress < 0.35f)
 	{
 		const float Alpha = Progress / 0.35f;
@@ -517,7 +498,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 	switch (CueData.Cue)
 	{
 	case EShiftFeedbackCue::CardPlaySnap:
-		// 切题命中出牌：干脆推镜 + 轻量桌面闪光 + 轻敲震感，立刻建立“切中要害”的击打感
 		ResetLookAround(false);
 		CurrentFOVPunch = -3.8f;
 		FOVPunchHoldTime = 0.05f;
@@ -537,7 +517,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 
 	case EShiftFeedbackCue::GlobalFaceFlip:
 	{
-		// 翻面洗牌：标题界面下触发戏剧化红紫爆灯 + FOV 冲刺微震，局内保持平滑切灯与轻量呼吸感
 		ResetLookAround(false);
 		const UGameInstance* GI = GetGameInstance();
 		const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
@@ -570,7 +549,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 	}
 
 	case EShiftFeedbackCue::KeepReplyCommit:
-		// 事件回答结算：成功触发 30ms 微顿帧 + 昂扬推镜 + 上扬微倾 + 暖金翠绿喜庆爆灯 + 利落冲击微震；踩坑则走回缩红闪摇头
 		ResetLookAround(false);
 		ChargeTensionAlpha = 0.0f;
 		HitstopRemaining = CueData.bIsBackfire ? 0.025f : 0.030f;
@@ -611,7 +589,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 		break;
 
 	case EShiftFeedbackCue::MismatchReject:
-		// 答非所问（bIsBackfire=true）：强横向摇头急抖 + 轻微镜头顿挫 + 强暗红爆灯；轻拦截保持短微抖
 		ResetLookAround(false);
 		if (CueData.bIsBackfire)
 		{
@@ -641,7 +618,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 
 	case EShiftFeedbackCue::ConfrontationShift:
 	{
-		// 二段 SHIFT 逆转裁判式高潮：55ms 拍桌顿帧 + 蓄力放大推镜 FOV + 微倾 + 暗红爆灯 + 重冲击震屏
 		ResetLookAround(false);
 		const float ChargeBoost = FMath::Clamp(CueData.ChargeAlpha, 0.0f, 1.0f);
 		ChargeTensionAlpha = 0.0f;
@@ -665,7 +641,7 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 	}
 
 	case EShiftFeedbackCue::BlameSpike:
-		// 甩锅命中：镜头更明显地瞥向目标同事工位并柔和停留回正（小李在左，陈哥/老张在右）
+		// 镜头瞥向目标同事工位（小李在左，陈哥/老张在右）
 		if (CueData.TargetColleague == EShiftColleagueId::Li)
 		{
 			CurrentYawImpulse = -4.2f;
@@ -681,7 +657,6 @@ void AShiftOfficeStageActor::TriggerCameraCue(const FShiftFeedbackCueData& CueDa
 		break;
 
 	case EShiftFeedbackCue::ColleagueBoom:
-		// 同事爆煲危机：低频重震 + 推镜 + 强红灯闪烁
 		CurrentFOVPunch = -6.5f;
 		FOVPunchHoldTime = 0.14f;
 		FOVPunchRecoverSpeed = 7.5f;
@@ -850,13 +825,11 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 
 	const UGameInstance* GI = GetGameInstance();
 	const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-	// 仅在自由选牌态（HandReady）且未暂停时允许边缘环顾；进入标题/暂停/交锋/揭晓/弹窗/每日锦囊时自动平稳回正并锁定
 	const bool bFlowBlocking = (GS && (GS->GetFlowState() != EShiftFlowState::HandReady || GS->IsGamePaused()));
 	const bool bDraggingCard = bExternalDraggingCard || (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping());
 
 	if (bFlowBlocking || bDraggingCard)
 	{
-		// 对话交锋、弹窗或拖牌出牌时自动平稳回正视角，确保事件投放区、SHIFT 按钮与弹窗立即可用
 		TargetLookYawOffset = 0.0f;
 		TargetLookPitchOffset = 0.0f;
 		EdgeHoverElapsed = 0.0f;
@@ -864,7 +837,6 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 	}
 	else if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{
-		// 快捷键一键回正视角：鼠标中键 或 C 键
 		if (PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton) || PC->WasInputKeyJustPressed(EKeys::C))
 		{
 			ResetLookAround(false);
@@ -886,14 +858,13 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 			const float NormX = MouseX / static_cast<float>(ViewportW);
 			const float NormY = MouseY / static_cast<float>(ViewportH);
 
-			// 仅当指针位于游戏视口内时响应边缘巡视（防止移出 PIE 窗口去点编辑器面板时镜头乱飞）
+			// 限制在视口内生效，防止光标移出 PIE 窗口时镜头乱转
 			if (NormX >= 0.0f && NormX <= 1.0f && NormY >= 0.0f && NormY <= 1.0f)
 			{
 				const float SafeZoneX = FMath::Clamp(EdgePanZoneX, 0.01f, 0.25f);
 				const float SafeZoneY = FMath::Clamp(EdgePanZoneY, 0.01f, 0.25f);
 				bPointerInBottomEdge = (NormY > 1.0f - SafeZoneY);
 
-				// 悬停在底部按钮/手牌等交互控件上时始终屏蔽边缘巡视
 				if (!bEdgePanBlockedByUI)
 				{
 					float YawDir = 0.0f;
@@ -912,21 +883,20 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 					if (NormY < SafeZoneY)
 					{
 						const float Strength = FMath::Pow(FMath::Clamp((SafeZoneY - NormY) / SafeZoneY, 0.0f, 1.0f), 1.35f);
-						PitchDir = Strength; // 滑到顶部边缘 -> 抬头
+						PitchDir = Strength;
 					}
 					else if (bPointerInBottomEdge)
 					{
 						const float Strength = FMath::Pow(FMath::Clamp((NormY - (1.0f - SafeZoneY)) / SafeZoneY, 0.0f, 1.0f), 1.35f);
-						PitchDir = -Strength; // 滑到底部边缘 -> 低头
+						PitchDir = -Strength;
 					}
 
-					// 回正过程中先平稳归零，防止点完底部 SHIFT 后指针仍在下缘立刻又把镜头拽下去
+					// 回正未完成前忽略边缘输入，防止点击底部按钮后指针留在下缘立刻把镜头拽回
 					if (!FMath::IsNearlyZero(YawDir) || !FMath::IsNearlyZero(PitchDir))
 					{
 						bPointerInEdgeZone = true;
 						if (!bRecenteringLook)
 						{
-							// 正视工位起步需持续悬停满 EdgePanHoverDelay（默认 0.5s）才开始转动；已偏离中心环顾时反方向回看免等待
 							const bool bStartingFromCenter =
 								!IsLookingAround() &&
 								FMath::Abs(TargetLookYawOffset) <= 0.1f &&
@@ -962,13 +932,13 @@ void AShiftOfficeStageActor::UpdateEdgeLookAround(float DeltaTime)
 			EdgeHoverElapsed = 0.0f;
 		}
 
-		// 低头防卡死：只要鼠标离开屏幕底缘（或悬停回交互控件），下移的俯角立即自动平滑归零，无需手动按中键
+		// 离开底缘或回到 UI 上时自动抬回低头俯角，避免视线卡在桌下
 		if ((!bPointerInBottomEdge || bEdgePanBlockedByUI) && TargetLookPitchOffset < 0.0f)
 		{
 			TargetLookPitchOffset = 0.0f;
 		}
 
-		// 磁吸回正死区：当玩家用 RTS 反向滑回中心附近且鼠标离开边缘时，自动温柔归零，不会卡在 1.8° 导致对话不出现
+		// 回到中心死区后自动归零，避免残留微偏角导致 UI 持续隐去
 		if (!bActiveEdgeInput && !bRecenteringLook)
 		{
 			if (FMath::Abs(TargetLookYawOffset) <= CenterSnapAngleDeg &&
@@ -1253,7 +1223,7 @@ void AShiftOfficeStageActor::OnFaceModeChangedHandler(bool bIsDarkMode, bool bIs
 	bTargetDarkMode = bIsDarkMode;
 	if (bIsInstantShift)
 	{
-		// 二段交锋当场变脸时瞬间拉满暗黑态基色（强推镜与震屏统一由 OnFeedbackCueTriggeredHandler 精确编排）
+		// 推镜与震屏统一由 OnFeedbackCueTriggeredHandler 编排，此处仅即时切暗黑基色
 		CurrentDarkAlpha = bIsDarkMode ? 1.0f : 0.0f;
 	}
 	ApplyBlendedStageVisuals(CurrentDarkAlpha);
@@ -1351,7 +1321,7 @@ void AShiftOfficeStageActor::ClearWhiteboardEcho()
 
 void AShiftOfficeStageActor::OnFeedbackTriggeredHandler(bool bTriggerShake, const FText& EchoText)
 {
-	// [V3.6] 相机震屏已升级交由 OnFeedbackCueTriggeredHandler 分级执行，此处专职白板回显横幅与警示色
+	// 相机震屏已交由 OnFeedbackCueTriggeredHandler 分级触发，此处仅驱动白板回显
 	if (!EchoText.IsEmpty())
 	{
 		if (UShiftWhiteboardWidget* Whiteboard = EnsureWhiteboardWidgetReady())
@@ -1368,7 +1338,7 @@ void AShiftOfficeStageActor::OnFeedbackTriggeredHandler(bool bTriggerShake, cons
 			World->GetTimerManager().ClearTimer(WhiteboardEchoTimerHandle);
 			const UGameInstance* GI = GetGameInstance();
 			const UShiftGameSubsystem* GS = GI ? GI->GetSubsystem<UShiftGameSubsystem>() : nullptr;
-			// 二段结果揭晓期间（ShiftResult）白板专职展示结果旁白，保持常亮直至玩家点击继续切阶段
+			// ShiftResult 期间保持白板旁白常亮，直到玩家切阶段清除
 			const bool bHoldDuringShiftResult = (GS && GS->GetFlowState() == EShiftFlowState::ShiftResult);
 			if (!bHoldDuringShiftResult)
 			{

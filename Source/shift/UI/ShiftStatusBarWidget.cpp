@@ -43,7 +43,6 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 	const bool bLowEnergy = (Attr.Energy <= 2);
 	const bool bHighBlame = (Attr.Blame >= FMath::Min(FMath::Max(1, MaxBlame - 2), ScoldThreshold));
 
-	// 1. 数值标签（低精力 / 触及当日训话红线自动转警戒红）
 	if (Txt_Energy)
 	{
 		Txt_Energy->SetText(FText::FromString(ShiftLoc::IsEN()
@@ -62,7 +61,7 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 			bHighBlame ? ShiftPixelStyle::Red() : ShiftPixelStyle::PaperCream()));
 	}
 
-	// 2. 立体像素 LED 仪表格（精力上限扩至 10 格时自动微缩灯珠间距，确保在 420x236 3D 电脑屏幕上不溢出）
+	// 精力上限超 8 格时缩小灯珠尺寸，避免在 420x236 3D 屏幕上溢出
 	UTexture2D* PipEnergyTex    = ThemeAsset ? ThemeAsset->UI_Pip_Energy.Get()    : nullptr;
 	UTexture2D* PipBlameTex     = ThemeAsset ? ThemeAsset->UI_Pip_Blame.Get()     : nullptr;
 	UTexture2D* PipBlameCritTex = ThemeAsset ? ThemeAsset->UI_Pip_BlameCrit.Get() : nullptr;
@@ -136,7 +135,6 @@ void UShiftStatusBarWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subs
 
 void UShiftStatusBarWidget::ApplyStaticChromeAndTypography()
 {
-	// 1. 玩家电脑屏幕深色仪表外壳（T_UI_HUDStripTop @ 2x）
 	if (Border_StatusIsland)
 	{
 		UTexture2D* StripTex = ThemeAsset ? ThemeAsset->UI_HUDStripTop.Get() : nullptr;
@@ -150,7 +148,6 @@ void UShiftStatusBarWidget::ApplyStaticChromeAndTypography()
 		Border_StatusIsland->SetPadding(FMargin(22.0f, 18.0f, 22.0f, 18.0f));
 	}
 
-	// 2. 属性图标清晰 48x48（配合 3D 电脑屏幕远观清晰）
 	ShiftPixelWidgetUtils::ApplyCrispImage(
 		Img_IconEnergy,
 		ThemeAsset ? ThemeAsset->Icon_San.Get() : nullptr,
@@ -160,7 +157,6 @@ void UShiftStatusBarWidget::ApplyStaticChromeAndTypography()
 		ThemeAsset ? ThemeAsset->Icon_Blame.Get() : nullptr,
 		FVector2D(48.0f, 48.0f));
 
-	// 3. LED 仪表玻璃管外壳（T_UI_GaugeTrack）
 	UTexture2D* TrackTex = ThemeAsset ? ThemeAsset->UI_GaugeTrack.Get() : nullptr;
 	auto ApplyTrackStyle = [TrackTex](UBorder* TrackBorder)
 	{
@@ -180,7 +176,6 @@ void UShiftStatusBarWidget::ApplyStaticChromeAndTypography()
 	ApplyTrackStyle(Border_EnergyTrack);
 	ApplyTrackStyle(Border_BlameTrack);
 
-	// 4. Zpix 18pt 像素大字号（贴合 3D 电脑显示器 420x236 分辨率清晰可读）
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D MdShadow(2.0f, 2.0f);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Energy, FontAsset, ShiftPixelStyle::FontSizeLG, MdShadow);

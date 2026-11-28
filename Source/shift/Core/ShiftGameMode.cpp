@@ -18,7 +18,6 @@ void AShiftGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// 1. 先向核心状态机注入配置资产并重置开局数据
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
@@ -34,7 +33,6 @@ void AShiftGameMode::BeginPlay()
 		}
 	}
 
-	// 2. 锁定 3D 工位舞台相机视角
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	ActiveStageActor = Cast<AShiftOfficeStageActor>(
 		UGameplayStatics::GetActorOfClass(this, AShiftOfficeStageActor::StaticClass()));
@@ -48,7 +46,6 @@ void AShiftGameMode::BeginPlay()
 		UE_LOG(LogShift, Warning, TEXT("AShiftGameMode::BeginPlay - 当前关卡未放置 AShiftOfficeStageActor，3D 工位相机未锁定。"));
 	}
 
-	// 3. 创建并挂载 2D 主界面
 	if (MainWidgetClass && PC)
 	{
 		ActiveMainWidget = CreateWidget<UShiftMainWidget>(PC, MainWidgetClass);

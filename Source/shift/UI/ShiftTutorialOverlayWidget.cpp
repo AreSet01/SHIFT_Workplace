@@ -226,7 +226,7 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 	RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Canvas_TutorialRoot"));
 	WidgetTree->RootWidget = RootCanvas;
 
-	// 1. 16 块扫描线挖洞暗幕池（ZOrder = 0，精确拼出 1~2 个亮窗，零重叠接缝）
+	// 16 块扫描线暗幕池，无接缝拼出 1~2 个亮窗
 	ScrimPanels.Reset(ScrimPoolCount);
 	const FLinearColor ScrimCol(0.02f, 0.03f, 0.07f, 0.70f);
 	for (int32 i = 0; i < ScrimPoolCount; ++i)
@@ -245,7 +245,7 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 		ScrimPanels.Add(Piece);
 	}
 
-	// 2. 认知拍全屏透明点击推进层（ZOrder = 1，位于暗幕之上、指引卡跳过键之下）
+	// 认知拍全屏透明点击推进层，位于暗幕之上、跳过键之下
 	Btn_CognitiveContinue = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("Btn_TutorialCognitiveContinue"));
 	if (Btn_CognitiveContinue)
 	{
@@ -259,7 +259,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 3. 主/辅亮窗呼吸像素框 + 跳动像素箭头（ZOrder = 2~3，全程 HitTestInvisible 绝不拦截交互）
 	Border_SecondaryHighlight = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TutorialSecondaryFrame"));
 	if (Border_SecondaryHighlight)
 	{
@@ -300,7 +299,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 4. HR 姐姐入职培新指引卡（ZOrder = 10）
 	Border_MentorCard = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TutorialMentorCard"));
 	USizeBox* CardWidthBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	UHorizontalBox* CardHBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -338,7 +336,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 2.0f, 14.0f, 0.0f));
 		}
 
-		// 顶部元信息行：进度胶囊 + HR称谓 + 跳过培新按钮
 		Border_StepPill->SetContent(Txt_StepPill);
 		if (UHorizontalBoxSlot* S = TopMetaRow->AddChildToHorizontalBox(Border_StepPill))
 		{
@@ -390,7 +387,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 		}
 
-		// 跑偏拦截吐槽条（常态 Collapsed）
 		Txt_NudgeText->SetAutoWrapText(true);
 		Txt_NudgeText->SetLineHeightPercentage(1.24f);
 		Border_NudgeBanner->SetContent(Txt_NudgeText);
@@ -402,7 +398,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 		}
 
-		// 底部醒目行动指令条
 		Txt_ActionHint->SetAutoWrapText(true);
 		Txt_ActionHint->SetJustification(ETextJustify::Center);
 		Border_ActionHint->SetContent(Txt_ActionHint);
@@ -433,7 +428,6 @@ void UShiftTutorialOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 5. 周一首次 DailyDraft 顶部无压暗非阻塞轻提示横幅（ZOrder = 10）
 	Border_DraftTipBanner = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TutorialDraftTip"));
 	UHorizontalBox* DraftHBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	USizeBox* DraftAvatarSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -600,7 +594,6 @@ void UShiftTutorialOverlayWidget::ApplyStaticTheme()
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ActionHint, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 	}
 
-	// DailyDraft 顶部轻提示横幅样式
 	if (Border_DraftTipBanner)
 	{
 		ShiftTutorialOverlayInternal::ApplyOutlinedBox(
@@ -675,7 +668,6 @@ void UShiftTutorialOverlayWidget::SyncSpotlightLayout(const FShiftTutorialSpotli
 		LastRenderedStep = InLayout.Step;
 	}
 
-	// 1. 仅展示顶部无压暗轻提示横幅（DailyDraft 锦囊提示 或 首次触发「软柿子惯性」提醒）
 	if (!InLayout.bShowSpotlight && InLayout.bShowDailyDraftBanner)
 	{
 		SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -694,14 +686,13 @@ void UShiftTutorialOverlayWidget::SyncSpotlightLayout(const FShiftTutorialSpotli
 		return;
 	}
 
-	// 2. 聚光灯模式（拖拽手牌期间整层置 HitTestInvisible，确保 Drag & Drop 零拦截）
 	if (Border_DraftTipBanner)
 	{
 		Border_DraftTipBanner->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
 	const bool bPassThrough = InLayout.bPassThroughAllInput || InLayout.bIsDraggingCardNow;
-	// 仅在拖拽手牌期间将整层设为 HitTestInvisible；其余放行步（如 P3 自由二段）仅暗幕放行，保留 [跳过培新] 按钮可点
+	// 仅拖拽时整层穿透；其余放行步只让暗幕穿透，保留跳过按钮可点
 	SetVisibility(InLayout.bIsDraggingCardNow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::SelfHitTestInvisible);
 
 	const ESlateVisibility ScrimVis = (InLayout.bIsCognitiveBeat || bPassThrough)
@@ -761,7 +752,6 @@ void UShiftTutorialOverlayWidget::RebuildScrimCutouts(
 		if (R.IsValid()) { Holes.Add(R); }
 	}
 
-	// 扫描线收集所有唯一整像素 Y 分割线并排序
 	TArray<double, TInlineAllocator<6>> YBreaks;
 	YBreaks.Add(0.0);
 	YBreaks.Add(ViewH);
@@ -784,7 +774,7 @@ void UShiftTutorialOverlayWidget::RebuildScrimCutouts(
 	int32 UsedIdx = 0;
 	auto EmitScrimRect = [this, &UsedIdx, ScrimVisibility](double X0, double Y0, double X1, double Y1)
 	{
-		// 所有边界点均已对齐同一整像素网格：严禁额外 +1px，避免半透明暗幕重叠产生横竖深色接缝线！
+		// 坐标已对齐整像素网格，禁止 +1px 扩展以免半透明暗幕重叠出现接缝
 		const double W = X1 - X0;
 		const double H = Y1 - Y0;
 		if (W < 0.5 || H < 0.5 || UsedIdx >= ScrimPanels.Num())
@@ -858,7 +848,6 @@ void UShiftTutorialOverlayWidget::UpdateHighlightFrames(const FShiftTutorialSpot
 	const float Pulse01 = 0.5f + 0.5f * FMath::Sin(PulseClock * 5.2f);
 	const bool bAngryAccent = Layout.bUseAngryHR || (NudgeRemainingTime > 0.0f);
 
-	// 1. 主亮窗脉冲描边 + 跳动像素箭头
 	const FRect2D PrimaryRect = Layout.bHasPrimaryHole
 		? ClampRectToViewport(Layout.PrimaryMin, Layout.PrimaryMax, Layout.ViewportSize)
 		: FRect2D();
@@ -908,7 +897,6 @@ void UShiftTutorialOverlayWidget::UpdateHighlightFrames(const FShiftTutorialSpot
 		}
 	}
 
-	// 2. 辅助阅读亮窗细边框（如电脑职聊 / 在座气泡 / 负面怨念栏）
 	const FRect2D SecondaryRect = Layout.bHasSecondaryHole
 		? ClampRectToViewport(Layout.SecondaryMin, Layout.SecondaryMax, Layout.ViewportSize)
 		: FRect2D();
@@ -948,7 +936,6 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardStyleAndCopy(const FShiftTutor
 	const bool bEffectiveAngry = Layout.bUseAngryHR || bShowNudge;
 	const bool bPassThrough = Layout.bIsDraggingCardNow;
 
-	// 外框与头像框随 HR 笑脸 / 破防脸即时联动
 	UTexture2D* FrameTex = ThemeAsset
 		? ((bEffectiveAngry && ThemeAsset->UI_DialogFrame_Dark) ? ThemeAsset->UI_DialogFrame_Dark.Get() : ThemeAsset->UI_DialogFrame.Get())
 		: nullptr;
@@ -1062,7 +1049,7 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardPlacement(const FShiftTutorial
 		return;
 	}
 
-	// 先执行预布局，确保多行折行正文与吐槽条的真实高度准确无误，杜绝底部裁切
+	// 预布局以获取多行文本真实高度，防止底部裁切
 	Border_MentorCard->ForceLayoutPrepass();
 	const FVector2D DesiredSize = Border_MentorCard->GetDesiredSize();
 	const FVector2D CachedSize = Border_MentorCard->GetCachedGeometry().GetLocalSize();
@@ -1075,7 +1062,7 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardPlacement(const FShiftTutorial
 	const double ViewW = FMath::Max(640.0, Layout.ViewportSize.X);
 	const double ViewH = FMath::Max(480.0, Layout.ViewportSize.Y);
 	constexpr double SafePadX = 24.0;
-	constexpr double SafePadTop = 64.0; // 避开右上角「菜单 [P]」按钮与左上状态栏
+	constexpr double SafePadTop = 64.0; // 避开顶栏与右上菜单按钮
 	constexpr double SafePadBot = 28.0;
 	const double MaxX = FMath::Max(SafePadX, ViewW - CardSize.X - SafePadX);
 	const double MaxY = FMath::Max(SafePadTop, ViewH - CardSize.Y - SafePadBot);
@@ -1090,19 +1077,18 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardPlacement(const FShiftTutorial
 		? ClampRectToViewport(Layout.SecondaryMin, Layout.SecondaryMax, Layout.ViewportSize)
 		: FRect2D();
 
-	// 候选锚点集中在中上舞台开阔区（右上 / 左上 / 右中 / 左中 / 顶中 / 中央偏下），绝不塞进底部手牌槽里被裁切
 	TArray<FVector2D, TInlineAllocator<8>> Candidates;
 	const double MidBandY = FMath::Clamp(HandAvoidLimitY - CardSize.Y - 14.0, SafePadTop, MaxY);
-	Candidates.Add(FVector2D(ViewW - CardSize.X - SafePadX, SafePadTop + 8.0));                  // 0: 右上开阔区
-	Candidates.Add(FVector2D(SafePadX, SafePadTop + 8.0));                                       // 1: 左上开阔区
-	Candidates.Add(FVector2D(ViewW - CardSize.X - SafePadX, MidBandY));                          // 2: 右中（手牌上方）
-	Candidates.Add(FVector2D(SafePadX, MidBandY));                                               // 3: 左中（手牌上方）
-	Candidates.Add(FVector2D(ViewW * 0.5 - CardSize.X * 0.5, 22.0));                             // 4: 顶中
-	Candidates.Add(FVector2D(ViewW * 0.5 - CardSize.X * 0.5, MidBandY));                         // 5: 中央（手牌上方）
+	Candidates.Add(FVector2D(ViewW - CardSize.X - SafePadX, SafePadTop + 8.0));
+	Candidates.Add(FVector2D(SafePadX, SafePadTop + 8.0));
+	Candidates.Add(FVector2D(ViewW - CardSize.X - SafePadX, MidBandY));
+	Candidates.Add(FVector2D(SafePadX, MidBandY));
+	Candidates.Add(FVector2D(ViewW * 0.5 - CardSize.X * 0.5, 22.0));
+	Candidates.Add(FVector2D(ViewW * 0.5 - CardSize.X * 0.5, MidBandY));
 	if (PrimaryRect.IsValid())
 	{
-		Candidates.Add(FVector2D(PrimaryRect.Center().X - CardSize.X * 0.5, PrimaryRect.MinY - CardSize.Y - 42.0)); // 6: 主亮窗正上
-		Candidates.Add(FVector2D(PrimaryRect.Center().X - CardSize.X * 0.5, PrimaryRect.MaxY + 34.0));              // 7: 主亮窗正下
+		Candidates.Add(FVector2D(PrimaryRect.Center().X - CardSize.X * 0.5, PrimaryRect.MinY - CardSize.Y - 42.0));
+		Candidates.Add(FVector2D(PrimaryRect.Center().X - CardSize.X * 0.5, PrimaryRect.MaxY + 34.0));
 	}
 
 	auto ExpandWithMargin = [](const FRect2D& In, double M) -> FRect2D
@@ -1133,7 +1119,7 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardPlacement(const FShiftTutorial
 			: 0.0;
 		const double DistToFocus = FVector2D::Distance(CandRect.Center(), FocusCenter);
 
-		// 强避让主/辅亮窗与底部手牌区；在所有零重叠候选中选离关注点最顺眼的一处
+		// 权重优先避开亮窗与手牌区，零重叠时选离焦点最近的候选位
 		const double Score =
 			PrimaryOverlap * 120.0 +
 			SecondaryOverlap * 80.0 +
@@ -1155,7 +1141,7 @@ void UShiftTutorialOverlayWidget::UpdateMentorCardPlacement(const FShiftTutorial
 	else
 	{
 		CurrentCardPos = FMath::Vector2DInterpTo(CurrentCardPos, BestPos, InDeltaTime, 12.0f);
-		// 即使在插值中途也严格钳在视口安全区内，确保零裁切
+		// 插值中途也严格钳在视口内，防止裁切
 		CurrentCardPos.X = FMath::Clamp(CurrentCardPos.X, SafePadX, MaxX);
 		CurrentCardPos.Y = FMath::Clamp(CurrentCardPos.Y, 18.0, MaxY);
 	}

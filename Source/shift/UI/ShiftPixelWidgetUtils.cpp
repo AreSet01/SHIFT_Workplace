@@ -398,10 +398,8 @@ namespace ShiftPixelWidgetUtils
 			StyleTable->AddRow(RowName, Row);
 		};
 
-		// Default: 主正文
 		AddRowStyle(FName(TEXT("Default")), DefaultColor, ShadowOffset, EffShadowCol);
 
-		// kw: 行动/业务/危机关键词（浅米纸上用高对比炽绯红，深紫底上用亮黄铜金 + 硬阴影）
 		const FLinearColor KwColor = bDarkSurface
 			? ShiftPixelStyle::BrassGold()
 			: ShiftPixelStyle::CrimsonTag();
@@ -413,19 +411,16 @@ namespace ShiftPixelWidgetUtils
 			: FLinearColor::Transparent;
 		AddRowStyle(FName(TEXT("kw")), KwColor, KwShadow, KwShadowCol);
 
-		// warn: 警示/扣分/反噬关键词
 		const FLinearColor WarnColor = bDarkSurface
 			? ShiftPixelStyle::Red()
 			: ShiftPixelStyle::CrimsonDark();
 		AddRowStyle(FName(TEXT("warn")), WarnColor, KwShadow, KwShadowCol);
 
-		// col: 同事姓名提示（浅底深紫蓝，深底冰青蓝，一眼定位涉事同事）
 		const FLinearColor ColColor = bDarkSurface
 			? ShiftPixelStyle::SkyLight()
 			: ShiftPixelStyle::PillPurple();
 		AddRowStyle(FName(TEXT("col")), ColColor, KwShadow, KwShadowCol);
 
-		// dim: 次要弱化文案（如风味副句或展开提示）
 		const FLinearColor DimColor = bDarkSurface
 			? ShiftPixelStyle::Muted()
 			: ShiftPixelStyle::Dim();
@@ -456,7 +451,6 @@ namespace ShiftPixelWidgetUtils
 			return TagName == TEXT("kw") || TagName == TEXT("warn") || TagName == TEXT("col") || TagName == TEXT("dim");
 		}
 
-		/** 若配表文案中已手写 <kw>...</> / <warn>...</> / <col>...</> / <dim>...</>，保留合法标签并对外部尖括号安全转义 */
 		static bool TryFormatPreservingInlineTags(const FString& Clean, FString& OutMarkup)
 		{
 			if (!Clean.Contains(TEXT("<")) || !Clean.Contains(TEXT("</>")))
@@ -617,7 +611,7 @@ namespace ShiftPixelWidgetUtils
 				if (bValidBoundary && !bOverlaps)
 				{
 					Chosen.Add({ FoundIdx, FoundEnd, Rule.StyleTag.ToString() });
-					break; // 同一个关键词本句最多高亮 1 次，保持画面克制干净
+					break; // 每条规则单句最多高亮一次
 				}
 				SearchFrom = FoundIdx + 1;
 			}
@@ -1064,7 +1058,6 @@ namespace ShiftPixelWidgetUtils
 				return Trimmed;
 			}
 
-			// 1. 拆分为原子词块（ASCII 词/数值保持完整，避头标点附前，避尾标点附后）
 			TArray<FBalancedToken> Tokens;
 			const int32 Len = Trimmed.Len();
 			int32 Pos = 0;
@@ -1096,14 +1089,12 @@ namespace ShiftPixelWidgetUtils
 					++Pos;
 				}
 
-				// 避头标点直接粘附到当前词块尾部
 				while (Pos < Len && IsNoLineStartPunct(Trimmed[Pos]))
 				{
 					TokStr.AppendChar(Trimmed[Pos]);
 					++Pos;
 				}
 
-				// 若上一词块以避尾左括号结尾且中间无空格，将当前词块合并到其后
 				if (Tokens.Num() > 0 &&
 					!Tokens.Last().bFollowedBySpace &&
 					!Tokens.Last().Text.IsEmpty() &&
@@ -1128,7 +1119,7 @@ namespace ShiftPixelWidgetUtils
 				return Trimmed;
 			}
 
-			// 统计每个词块结束后的中文/英文圆方括号嵌套深度，避免强拆短括号组（如 （4 -> 5 格）、【濒死摸鱼锁血】）
+			// 记录括号嵌套深度，供 DP 惩罚在括号内部断行
 			TArray<int32> BracketDepthAfter;
 			BracketDepthAfter.SetNumZeroed(N);
 			int32 CurDepth = 0;
@@ -1171,14 +1162,13 @@ namespace ShiftPixelWidgetUtils
 				return Trimmed;
 			}
 
-			// 2. 贪心计算最少所需行数 MinLines，防止把 2 行内容拉成 3 行
+			// 先贪心定死最少行数 MinLines，避免均衡化把 2 行拉成 3 行
 			int32 MinLines = 1;
 			float CurLineW = 0.0f;
 			for (int32 Idx = 0; Idx < N; ++Idx)
 			{
 				if (Tokens[Idx].Width > MaxUnits)
 				{
-					// 单个不可拆词块即超宽时回退原文本交由 Slate 兜底
 					return Trimmed;
 				}
 				const float SpaceAdd = (CurLineW > 0.0f && Idx > 0 && Tokens[Idx - 1].bFollowedBySpace) ? SpaceUnit : 0.0f;
@@ -1193,7 +1183,6 @@ namespace ShiftPixelWidgetUtils
 				}
 			}
 
-			// 3. 动态规划求 MinLines 行下的最优均衡折行
 			const float TargetWidth = TotalWidth / static_cast<float>(MinLines);
 			constexpr float InfCost = 1e18f;
 			const int32 Stride = N + 1;
@@ -1227,7 +1216,7 @@ namespace ShiftPixelWidgetUtils
 						const float Diff = LineW - TargetWidth;
 						float StepCost = Diff * Diff;
 
-						// 上宽下窄倒金字塔平局偏好：避免 4字+5字 或 5字+5.5字 造成“第一行偏右缩进一格”的观感
+						// 上宽下窄偏好，避免首行比尾行短造成视觉右缩
 						if (LineIdx < MinLines && LineW < TargetWidth)
 						{
 							StepCost += (TargetWidth - LineW) * 2.2f;
@@ -1237,7 +1226,6 @@ namespace ShiftPixelWidgetUtils
 							StepCost += (LineW - TargetWidth) * 2.2f;
 						}
 
-						// 强惩罚 2~3 字极短孤行
 						if (LineW < 3.6f)
 						{
 							StepCost += (3.6f - LineW) * 40.0f;
@@ -1934,7 +1922,7 @@ namespace ShiftPixelWidgetUtils
 			return;
 		}
 
-		// 先完整预量一次自然高度，随后从 1px 丝滑手风琴展开至满高，杜绝外窗瞬间跳位
+		// 先放开高度约束预量自然高度，再压回 1px 开始展开
 		Wrapper->ClearMaxDesiredHeight();
 		Wrapper->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		ReplyBubbleWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -1998,7 +1986,6 @@ namespace ShiftPixelWidgetUtils
 				continue;
 			}
 
-			// 丝滑四次方缓出展开高度 + 前 58% 柔和淡入 + 轻盈上滑缓冲定格
 			const float HeightEase = 1.0f - FMath::Pow(1.0f - T, 4.0f);
 			Wrapper->SetMaxDesiredHeight(FMath::Max(1.0f, State.TargetHeight * HeightEase));
 
@@ -2075,7 +2062,7 @@ namespace ShiftPixelWidgetUtils
 
 		TArray<FDialogueExpandState>& ActiveAnims = GetActiveExpandAnims();
 
-		// 1. 捕获起始高度：若正在半途动画中，直接接管当前实时像素高，实现连点无缝反向过渡
+		// 若正在动画中途，直接接管当前高度实现无缝反向过渡
 		float StartHeight = 0.0f;
 		bool bHadActive = false;
 		for (int32 i = ActiveAnims.Num() - 1; i >= 0; --i)
@@ -2102,7 +2089,7 @@ namespace ShiftPixelWidgetUtils
 			StartHeight = FMath::Max(16.0f, StartHeight);
 		}
 
-		// 2. 准备退场旧文本层（在 0.10s 内快速柔和淡出并轻微错位，避免非前缀摘要首行闪切）
+		// 旧文本叠层交叉淡出，避免摘要与原文非前缀导致的跳字
 		if (RichOutgoing)
 		{
 			if (!PreviousMarkup.IsEmpty() && PreviousMarkup != TargetMarkup)
@@ -2120,7 +2107,6 @@ namespace ShiftPixelWidgetUtils
 			}
 		}
 
-		// 3. 写入目标文本并预量自然高度（后续 Tick 中亦会实时对齐 Slate 折行后的精确高度，收尾零跳变）
 		SizeClip->ClearHeightOverride();
 		SizeClip->SetClipping(EWidgetClipping::Inherit);
 		RichActive->SetText(FText::FromString(TargetMarkup));
@@ -2129,7 +2115,6 @@ namespace ShiftPixelWidgetUtils
 		const float MeasuredTargetH = static_cast<float>(RichActive->GetDesiredSize().Y);
 		const float TargetHeight = FMath::Max(16.0f, MeasuredTargetH > 8.0f ? MeasuredTargetH : StartHeight);
 
-		// 4. 设定第 0 帧裁剪容器与新文本进场初态
 		SizeClip->SetClipping(EWidgetClipping::ClipToBounds);
 		SizeClip->SetHeightOverride(StartHeight);
 		RichActive->SetRenderOpacity(0.0f);
@@ -2235,7 +2220,7 @@ namespace ShiftPixelWidgetUtils
 				continue;
 			}
 
-			// Slate 完成本帧宽度折行后实时校准目标自然高度，保证动画结束解除 HeightOverride 时像素严丝合缝零跳变
+			// 随 Slate 折行结果实时校准目标高度，避免解除 HeightOverride 时跳变
 			const float LiveDesiredH = static_cast<float>(RichActive->GetDesiredSize().Y);
 			if (LiveDesiredH >= 16.0f && LiveDesiredH <= 640.0f && FMath::Abs(LiveDesiredH - State.TargetHeight) > 0.5f)
 			{
@@ -2265,7 +2250,7 @@ namespace ShiftPixelWidgetUtils
 				continue;
 			}
 
-			// 1. 手风琴高度过渡：展开带 1.8% 极轻弹性呼吸再回落，收起走纯粹四次方缓出避免底行被裁
+			// 展开带 1.8% 弹性过冲；收起不做反向过冲以免裁切底行
 			float HeightAlpha = 0.0f;
 			if (State.bExpanding)
 			{
@@ -2287,7 +2272,6 @@ namespace ShiftPixelWidgetUtils
 			State.CurrentHeight = FMath::Max(16.0f, FMath::Lerp(State.StartHeight, State.TargetHeight, HeightAlpha));
 			SizeClip->SetHeightOverride(State.CurrentHeight);
 
-			// 2. 旧文本层快速柔隐（0.00s ~ 0.10s）
 			if (RichOutgoing && RichOutgoing->IsVisible())
 			{
 				const float OutT = FMath::Clamp(State.Elapsed / 0.10f, 0.0f, 1.0f);
@@ -2305,14 +2289,12 @@ namespace ShiftPixelWidgetUtils
 				}
 			}
 
-			// 3. 新文本层错峰柔显 + 轻上浮落位（0.03s ~ 0.22s）
 			const float InT = FMath::Clamp((State.Elapsed - 0.03f) / 0.19f, 0.0f, 1.0f);
 			const float InEase = 1.0f - FMath::Pow(1.0f - InT, 3.0f);
 			RichActive->SetRenderOpacity(InEase);
 			const double InStartY = State.bExpanding ? 6.0 : -5.0;
 			RichActive->SetRenderTranslation(FVector2D(0.0, InStartY * static_cast<double>(1.0f - InEase)));
 
-			// 4. 气泡外框极轻弹性张力（0.00s ~ 0.22s，避免呆板机械伸缩）
 			if (OuterElastic)
 			{
 				const float BounceT = FMath::Clamp(State.Elapsed / 0.22f, 0.0f, 1.0f);

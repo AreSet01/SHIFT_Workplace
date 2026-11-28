@@ -42,7 +42,7 @@ namespace ShiftTitleOverlayInternal
 		return FLinearColor(Col.R * Factor, Col.G * Factor, Col.B * Factor, Col.A);
 	}
 
-	/** 生成 1x64 平滑纵向 Alpha 渐隐贴图（边缘 100% -> 内侧 0%，彻底消除硬边分层色带） */
+	// 生成 1x64 纵向 Alpha 渐隐贴图（避免硬边分层）
 	static UTexture2D* GetOrCreateVerticalFadeTexture(bool bTopToBottom)
 	{
 		static TStrongObjectPtr<UTexture2D> CachedTopFade;
@@ -79,14 +79,13 @@ namespace ShiftTitleOverlayInternal
 					{
 						const float NormY = static_cast<float>(Y) / static_cast<float>(Height - 1);
 						const float DistFromEdge = bTopToBottom ? NormY : (1.0f - NormY);
-						// 平滑余弦 + 幂次柔和衰减，内侧完全归零无肉眼接缝
 						const float SmoothFalloff = FMath::Pow(FMath::Clamp(1.0f - DistFromEdge, 0.0f, 1.0f), 1.85f);
 						const uint8 AlphaByte = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(SmoothFalloff * 255.0f), 0, 255));
 						const int32 Offset = Y * 4;
-						Pixels[Offset + 0] = 255; // B
-						Pixels[Offset + 1] = 255; // G
-						Pixels[Offset + 2] = 255; // R
-						Pixels[Offset + 3] = AlphaByte; // A
+						Pixels[Offset + 0] = 255;
+						Pixels[Offset + 1] = 255;
+						Pixels[Offset + 2] = 255;
+						Pixels[Offset + 3] = AlphaByte;
 					}
 					PlatformData->Mips[0].BulkData.Unlock();
 				}
@@ -157,7 +156,6 @@ void UShiftTitleOverlayWidget::NativeTick(const FGeometry& MyGeometry, float InD
 
 	IdleClock += InDeltaTime;
 
-	// 1. Logo 切换弹跳 + 轻微待机呼吸漂浮
 	UWidget* LogoTarget = (Img_TitleLogo && Img_TitleLogo->IsVisible())
 		? static_cast<UWidget*>(Img_TitleLogo.Get())
 		: static_cast<UWidget*>(Border_LogoFallbackBox.Get());
@@ -194,7 +192,6 @@ void UShiftTitleOverlayWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		}
 	}
 
-	// 2. 按钮平滑悬停浮起与按压回弹反馈（同步驱动全按钮悬停微触感音效）
 	for (FAnimButtonEntry& Entry : AnimatedButtons)
 	{
 		UButton* Btn = Entry.Button.Get();
@@ -284,7 +281,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 	UCanvasPanel* RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Canvas_TitleRoot"));
 	WidgetTree->RootWidget = RootCanvas;
 
-	// 1. 顶部与底部极轻量暗影托底条（完全不遮挡中景 3D 办公室、白板与同事立牌）
 	Border_TopVignette = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TitleTopVignette"));
 	if (Border_TopVignette)
 	{
@@ -310,7 +306,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 2. 顶部居中：手绘 Aseprite 双面像素 Logo（严格 640x240 原生 2x 像素，缺贴图时自动降级为像素标题牌）
 	UOverlay* LogoHolder = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Overlay_TitleLogo"));
 	Img_TitleLogo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_TitleLogo"));
 	Border_LogoFallbackBox = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_LogoFallback"));
@@ -357,7 +352,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 2B. Top-right crisp pixel language pill [EN | 中文]
 	Btn_LanguageToggle = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("Btn_TitleLanguageToggle"));
 	Txt_LanguageToggleLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_TitleLanguageToggleLabel"));
 	if (Btn_LanguageToggle && Txt_LanguageToggleLabel)
@@ -374,7 +368,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 3. 底部居中交互坞（保留中景 3D 白板与三位同事完全透出！）
 	UVerticalBox* BottomDockVBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VBox_TitleBottomDock"));
 	if (BottomDockVBox)
 	{
@@ -387,7 +380,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 			DockSlot->SetZOrder(3);
 		}
 
-		// 3A. 变脸互动玩具条：主角像素头像 + 双面吐槽气泡 + 可点击机械 SHIFT 键帽
 		Border_ShiftStrip = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TitleShiftStrip"));
 		UHorizontalBox* ShiftStripRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		Border_AvatarFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TitleAvatarFrame"));
@@ -475,7 +467,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 			}
 		}
 
-		// 3B. 主视觉大按钮：「打卡上班」 / 「开演摸鱼！」
 		USizeBox* StartSizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		Btn_StartGame = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("Btn_TitleStart"));
 		Txt_StartGameLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_TitleStart"));
@@ -500,7 +491,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 			}
 		}
 
-		// 3C. 三个横向辅助像素键：职场手册 / 工位配置 / 提桶跑路
 		UHorizontalBox* SecondaryRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("HBox_TitleSecondary"));
 		auto BuildSecondaryBtn = [this, SecondaryRow](
 			const TCHAR* BtnName,
@@ -546,7 +536,6 @@ void UShiftTitleOverlayWidget::EnsureWidgetTreeBuilt()
 			}
 		}
 
-		// 3D. 底部极简提示条（轻透深底衬垫，防止小字叠在 3D 像素键盘上发灰难辨）
 		UBorder* FooterCreditPill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_TitleFooterCredit"));
 		Txt_FooterCredit = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_TitleFooterCredit"));
 		if (FooterCreditPill && Txt_FooterCredit)
@@ -582,7 +571,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const UObject* CjkCapableFont = ThemeAsset ? ThemeAsset->PixelFontAsset.Get() : FontAsset;
 
-	// 1. 平滑上下纵向渐隐暗影托底（1x64 渐隐贴图，边缘柔和过渡至 0% 透明，杜绝硬边色带分层）
 	if (Border_TopVignette)
 	{
 		FSlateBrush TopBrush;
@@ -606,7 +594,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 			: MakeHexAlpha(TEXT("#0B0E1A"), 0.44f));
 	}
 
-	// 2. 双面像素 Logo（优先使用 Aseprite 导出的 640x240 原生像素图，缺贴图时降级为像素标题框）
 	UTexture2D* LogoTex = ThemeAsset ? ThemeAsset->GetActiveTitleLogo(bIsDarkMode) : nullptr;
 	if (Img_TitleLogo && Border_LogoFallbackBox)
 	{
@@ -644,7 +631,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 		}
 	}
 
-	// 2B. Top-right crisp language pill [EN | 中文]
 	if (Btn_LanguageToggle)
 	{
 		UTexture2D* LangTex = ThemeAsset ? ThemeAsset->UI_ChoiceKeep.Get() : nullptr;
@@ -697,7 +683,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 		}
 	}
 
-	// 3. 互动变脸玩具条（主角双面立绘 + 心声条 + 机械 SHIFT 键帽）
 	ApplySolidPanel(
 		Border_ShiftStrip,
 		bIsDarkMode ? MakeHexAlpha(TEXT("#241034"), 0.88f) : MakeHexAlpha(TEXT("#161B2E"), 0.84f),
@@ -774,7 +759,7 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 					: ShiftPixelStyle::FromHex(TEXT("#FFE07A")),
 				FLinearColor(0.76f, 0.72f, 0.68f, 1.0f));
 		}
-		// 右侧留足 34px 避开键帽右侧 LED 灯珠，上下对齐键帽凸面中心（与局内 SHIFT 键帽一致）
+		// 右侧留 34px 避让键帽 LED 灯珠
 		ShiftPixelWidgetUtils::SetButtonContentPadding(
 			Btn_ShiftKeycap,
 			FMargin(16.0f, bIsDarkMode ? 9.5f : 7.0f, 34.0f, bIsDarkMode ? 10.5f : 13.0f),
@@ -794,7 +779,7 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 	if (Txt_ShiftKeycapLabel)
 	{
 		Txt_ShiftKeycapLabel->SetText(FText::FromString(TEXT("SHIFT")));
-		// 键帽底面为奶白 / 明亮黄铜金，统一采用高对比深墨字 InkDark + 无重黑阴影（与局内键帽一致）
+		// 键帽为浅底，固定用深墨字且去重阴影
 		Txt_ShiftKeycapLabel->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::InkDark()));
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_ShiftKeycapLabel,
@@ -803,7 +788,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 			FVector2D::ZeroVector);
 	}
 
-	// 4. 主视觉大按钮（Normal: 黄铜金「打卡上班」 <-> Dark: 绯红逆转「开演摸鱼！」）
 	if (Btn_StartGame)
 	{
 		UTexture2D* StartTex = ThemeAsset
@@ -843,7 +827,6 @@ void UShiftTitleOverlayWidget::ApplyDualModeVisuals(bool bIsDarkMode)
 			bIsDarkMode ? FVector2D(2.0f, 2.0f) : FVector2D::ZeroVector);
 	}
 
-	// 5. 三个辅助功能键（双面讽刺文案实时同步翻面）
 	auto StyleSecondary = [this, FontAsset, bIsDarkMode](UButton* Btn, UTextBlock* Txt, const TCHAR* NormalLabel, const TCHAR* DarkLabel, bool bIsQuit)
 	{
 		if (Btn)

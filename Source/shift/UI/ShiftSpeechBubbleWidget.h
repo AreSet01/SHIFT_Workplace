@@ -14,13 +14,7 @@ class UShiftUIThemeDataAsset;
 class USizeBox;
 class UTextBlock;
 
-/**
- * 通道 A：在岗在座同事延伸漫画气泡基类（对应 WBP_WorldSpeechBubble，宽约 360~420px，无重复头像）：
- * 当小李 / 老张 / 陈哥在岗发言（常态事件 HandReady 或二段交锋反驳 ShiftChoosing / ShiftResult）时，
- * 由 UShiftMainWidget 实时投影锚定在对应角色 SpeechBubbleAnchor 上方向内侧展开，
- * 并通过左/右可着色漫画尖角（T_UI_BubbleTail_L / R）指向发话人。
- * 严格零 FindWidget，全部控件通过 BindWidgetOptional 绑定。
- */
+// 在座同事的世界投影漫画气泡，通过左右尖角指向发话人
 UCLASS(Abstract, Blueprintable)
 class SHIFT_API UShiftSpeechBubbleWidget : public UUserWidget
 {
@@ -66,15 +60,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void InitPanel(const UShiftUIThemeDataAsset* InTheme);
 
-	/** 刷新常态事件台词（HandReady） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void ShowEventDialogue(const UShiftGameSubsystem* Subsystem, bool bPointTailLeft);
 
-	/** 刷新二段交锋中在座同事的反驳/回应台词（ShiftChoosing / ShiftResult） */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void ShowInteractionReply(const UShiftGameSubsystem* Subsystem, bool bPointTailLeft);
 
-	/** 控制在座对话中玩家发出回话气泡是否已送达显露（配合话语飞向同事的过渡动效） */
+	// 配合话语飞行过渡控制玩家回话气泡显露时机
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Bubble")
 	void SetPlayerReplyRevealed(bool bRevealed);
 

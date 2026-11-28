@@ -67,7 +67,6 @@ void UShiftBottomDockWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	}
 	const APlayerController* OwningPC = GetOwningPlayer();
 
-	// 鼠标长按二段 [SHIFT] 键帽蓄力驱动（右键可安全取消）
 	if (bMouseShiftCharging)
 	{
 		const bool bStillValid = bKeyActive && bLastConfrontationFlipMode && Subsystem &&
@@ -89,7 +88,6 @@ void UShiftBottomDockWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 		}
 	}
 
-	// [V5] 键鼠统一物理下压与蓄力颤抖同步（键盘按住 Shift 与鼠标按住键帽呈现完全一致的下沉和回弹）
 	const bool bPhysKeyboardShiftDown = bKeyActive && OwningPC &&
 		(OwningPC->IsInputKeyDown(EKeys::LeftShift) || OwningPC->IsInputKeyDown(EKeys::RightShift));
 	const bool bSubsystemCharging = bKeyActive && Subsystem && Subsystem->IsShiftCharging();
@@ -102,7 +100,6 @@ void UShiftBottomDockWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	{
 		if (bLastShiftPressed && !bKeyPressed)
 		{
-			// 松键机械回弹过冲（0.16s）
 			KeycapReboundRemaining = 0.16f;
 		}
 		bLastShiftPressed = bKeyPressed;
@@ -134,7 +131,6 @@ void UShiftBottomDockWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 		bDirty = true;
 	}
 
-	// 二段蓄力期动态键帽文案反馈（0=常态, 1=蓄力中, 2=满蓄力）
 	if (bLastConfrontationFlipMode && Txt_ShiftKeycap)
 	{
 		const int32 DesiredStage = (ActiveChargeAlpha >= 0.86f) ? 2 : ((ActiveChargeAlpha > 0.04f) ? 1 : 0);
@@ -185,7 +181,6 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 		Size_ShiftKeycap->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 	}
 
-	// 1. 中央显眼机械 SHIFT 键帽单层 9-Slice（T_UI_KeycapNormal / T_UI_KeycapDark，含状态 LED 灯珠 + 高对比悬停）
 	if (Btn_ShiftToggle)
 	{
 		Btn_ShiftToggle->SetIsEnabled(bCanInteract);
@@ -206,7 +201,6 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 
 		if (ActiveKeycapTex)
 		{
-			// V3.4：奶白键帽悬停泛暖金、黄红反转键帽悬停泛高光金红辉光，配合微浮缩放与手型指针
 			ShiftPixelWidgetUtils::OverrideButtonStateTints(
 				Btn_ShiftToggle,
 				FLinearColor::White,
@@ -236,7 +230,6 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 	}
 	UpdateShiftKeyHoverVisuals();
 
-	// 2. 键帽内嵌像素箭头与标签（按字号等比匹配图标尺寸：15pt 变脸用 22x22，12pt 常规用 18x18，并对齐同一水平中轴线）
 	if (Img_ShiftArrow)
 	{
 		const float ArrowPx = bConfrontationFlipMode ? 22.0f : 18.0f;
@@ -247,7 +240,7 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 		if (UHorizontalBoxSlot* ArrowSlot = Cast<UHorizontalBoxSlot>(Img_ShiftArrow->Slot))
 		{
 			ArrowSlot->SetVerticalAlignment(VAlign_Center);
-			// 实测线性插值：15pt 态 Top=1.0f / 12pt 态 Top=0.5f，令图标与文字中轴线误差 <= 0.3px
+			// 补偿像素字基线偏移，对齐图标与文字中轴
 			ArrowSlot->SetPadding(FMargin(0.0f, bConfrontationFlipMode ? 1.0f : 0.5f, 0.0f, 0.0f));
 		}
 	}
@@ -279,7 +272,7 @@ void UShiftBottomDockWidget::RefreshDarkMode(bool bIsDarkMode, bool bCanInteract
 
 void UShiftBottomDockWidget::ShowActionEcho(const FText& EchoText, bool bIsWarning, float DurationSeconds)
 {
-	// V3.2 迁移：ActionEcho 已整体迁移至 3D 正中白板醒目横幅（WBP_WhiteboardSchedule），底部胶囊保持隐藏
+	// ActionEcho 已迁移至 3D 白板横幅，此处保持隐藏
 	ClearActionEcho();
 }
 
@@ -399,7 +392,6 @@ void UShiftBottomDockWidget::ApplyStaticChromeAndTypography()
 		ThemeAsset ? ThemeAsset->Icon_ShiftArrow.Get() : nullptr,
 		FVector2D(18.0f, 18.0f));
 
-	// V3.2 精简：去除底部常驻教学提示胶囊，后续由独立新手教程系统承接
 	if (Border_TipsPill)
 	{
 		Border_TipsPill->SetVisibility(ESlateVisibility::Collapsed);
@@ -416,7 +408,7 @@ void UShiftBottomDockWidget::ApplyStaticChromeAndTypography()
 
 void UShiftBottomDockWidget::ApplyTipsCopy()
 {
-	// V3.2 精简：去除底部教学提示文本
+	// 教学提示已迁出至独立引导层，此处保持隐藏
 	if (Border_TipsPill)
 	{
 		Border_TipsPill->SetVisibility(ESlateVisibility::Collapsed);

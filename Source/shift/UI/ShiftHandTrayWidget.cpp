@@ -56,7 +56,6 @@ void UShiftHandTrayWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	// [V4.2] 整手重洗旧牌 0.14s 向下收走结束后，立刻替换为新手牌并触发左到右错峰发牌
 	if (bPendingFullShuffleSwap)
 	{
 		FullShuffleExitRemaining -= InDeltaTime;
@@ -127,10 +126,8 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 	const bool bIsFinalPhase = (Subsystem->GetPhaseIndex() >= MaxPhases - 1);
 	const int32 ExtraSlackBlame = Subsystem->GetCurrentSlackExtraBlame();
 
-	// 1. 刷新右侧摸鱼 / 下一阶段打卡票行动卡（支持专属 Hover 贴图、4 态按压手感与高压期额外加锅预警）
 	RefreshEndPhaseTicket(bPhaseResolved, bIsFinalPhase, bHandInteractive, ExtraSlackBlame);
 
-	// 2. 刷新底部手牌区：按 CardInstanceId 差量复用 UShiftCardWidget，并编排补牌/整手重洗动效
 	if (!Box_HandArea)
 	{
 		return;
@@ -149,7 +146,7 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 
 	if (FlowState != EShiftFlowState::HandReady)
 	{
-		// 非出牌态下取消进行中的收牌延迟，若发生整手重洗则预约回到 HandReady 时播错峰发牌
+		// 非出牌态取消收牌延迟；若期间重洗则延后到回到 HandReady 再播发牌动画
 		bPendingFullShuffleSwap = false;
 		FullShuffleExitRemaining = 0.0f;
 		if (bHasNewRefresh)
@@ -164,7 +161,6 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 		return;
 	}
 
-	// 若刚从引导弹窗 / 每日锦囊三选一进入 HandReady 且有预约的整手发牌，直接左到右错峰发牌
 	if (bPendingOpeningDealWhenReady && PrevFlowState != EShiftFlowState::HandReady && !bMismatchBeat)
 	{
 		bPendingOpeningDealWhenReady = false;
@@ -176,7 +172,7 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 		return;
 	}
 
-	// 正在等待摸鱼旧牌 0.14s 向下收走时：若没有新一轮刷新，让收走动画播完
+	// 等待旧牌收走动画结束，期间跳过普通刷新
 	if (bPendingFullShuffleSwap && !bHasNewRefresh)
 	{
 		return;
@@ -186,7 +182,7 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 	{
 		LastObservedHandRefreshRevision = CurRefreshRev;
 
-		// 摸鱼整手重洗（且当前屏幕上已有旧手牌）：先 0.14s 旧牌统一向下收走，再错峰发出新手牌
+		// 整手重洗先播旧牌下收动画，结束后再错峰发新牌
 		if (RefreshKind == EShiftHandRefreshKind::FullRedraw &&
 			ActiveCardWidgets.Num() > 0 &&
 			!bPendingFullShuffleSwap &&
@@ -217,7 +213,6 @@ void UShiftHandTrayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Subsy
 		return;
 	}
 
-	// 普通同阶段状态刷新（如翻面、不切题顿挫锁定、目标同事锅更新）
 	SyncHandWidgetsNow(Subsystem, false, false, false);
 }
 
@@ -256,7 +251,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		return;
 	}
 
-	// 收集本帧合法手牌索引与存活 InstanceId 集合
 	TArray<int32> ValidIndices;
 	TSet<int32> CurrentIds;
 	ValidIndices.Reserve(HandCards.Num());
@@ -271,7 +265,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		}
 	}
 
-	// 步骤 A：移除已打出/消失的手牌，解绑委托并安全通知清除可能残留的悬停目标高亮
 	for (auto It = ActiveCardWidgets.CreateIterator(); It; ++It)
 	{
 		UShiftCardWidget* ExistingCard = It.Value().Get();
@@ -293,7 +286,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		}
 	}
 
-	// 步骤 B：检测 Box_HandArea 当前子项是否已与目标手牌顺序完全一致
 	const int32 TotalValidCount = ValidIndices.Num();
 	bool bExactSameOrder = (Box_HandArea->GetChildrenCount() == TotalValidCount);
 	if (bExactSameOrder)
@@ -312,7 +304,7 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 	TArray<TSharedPtr<SWidget>> KeepAliveSlateWidgets;
 	if (!bExactSameOrder)
 	{
-		// 在重排槽位期间保活存活手牌的底层 SWidget，防止 ClearChildren 触发 SObjectWidget 卸载与 NativeDestruct
+		// 保活存活卡的 SWidget，防止 ClearChildren 卸载并触发 NativeDestruct
 		KeepAliveSlateWidgets.Reserve(ActiveCardWidgets.Num());
 		for (const TPair<int32, TObjectPtr<UShiftCardWidget>>& Pair : ActiveCardWidgets)
 		{
@@ -328,7 +320,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		Box_HandArea->ClearChildren();
 	}
 
-	// 步骤 C：原地更新存活卡或创建新抽手牌，并叠加平滑左滑补位 / 新牌弹入+NEW / 整手错峰发牌
 	APlayerController* OwningPC = GetOwningPlayer();
 	const float CardPadX = (TotalValidCount >= 5) ? 4.0f : 7.0f;
 	const float CardStepWidth = 184.0f + CardPadX * 2.0f;
@@ -391,7 +382,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 
 		if (bAnimateFullRedraw)
 		{
-			// 摸鱼 / 新一天整手重洗：从左到右 60ms 错峰弹入 + 全员扫光，不刷满屏 NEW
 			CardWidget->PlayDealEntrance(
 				static_cast<float>(SlotIdx) * 0.060f,
 				FVector2D(44.0f, 108.0f),
@@ -402,7 +392,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		{
 			if (bAnimateSingleDraw && FlowState == EShiftFlowState::HandReady)
 			{
-				// 常规阶段单补：从右下方带微倾弧线弹入 + 扫光 + 轻巧 NEW 像素角标
 				CardWidget->PlayDealEntrance(
 					static_cast<float>(NewCardOrdinal) * 0.065f,
 					FVector2D(150.0f, 92.0f),
@@ -413,7 +402,6 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		}
 		else
 		{
-			// 留存旧牌：进入新一轮补牌时先清掉上一阶段的 NEW 角标，并根据槽位变化平滑左滑补位
 			if (bClearExistingNewBadges)
 			{
 				CardWidget->SetNewBadgeVisible(false);
@@ -432,7 +420,7 @@ void UShiftHandTrayWidget::SyncHandWidgetsNow(
 		}
 	}
 
-	// 仅在 HandReady 可见期更新槽位历史，这样经历二段交锋（手牌隐藏）回到 HandReady 时留存牌也能平滑左移补位
+	// 仅在 HandReady 更新槽位历史，保证二段交锋返回后仍能计算补位滑移
 	if (FlowState == EShiftFlowState::HandReady)
 	{
 		PreviousSlotIndexByInstanceId.Reset();
@@ -628,7 +616,6 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 	const FLinearColor FallbackHover = ShiftPixelStyle::BrassMid();
 	const FLinearColor FallbackPress = ShiftPixelStyle::BrassDark();
 
-	// 1. Btn_EndPhase 直接承载单层 4 态 9-Slice（含 UI_EndCard_Hover / UI_EndCardSafe_Hover 悬停高光）
 	if (Btn_EndPhase)
 	{
 		Btn_EndPhase->SetIsEnabled(bHandInteractive);
@@ -643,13 +630,12 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 			1.0f,
 			EndHoverTex);
 
-		// T_UI_EndCard 顶部橙色票头带位于 2x y=2..26px（左右铆钉中心 y=13..14px）
 		const FMargin TicketPadding = EndBaseTex
 			? FMargin(8.0f, 2.0f, 12.0f, 16.0f)
 			: FMargin(8.0f, 6.0f, 8.0f, 8.0f);
 		ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_EndPhase, TicketPadding, 2.0f);
 
-		// 确保内部 VBox 填满整张打卡票高度，使顶部 Txt_EndPhaseHeader 精准居中落在橙/绿票头带内
+		// 填满按钮高度以使顶部票头文本对齐贴图票头带
 		if (UButtonSlot* EndBtnSlot = Cast<UButtonSlot>(Btn_EndPhase->GetContentSlot()))
 		{
 			EndBtnSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -679,7 +665,6 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		Border_EndCardBg->SetRenderOpacity(bHandInteractive ? 1.0f : 0.45f);
 	}
 
-	// 2. 顶部打卡票类别条（12pt 纯白字 + 硬边阴影，精确垂直居中于 24px 橙色票头带中轴 y=14px）
 	if (Txt_EndPhaseHeader)
 	{
 		Txt_EndPhaseHeader->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SLACK PASS"), TEXT("摸鱼通道"))));
@@ -708,14 +693,12 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		}
 	}
 
-	// 3. 中央 64x64（32x32 严格 2x 整数倍率）奶茶图标
 	if (Img_EndPhaseIcon)
 	{
 		UTexture2D* EndSprite = ThemeAsset ? ThemeAsset->Icon_Slacking.Get() : nullptr;
 		ShiftPixelWidgetUtils::ApplyCrispImage(Img_EndPhaseIcon, EndSprite, FVector2D(64.0f, 64.0f));
 	}
 
-	// 4. 打卡票主副文案（单卡单阶段下固定为「摸鱼」二字 + 快捷键提示）
 	if (Txt_EndPhaseLabel)
 	{
 		Txt_EndPhaseLabel->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SLACK OFF"), TEXT("摸鱼"))));

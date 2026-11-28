@@ -23,13 +23,7 @@ enum class EShiftSystemOverlayMode : uint8
 	Pause
 };
 
-/**
- * 像素风系统模态面板集合（由标题界面与局内暂停共用，ZOrder = 45）：
- * - Manual（职场手册 / 甩锅秘籍）：4 条带语义像素图标的精简上手指南；
- * - Settings（工位配置 / 摸鱼参数）：显示模式、分辨率、鼠标锁定工位、边缘转头容错、办公室音量、帧率上限；
- * - Pause（局内暂停菜单）：继续上班 / 工位配置 / 职场手册 / 重开本周 / 返回大厅。
- * 纯 C++ 自动构树，复用 DA_ShiftUITheme 全部 9-Slice 与图标资产。
- */
+// 标题与局内共用的系统模态层（手册 / 设置 / 暂停，ZOrder=45）
 UCLASS(Blueprintable)
 class SHIFT_API UShiftSystemOverlayWidget : public UUserWidget
 {
@@ -57,7 +51,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift|UI|System")
 	bool IsOverlayOpen() const { return CurrentMode != EShiftSystemOverlayMode::None; }
 
-	/** 当外部变脸态或配置更新时同步刷新当前打开的面板 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|System")
 	void RefreshActiveOverlay();
 
@@ -70,7 +63,6 @@ protected:
 	UFUNCTION()
 	void OnPrimaryCloseClicked();
 
-	// --- Settings 控件回调 ---
 	UFUNCTION()
 	void OnToggleLanguageClicked();
 
@@ -101,7 +93,6 @@ protected:
 	UFUNCTION()
 	void OnToggleMorningStoryClicked();
 
-	// --- Pause 控件回调 ---
 	UFUNCTION()
 	void OnPauseResumeClicked();
 
@@ -154,7 +145,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_CloseFooterLabel;
 
-	// Settings 动态值控件指针（随每次构建更新）
 	TWeakObjectPtr<UTextBlock> Txt_ValLanguage;
 	TWeakObjectPtr<UTextBlock> Txt_ValWindowMode;
 	TWeakObjectPtr<UTextBlock> Txt_ValResolution;

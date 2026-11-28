@@ -14,13 +14,7 @@ class USizeBox;
 class UTextBlock;
 class UVerticalBox;
 
-/**
- * 全屏模态弹窗遮罩基类（对应 WBP_ModalOverlay，主框宽度 700px）：
- * 承载新手引导（GameIntro）、单日结算（DaySummary）、同事发火（ColleagueBoom）、
- * 周五通关（Victory）与过劳/优化结局（GameOver_Overwork / Dismissal），
- * 动态拼装 128x128 像素角色立绘列（含已离场/过劳灰态渲染）与凸起黄铜确认按键。
- * 严格零 FindWidget，全部控件通过 BindWidgetOptional 绑定。
- */
+// 全屏模态弹窗（入职引导 / 日结 / 破防 / 通关与结局）
 UCLASS(Abstract, Blueprintable)
 class SHIFT_API UShiftModalOverlayWidget : public UUserWidget
 {
@@ -78,7 +72,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const UShiftUIThemeDataAsset> ThemeAsset;
 
-	/** 结局弹窗（Victory / GameOver）并排附加的「返回大厅」次按钮与容器 */
 	UPROPERTY(Transient)
 	TObjectPtr<UHorizontalBox> Box_EndingActionRow;
 
@@ -88,7 +81,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Txt_ReturnToTitleLabel;
 
-	/** [V5.1] DaySummary 结构化结算分层容器（挂载于 Txt_ModalBody 正下方，非 DaySummary 自动折叠） */
+	// 结构化结算/结局/破防容器，挂载于正文下方
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> Box_DaySummaryPanel;
 

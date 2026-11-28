@@ -13,13 +13,7 @@ class UTextBlock;
 
 DECLARE_MULTICAST_DELEGATE(FOnShiftTitleOverlayAction);
 
-/**
- * 无缝 3D 实时大厅开始界面覆盖层（对应 EShiftFlowState::TitleScreen）：
- * - 上方展示 Aseprite 手绘双面像素 Logo（《我爱上班》 <-> 《谁爱上谁上！》），按 SHIFT 实时翻面弹跳；
- * - 中央留白直通 3D 实景办公室、白板实时标语与三位在座同事，切换 SHIFT 同步点燃全室暗红紫光；
- * - 下方聚合主角双面头像 + 可点机械 SHIFT 键帽 + 4 个双面吐槽功能键（打卡上班 / 职场手册 / 工位配置 / 提桶跑路）；
- * - 纯 C++ 自动构树，零蓝图连线依赖，在 PIE 与打包版本即插即用。
- */
+// 3D 实时大厅开始界面覆盖层（纯 C++ 构树，中景透明直通 3D 办公室）
 UCLASS(Blueprintable)
 class SHIFT_API UShiftTitleOverlayWidget : public UUserWidget
 {
@@ -35,7 +29,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Title")
 	void RefreshFromSubsystem(const UShiftGameSubsystem* Subsystem);
 
-	/** 播放 SHIFT 双面变脸 Logo 弹跳与头像翻转反馈 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI|Title")
 	void TriggerModeFlipPop(bool bIsDarkMode);
 

@@ -84,7 +84,6 @@ void UShiftCardWidget::SetupCardView(
 	const FShiftCardSide& Side = bIsFlipped ? InDef.BackSide : InDef.FrontSide;
 	ActiveTargetColleagueId = Side.TargetColleagueId;
 
-	// 解析目标同事短名并采集当前生效的同事怨念掩码（用于数值胶囊事前预览与悬停提醒）与周一分类便签状态
 	FString TargetShortName;
 	uint32 ActiveDebuffMask = 0u;
 	bool bShowMondayCategoryTag = false;
@@ -124,7 +123,7 @@ void UShiftCardWidget::SetupCardView(
 
 	const FString EffectPreview = ShiftPixelWidgetUtils::FormatSideEffectPreview(Side, TargetShortName);
 
-	// 1. 顶部深色标题带：剥离括号前缀并避开左侧黄铜竖条与右侧三颗窗口灯，垂直居中精确对齐 2x 标题带（y=4..28px，中轴 y=16px）
+	// 右侧留空避开卡面贴图的三颗窗口灯，左侧避开竖条
 	if (Txt_CardTitle)
 	{
 		const FString DisplayTitle = ShiftPixelWidgetUtils::StripLeadingBracketPrefix(
@@ -150,8 +149,7 @@ void UShiftCardWidget::SetupCardView(
 		}
 	}
 
-	// 2. [V5 周一训练轮] 仅周一（DayIndex == 0）展示中性卡牌分类便签（通用 / 推进 / 翻车 / 横事），
-	//    绝不剧透「不切题！」；周二起自动摘除便签，回归纯粹读台词潜台词体验
+	// 仅周一显示中性分类标签作为引导，周二起隐藏
 	if (Border_FitChip && Txt_FitTag)
 	{
 		if (bShowMondayCategoryTag)
@@ -211,7 +209,6 @@ void UShiftCardWidget::SetupCardView(
 		if (Txt_FitTag)     { Txt_FitTag->SetVisibility(ESlateVisibility::Collapsed); }
 	}
 
-	// 3. [V4 A方案 + 2A怨念预览] 卡面精炼台词（悬停/拖拽时展开并附带极短怨念提醒）+ 中央专属像素图标 + 实时修正数值胶囊
 	EnsureCardIconWidget();
 	if (Txt_Quote)
 	{
@@ -250,7 +247,7 @@ void UShiftCardWidget::SetupCardView(
 		}
 
 		FString OpticalDesc = ConciseDesc;
-		// Zpix 全角 ！/？/。 右侧带大段空白，居中多行排版会令带标点行左偏半格，统一改用紧凑半角标点并省去末尾句号保证绝对对称
+		// Zpix 全角标点右侧留白过宽会导致居中偏左，改用半角并去掉末尾句号
 		OpticalDesc.ReplaceInline(TEXT("！"), TEXT("!"), ESearchCase::CaseSensitive);
 		OpticalDesc.ReplaceInline(TEXT("？"), TEXT("?"), ESearchCase::CaseSensitive);
 		if (OpticalDesc.EndsWith(TEXT("。")))
@@ -273,8 +270,7 @@ void UShiftCardWidget::SetupCardView(
 		Txt_Quote->SetText(FText::FromString(FinalQuoteText));
 		Txt_Quote->SetColorAndOpacity(FSlateColor(QuoteColor));
 
-		// [V5] UE5 DefaultDragVisual 在顶层拖拽装饰窗中渲染多行 AutoWrap + Center 文本时存在 DPI 排版偏移与行距放大缺陷；
-		// 拖拽虚影改用单行无折行 UTextBlock 逐行居中堆叠，彻底消除右偏与行距爆炸盖住数值胶囊的问题
+		// DefaultDragVisual 中 AutoWrap+Center 存在 DPI 偏移与行距异常，改用逐行单行 TextBlock 堆叠
 		if (bIsDragVisual && WidgetTree)
 		{
 			UVerticalBox* DragQuoteBox = WidgetTree->FindWidget<UVerticalBox>(TEXT("VBox_DragQuoteLines"));
@@ -293,7 +289,7 @@ void UShiftCardWidget::SetupCardView(
 							DragVSlot->SetVerticalAlignment(VAlign_Center);
 							DragVSlot->SetPadding(FMargin(2.0f, 2.0f, 2.0f, 4.0f));
 						}
-						// Live SVerticalBox 的 OnSlotAdded 总是追加到末尾：把 Box_EffectChips 重新挂到末尾，确保芯片条严丝合缝贴在气泡底边
+						// SVerticalBox 追加新子项到末尾，需将 Box_EffectChips 重新移回最底
 						if (Box_EffectChips && Box_EffectChips->GetParent() == BubbleInner)
 						{
 							Box_EffectChips->RemoveFromParent();
@@ -370,7 +366,7 @@ void UShiftCardWidget::SetupCardView(
 		Box_EffectChips->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
 
-	// 4. V3.1 精简：隐藏左下角态度标签胶囊（认怂/甩锅/自扛），保留卡面配色与头像直观区隔
+	// 态度标签胶囊已停用，仅以卡面配色与头像区分表里态
 	if (Border_SideChip)
 	{
 		Border_SideChip->SetVisibility(ESlateVisibility::Collapsed);
@@ -380,7 +376,6 @@ void UShiftCardWidget::SetupCardView(
 		Txt_SideTag->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 5. 目标同事离场警告（或无数值胶囊时的目标提示）
 	if (Txt_TargetWarning)
 	{
 		if (Side.TargetColleagueId != EShiftColleagueId::None && !TargetShortName.IsEmpty())
@@ -419,12 +414,10 @@ void UShiftCardWidget::SetupCardView(
 		}
 	}
 
-	// 6. 单层 9-Slice 边框、头像、悬停箭头与 Zpix 字体
 	RefreshHoverArrowAsset();
 	RefreshCardAvatarVisual();
 	ApplyCardTypography();
 
-	// 7. 姿态、透明度与悬停/翻面状态同步
 	SetRenderTransformPivot(FVector2D(0.5f, 0.85f));
 	if (bIsDragVisual)
 	{
@@ -433,7 +426,6 @@ void UShiftCardWidget::SetupCardView(
 	}
 	else
 	{
-		// V3.2 精简：去除悬停默认教学提示框，后续由独立新手教程承接
 		SetToolTipText(FText::GetEmpty());
 
 		if (!bWasInitialized)
@@ -442,13 +434,12 @@ void UShiftCardWidget::SetupCardView(
 		}
 		else
 		{
-			// 原地差量刷新：若当前已无激活拖拽（如软容错无损退回原牌），自动解除残留拖拽半透明态
+			// 软容错退回后若已不在拖拽态，解除残留的拖拽半透明
 			if (bIsDraggingCard && (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsDragDropping()))
 			{
 				bIsDraggingCard = false;
 			}
 
-			// 保留当前悬停与真实拖拽态，不因翻面或重排强行打断鼠标交互
 			bIsCardHovered = bWasHovered && (CurrentInspectBlurAlpha <= 0.05f);
 			if (!bIsDraggingCard)
 			{
@@ -680,7 +671,7 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		return;
 	}
 
-	// 兜底自愈：若拖拽流程已结束但本卡仍停留在拖拽半透明态，立刻恢复满透明度
+	// 兜底恢复未触发 DragCancelled 时的残留拖拽半透明态
 	if (bIsDraggingCard && (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsDragDropping()))
 	{
 		RestoreFromDrag();
@@ -688,7 +679,6 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 
 	bool bVisualDirty = false;
 
-	// 1. 平滑悬停上浮 / 回落插值
 	const float TargetHover = (bIsCardHovered && !bIsDraggingCard && CurrentInspectBlurAlpha <= 0.05f) ? 1.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(CurrentHoverAlpha, TargetHover, 0.002f))
 	{
@@ -707,7 +697,6 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		bVisualDirty = true;
 	}
 
-	// 2. 2D 原地翻面展开弹跳动效（支持全局 SHIFT 错峰波浪翻牌）
 	if (bIsFlipAnimating)
 	{
 		bVisualDirty = true;
@@ -726,14 +715,12 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		}
 	}
 
-	// 3. 翻面流光衰减
 	if (ColorFlashRemaining > 0.0f)
 	{
 		ColorFlashRemaining = FMath::Max(0.0f, ColorFlashRemaining - InDeltaTime);
 		bVisualDirty = true;
 	}
 
-	// 4. [V4.2] 留存牌平滑横向滑位补间
 	if (!FMath::IsNearlyZero(SlotSlideOffsetX, 0.35f))
 	{
 		SlotSlideOffsetX = FMath::FInterpTo(SlotSlideOffsetX, 0.0f, InDeltaTime, 15.0f);
@@ -744,7 +731,6 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		bVisualDirty = true;
 	}
 
-	// 5. [V4.2] 新牌弧线弹入 + 落位瞬间扫光
 	if (bIsDealAnimating)
 	{
 		bVisualDirty = true;
@@ -779,14 +765,12 @@ void UShiftCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 		bVisualDirty = true;
 	}
 
-	// 6. [V4.2] 整手重洗旧牌快速向下收走淡出
 	if (bIsShuffleOutAnimating)
 	{
 		bVisualDirty = true;
 		ShuffleOutElapsed = FMath::Min(ShuffleOutDuration, ShuffleOutElapsed + InDeltaTime);
 	}
 
-	// 7. [V4.2] NEW 角标柔和呼吸微光
 	if (bNewBadgeActive && !bIsShuffleOutAnimating)
 	{
 		NewBadgePulseTime += InDeltaTime;
@@ -808,7 +792,7 @@ void UShiftCardWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPo
 		return;
 	}
 
-	// [V4.2] 发牌落位动画不锁交互：悬停即顺滑接管并自动收起 NEW 角标
+	// 发牌动画不阻塞交互，悬停立即落位并收起 NEW 角标
 	SettleDealEntranceForInteraction();
 	if (bNewBadgeActive)
 	{
@@ -1024,7 +1008,6 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 
 	const bool bHighlightFace = bIsDragVisual || bShowHoverVisual;
 
-	// 1. 单层 9-Slice 卡面外壳（T_UI_CardFront / _Hover / T_UI_CardBack / _Hover）
 	if (Border_CardFace)
 	{
 		UTexture2D* BaseCardTex = ThemeAsset
@@ -1048,7 +1031,6 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			: FMargin(8.0f, 6.0f, 8.0f, 8.0f));
 	}
 
-	// 2. 单层 9-Slice 漫画对白气泡（T_UI_BubbleLight / T_UI_BubbleDark）
 	if (Border_Bubble)
 	{
 		UTexture2D* ActiveBubbleTex = ThemeAsset
@@ -1068,7 +1050,6 @@ void UShiftCardWidget::RefreshCardFrameVisuals(bool bShowHoverVisual)
 			: FMargin(6.0f, 5.0f, 6.0f, 6.0f));
 	}
 
-	// 3. 单层 9-Slice 右下角头像凹槽框（V4 减薄为 4px 精致细框 + 32x32 头像 = 40px 严丝合缝）
 	if (Border_AvatarFrame)
 	{
 		UTexture2D* ActivePortraitTex = ThemeAsset
@@ -1163,7 +1144,7 @@ void UShiftCardWidget::RebuildEffectChipPills(
 		(Side.CardAttribute.Blame != 0 ? 1 : 0) +
 		(bHasColleagueChip ? 1 : 0);
 
-	// 3 枚及以上胶囊自动切换紧凑样式（9pt + 14px 图标 + 同事锅纯紫标去重图标），确保 148px 气泡内单行绝不破框
+	// 3 枚及以上胶囊改用紧凑尺寸，避免在气泡内溢出
 	const bool bCompactRow = (TotalChips >= 3);
 	const FMargin ChipPad = bCompactRow ? FMargin(4.0f, 2.0f, 4.0f, 2.0f) : FMargin(5.0f, 2.0f, 6.0f, 2.0f);
 	const float BaseGap = bCompactRow ? 2.0f : 4.0f;
@@ -1252,7 +1233,6 @@ void UShiftCardWidget::RebuildEffectChipPills(
 	}
 	if (bHasColleagueChip)
 	{
-		// 同事头像已在右下角展示，紫底胶囊直接标「姓名+锅数」省去重复小黑锅图标，避免 3 枚并排撑破气泡
 		ShiftPixelWidgetUtils::AppendPixelChipPill(
 			WidgetTree,
 			Box_EffectChips,
@@ -1319,7 +1299,6 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 	float FinalY = FMath::Lerp(RestY, HoverTargetY, HoverEase);
 	float FinalAngle = 0.0f;
 
-	// 原地翻面快速展开 + 轻微腾空（支持全局 SHIFT 从左到右错峰波浪翻牌）
 	float ScaleX = 1.0f;
 	float ScaleY = 1.0f;
 	float FlipPopY = 0.0f;
@@ -1334,7 +1313,6 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 	}
 	FinalY += FlipPopY;
 
-	// [V4.2] 新牌弧线弹入动效（错峰等待 -> 弧线飞入微弹落定）
 	float OpacityMult = 1.0f;
 	if (bIsDealAnimating)
 	{
@@ -1365,7 +1343,6 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 		}
 	}
 
-	// [V4.2] 整手重洗前旧牌快速向下收走淡出
 	if (bIsShuffleOutAnimating)
 	{
 		const float NormT = FMath::Clamp(ShuffleOutElapsed / FMath::Max(0.05f, ShuffleOutDuration), 0.0f, 1.0f);
@@ -1431,7 +1408,6 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 	}
 	if (GlintAlpha > 0.005f)
 	{
-		// 新牌落位瞬间暖金 / 亮青扫光高光
 		const FLinearColor GlintColor = bIsFlipped
 			? FLinearColor(1.42f, 0.96f, 1.32f, 1.0f)
 			: FLinearColor(1.34f, 1.26f, 0.96f, 1.0f);
@@ -1439,7 +1415,6 @@ void UShiftCardWidget::UpdateAnimatedTransformAndTint()
 	}
 	else if (NewPulse > 0.01f)
 	{
-		// 新补牌轻柔暖金呼吸微光（悬停即清除）
 		FinalTint = FMath::Lerp(FinalTint, FLinearColor(1.08f, 1.06f, 0.96f, 1.0f), NewPulse * 0.55f);
 	}
 	FinalTint.A = 1.0f;
@@ -1501,7 +1476,6 @@ void UShiftCardWidget::ApplyCardTypography()
 		Txt_Quote->SetLineHeightPercentage(1.22f);
 		if (UVerticalBoxSlot* QuoteVSlot = Cast<UVerticalBoxSlot>(Txt_Quote->Slot))
 		{
-			// 悬停展开台词时隐藏大图标，台词直接弹性居中填满气泡主区域
 			QuoteVSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			QuoteVSlot->SetHorizontalAlignment(HAlign_Fill);
 			QuoteVSlot->SetVerticalAlignment(VAlign_Center);
@@ -1552,7 +1526,6 @@ void UShiftCardWidget::EnsureNewBadgeWidget()
 	{
 		BadgeSlot->SetHorizontalAlignment(HAlign_Right);
 		BadgeSlot->SetVerticalAlignment(VAlign_Top);
-		// 落在 Border_CardFace 顶部 24px 留白与卡面右上角交界处（像文具索引标签），不挡卡名也不影响悬停居中箭头
 		BadgeSlot->SetPadding(FMargin(0.0f, 4.0f, 2.0f, 0.0f));
 	}
 }
@@ -1615,7 +1588,6 @@ void UShiftCardWidget::EnsureRmbHintWidget()
 	{
 		HintSlot->SetHorizontalAlignment(HAlign_Right);
 		HintSlot->SetVerticalAlignment(VAlign_Top);
-		// 复用顶部 24px 留白右侧角标位（悬停时 NEW 已自动消退，零重叠、不挡卡名与居中箭头）
 		HintSlot->SetPadding(FMargin(0.0f, 5.0f, 3.0f, 0.0f));
 	}
 }
@@ -1716,7 +1688,6 @@ void UShiftCardWidget::RefreshCardIconVisual()
 	const FLinearColor IconTint = bCanPlay
 		? FLinearColor::White
 		: FLinearColor(0.55f, 0.55f, 0.58f, 0.85f);
-	// [V5] 64x64 原生像素表/里双面图标 1:1 清晰显示
 	ShiftPixelWidgetUtils::ApplyCrispImage(Img_CardIcon, IconTex, FVector2D(64.0f, 64.0f), IconTint);
 	if (IconTex)
 	{
@@ -1755,7 +1726,7 @@ void UShiftCardWidget::RefreshQuoteReveal(bool bShowHoverVisual)
 	Txt_Quote->SetVisibility(bReveal ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	if (Img_CardIcon)
 	{
-		// 悬停/拖拽展开台词时自动隐藏大图标，彻底杜绝图标被多行台词挤压变形
+		// 展开台词时隐藏大图标，避免被多行文本挤压变形
 		Img_CardIcon->SetVisibility(bDesiredIconVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 }

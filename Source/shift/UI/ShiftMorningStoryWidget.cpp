@@ -182,7 +182,7 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 	RootCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	WidgetTree->RootWidget = RootCanvas;
 
-	// 1. 底部柔和氛围渐隐幕布（托衬 AVG 对话框，不遮挡中景 3D 办公室与右上角暂停菜单）
+	// 底部渐隐幕布托衬对话栏，中景保持穿透
 	Border_BottomScrim = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_BottomScrim"));
 	if (Border_BottomScrim)
 	{
@@ -210,7 +210,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 2. 顶部像素章节日历条（DAY X · 周几 ｜ 章节副标题 ｜ 09:00 早会）
 	Border_ChapterRibbon = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_ChapterRibbon"));
 	UHorizontalBox* RibbonRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Border_DayPill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -223,7 +222,7 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 	{
 		Border_ChapterRibbon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		Border_ChapterRibbon->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
-		// T_UI_ModalHeader (192x64 @ 2x) 左右未拉伸装饰区各 36px（双竖金条+角铆钉），左右内边距 >=42px 彻底避让不遮挡
+		// 避让 ModalHeader 左右各 36px 未拉伸装饰区
 		Border_ChapterRibbon->SetPadding(FMargin(42.0f, 11.0f, 42.0f, 11.0f));
 
 		Border_DayPill->SetContent(Txt_DayPill);
@@ -256,7 +255,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 		}
 	}
 
-	// 3. 底部像素 AVG 对话框（宽 880px，贴底留 24px 呼吸距，左右清晰区分头像区与台词交互区）
 	USizeBox* ShellSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Size_DialogueShell"));
 	Border_DialogueShell = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_DialogueShell"));
 	UHorizontalBox* MainHBox = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -296,7 +294,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 		DividerSize && Border_HeaderDivider && Btn_DialogueHit && BodyMinSize && Txt_DialogueBody &&
 		FooterRow && Btn_ShiftThought && Txt_ShiftThoughtLabel && FooterSpacer && Btn_Continue && Txt_ContinueLabel)
 	{
-		// 左侧 96x96 像素立绘头像框
 		PortraitSize->SetWidthOverride(96.0f);
 		PortraitSize->SetHeightOverride(96.0f);
 		PortraitSize->SetContent(Img_SpeakerPortrait);
@@ -310,7 +307,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 18.0f, 0.0f));
 		}
 
-		// 右侧抬头行：发言人 + 职称胶囊 + （可选腹黑 OS 胶囊） + 进度 + 跳过早会按钮
 		if (UHorizontalBoxSlot* S = HeaderRow->AddChildToHorizontalBox(Txt_SpeakerName))
 		{
 			S->SetVerticalAlignment(VAlign_Center);
@@ -363,7 +359,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 7.0f));
 		}
 
-		// 分隔线
 		DividerSize->SetHeightOverride(4.0f);
 		DividerSize->SetContent(Border_HeaderDivider);
 		if (UVerticalBoxSlot* S = RightCol->AddChildToVerticalBox(DividerSize))
@@ -372,7 +367,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 9.0f));
 		}
 
-		// 正文打字机区域（整块可点击完成打字或推进下一句）
 		ShiftMorningStoryInternal::MakeTransparentButton(Btn_DialogueHit);
 		Txt_DialogueBody->SetAutoWrapText(true);
 		Txt_DialogueBody->SetLineHeightPercentage(1.32f);
@@ -397,7 +391,6 @@ void UShiftMorningStoryWidget::EnsureWidgetTreeBuilt()
 			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 		}
 
-		// 底栏操作行：左侧可选 [SHIFT] 偷看内心 OS 脉冲键帽，右侧 [Space/点击] 继续按钮
 		Txt_ShiftThoughtLabel->SetJustification(ETextJustify::Center);
 		Btn_ShiftThought->SetContent(Txt_ShiftThoughtLabel);
 		Btn_ShiftThought->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
@@ -490,7 +483,6 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 	bCachedDarkThought = bDarkThought;
 	bCachedIsLastLine = bIsLastLine;
 
-	// 1. 顶部像素章节日历条
 	if (Border_ChapterRibbon)
 	{
 		UTexture2D* HeaderTex = ThemeAsset
@@ -546,7 +538,6 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_ClockTag, FontAsset, ShiftPixelStyle::FontSizeXS, FVector2D(1.0f, 1.0f));
 	}
 
-	// 2. 底部 AVG 主对话框外壳与头像框
 	if (Border_DialogueShell)
 	{
 		UTexture2D* FrameTex = ThemeAsset
@@ -596,7 +587,6 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		PortraitPopRemaining = 0.20f;
 	}
 
-	// 3. 发言人名字、职称、进度与跳过按钮
 	const FString SpeakerNameStr = Line.SpeakerName.IsEmpty()
 		? ShiftMorningStoryInternal::GetDefaultSpeakerName(Line.Speaker)
 		: ShiftPixelWidgetUtils::SanitizePixelString(Line.SpeakerName.ToString());
@@ -660,7 +650,6 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		ShiftPixelWidgetUtils::ApplyBrassDivider(Border_HeaderDivider, ThemeAsset.Get());
 	}
 
-	// 4. 正文打字机（支持切换表/里内心 OS）
 	const FText& SourceText = (bDarkThought && !Line.DarkThoughtText.IsEmpty())
 		? Line.DarkThoughtText
 		: Line.LineText;
@@ -675,7 +664,6 @@ void UShiftMorningStoryWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		StartLineTypewriter(CleanBody, bThoughtToggled);
 	}
 
-	// 5. 底部 [SHIFT] 偷看内心 OS 按钮 & 继续/打卡开工按钮
 	if (Btn_ShiftThought && Txt_ShiftThoughtLabel)
 	{
 		Btn_ShiftThought->SetVisibility(bCanShiftThought ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -743,7 +731,6 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 
 	PulseClock += InDeltaTime;
 
-	// 1. 逐字打字机推进
 	if (!IsTypewriterComplete() && Txt_DialogueBody)
 	{
 		TypewriterElapsed += InDeltaTime;
@@ -756,7 +743,7 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 			LastRevealedChars = TargetCount;
 			Txt_DialogueBody->SetText(FText::FromString(TargetFullLine.Left(LastRevealedChars)));
 
-			// 每 5 个字符给一声极轻的机械微触音，避免嘈杂又有复古 AVG 节奏感
+			// 每 5 个字符触发一次轻音，避免逐字过于嘈杂
 			if ((LastRevealedChars - LastTickSoundChars) >= 5 && LastRevealedChars < TargetFullLine.Len())
 			{
 				LastTickSoundChars = LastRevealedChars;
@@ -770,7 +757,6 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		}
 	}
 
-	// 2. 头像切换微弹跳
 	if (Border_PortraitFrame)
 	{
 		if (PortraitPopRemaining > 0.0f)
@@ -789,7 +775,6 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		}
 	}
 
-	// 3. 顶部章节日历条切天弹出动效
 	if (Border_ChapterRibbon)
 	{
 		if (RibbonPopRemaining > 0.0f)
@@ -808,7 +793,6 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		}
 	}
 
-	// 4. [SHIFT] 偷看内心 OS 按钮呼吸脉动，引导玩家点击或按 SHIFT 发现表里反差彩蛋
 	if (Btn_ShiftThought && Btn_ShiftThought->IsVisible())
 	{
 		const float Pulse = 0.5f + 0.5f * FMath::Sin(PulseClock * (bCachedDarkThought ? 3.2f : 5.4f));
@@ -816,7 +800,6 @@ void UShiftMorningStoryWidget::NativeTick(const FGeometry& MyGeometry, float InD
 		Btn_ShiftThought->SetRenderScale(FVector2D(Scale, Scale));
 	}
 
-	// 5. 按钮悬停轻脆音效
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_Continue, Btn_Continue && Btn_Continue->IsVisible(), 1.04f);
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ShiftThought, Btn_ShiftThought && Btn_ShiftThought->IsVisible(), 0.96f);
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_SkipStory, Btn_SkipStory && Btn_SkipStory->IsVisible(), 1.00f);

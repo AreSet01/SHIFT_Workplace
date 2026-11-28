@@ -1,5 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #include "Data/ShiftGameDataAsset.h"
 #include "Core/ShiftLocalization.h"
 #include "UI/ShiftPixelWidgetUtils.h"
@@ -61,7 +59,6 @@ UShiftGameDataAsset::UShiftGameDataAsset()
 	HighBlameScoldingThreshold = 4;
 	HighBlameScoldingPunish = { 0, 0, 1 };
 
-	// 周一~周五渐进难度曲线：一上手稳打到周三体验高压转折，熟练后 3~4 局即可通关
 	DailyKPITargets = { 6, 7, 8, 9, 10 };
 	DailyMorningBlamePressure = { 0, 0, 1, 2, 2 };
 	DailyHighBlameScoldingThresholds = { 5, 4, 3, 3, 2 };
@@ -123,7 +120,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 
 	static const FString ContextStr(TEXT("UShiftGameDataAsset::LoadOrInitData"));
 
-	// 1. 同事档案表（含发火、顶班与怨念负面配置）
 	if (const UDataTable* EffectiveColleagueTable = ResolveLocalizedTable(
 		ColleagueTable, TEXT("/Game/Table/DT_ShiftColleagues.DT_ShiftColleagues"), TEXT("DT_ShiftColleagues"),
 		ColleagueTable_EN, TEXT("/Game/Table/EN/DT_ShiftColleagues_EN.DT_ShiftColleagues_EN"), TEXT("DT_ShiftColleagues_EN")))
@@ -139,7 +135,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 2. 双面卡牌表（含正反面精炼短句 ConciseDesc）
 	if (const UDataTable* EffectiveCardTable = ResolveLocalizedTable(
 		CardTable, TEXT("/Game/Table/DT_ShiftCards.DT_ShiftCards"), TEXT("DT_ShiftCards"),
 		CardTable_EN, TEXT("/Game/Table/EN/DT_ShiftCards_EN.DT_ShiftCards_EN"), TEXT("DT_ShiftCards_EN")))
@@ -155,7 +150,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 3. 阶段事件表（含折叠态精炼句 ConciseText）
 	if (const UDataTable* EffectiveEventTable = ResolveLocalizedTable(
 		EventTable, TEXT("/Game/Table/DT_ShiftEvents.DT_ShiftEvents"), TEXT("DT_ShiftEvents"),
 		EventTable_EN, TEXT("/Game/Table/EN/DT_ShiftEvents_EN.DT_ShiftEvents_EN"), TEXT("DT_ShiftEvents_EN")))
@@ -171,7 +165,7 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 4. 二段交锋分支回复池（同时缓存每条分支的 DataTable RowName 供切换语言时重水合）
+	// 缓存每条分支的 DataTable RowName，供语言切换时精确重水合
 	if (const UDataTable* EffectiveReplyTable = ResolveLocalizedTable(
 		ReplyTable, TEXT("/Game/Table/DT_ShiftReplies.DT_ShiftReplies"), TEXT("DT_ShiftReplies"),
 		ReplyTable_EN, TEXT("/Game/Table/EN/DT_ShiftReplies_EN.DT_ShiftReplies_EN"), TEXT("DT_ShiftReplies_EN")))
@@ -194,7 +188,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 5. 每日下班锦囊池
 	if (const UDataTable* EffectivePerkTable = ResolveLocalizedTable(
 		PerkTable, TEXT("/Game/Table/DT_ShiftPerks.DT_ShiftPerks"), TEXT("DT_ShiftPerks"),
 		PerkTable_EN, TEXT("/Game/Table/EN/DT_ShiftPerks_EN.DT_ShiftPerks_EN"), TEXT("DT_ShiftPerks_EN")))
@@ -210,7 +203,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 6. 每日早会小剧场（五天主线 + 动态局势彩蛋合一）
 	if (const UDataTable* EffectiveMorningTable = ResolveLocalizedTable(
 		MorningStoryTable, TEXT("/Game/Table/DT_ShiftMorningStory.DT_ShiftMorningStory"), TEXT("DT_ShiftMorningStory"),
 		MorningStoryTable_EN, TEXT("/Game/Table/EN/DT_ShiftMorningStory_EN.DT_ShiftMorningStory_EN"), TEXT("DT_ShiftMorningStory_EN")))
@@ -226,7 +218,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 		}
 	}
 
-	// 7. 富文本高信号关键词自动高亮词库
 	if (const UDataTable* EffectiveKeywordTable = ResolveLocalizedTable(
 		RichKeywordTable, TEXT("/Game/Table/DT_ShiftRichKeywords.DT_ShiftRichKeywords"), TEXT("DT_ShiftRichKeywords"),
 		RichKeywordTable_EN, TEXT("/Game/Table/EN/DT_ShiftRichKeywords_EN.DT_ShiftRichKeywords_EN"), TEXT("DT_ShiftRichKeywords_EN")))
@@ -247,7 +238,6 @@ void UShiftGameDataAsset::LoadOrInitData()
 	}
 	ShiftPixelWidgetUtils::SetRichKeywordRules(RichKeywords);
 
-	// 8. 周五结局/失败周报打法称号评定表
 	if (const UDataTable* EffectiveTitleTable = ResolveLocalizedTable(
 		PlaystyleTitleTable, TEXT("/Game/Table/DT_ShiftPlaystyleTitles.DT_ShiftPlaystyleTitles"), TEXT("DT_ShiftPlaystyleTitles"),
 		PlaystyleTitleTable_EN, TEXT("/Game/Table/EN/DT_ShiftPlaystyleTitles_EN.DT_ShiftPlaystyleTitles_EN"), TEXT("DT_ShiftPlaystyleTitles_EN")))

@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "Core/ShiftPlayerController.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -21,7 +18,7 @@ void AShiftPlayerController::BeginPlay()
 	Super::BeginPlay();
 
 #if !UE_BUILD_SHIPPING
-	// 屏蔽 UE 5.9 BaseInput.ini 占用 LeftShift / RightShift / F9 的 DebugExecBindings（避免拦截变脸与帧率切换键）
+	// 移除 UE 5.9 BaseInput.ini 占用 Shift/F9 的 DebugExecBindings，避免拦截快捷键
 	if (PlayerInput)
 	{
 		PlayerInput->DebugExecBindings.RemoveAll([](const FKeyBind& Bind)
@@ -31,7 +28,7 @@ void AShiftPlayerController::BeginPlay()
 	}
 #endif
 
-	// [4A-1] 开局默认应用轻量清晰画质与 60 FPS 节能限帧（含 VSync），避免默认按 3A 最高档拉满低配机 CPU/内存
+	// 开局应用轻量画质与 60 FPS 限帧，避免低配机默认按最高档拉满负载
 	if (GEngine)
 	{
 		if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
@@ -192,7 +189,7 @@ void AShiftPlayerController::HandleApplicationActivationChanged(bool bIsActive)
 	{
 		if (UGameViewportClient* ViewportClient = World->GetGameViewport())
 		{
-			// 切窗回来时自动补锁鼠标（编辑器 PIE 仅在游戏视口自身获焦时补锁，避免抢占编辑器面板焦点）
+			// PIE 下仅游戏视口自身获焦时补锁鼠标，避免抢占编辑器面板焦点
 			const bool bShouldRelock = !World->IsPlayInEditor() || (ViewportClient->Viewport && ViewportClient->Viewport->HasFocus());
 			if (bShouldRelock)
 			{
@@ -220,7 +217,6 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 
-	// [4A-1] F9 快捷循环切换 60 FPS (节能+VSync) / 120 FPS / 不限帧
 	if (WasInputKeyJustPressed(EKeys::F9))
 	{
 		CycleFrameRatePreset();
@@ -230,7 +226,6 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 	{
 		if (UShiftGameSubsystem* GS = GI->GetSubsystem<UShiftGameSubsystem>())
 		{
-			// [V5] 二段交锋键盘 [SHIFT] 长按蓄力：右键/ESC 安全取消，松手瞬间释放带蓄力强度的拍桌变脸
 			if (bKeyboardShiftCharging)
 			{
 				const bool bStillInChoose = !GS->IsGamePaused() && (GS->GetFlowState() == EShiftFlowState::ShiftChoosing);
@@ -263,7 +258,7 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 				}
 			}
 
-			// 打包/独立运行下 ESC 开关局内暂停菜单（编辑器 PIE 避让 Stop-PIE，使用右上角菜单键或 P 键）
+			// PIE 下 ESC 留给 Stop-PIE，仅独立运行时用于开关暂停菜单
 			const UWorld* World = GetWorld();
 			const bool bIsPIE = World && World->IsPlayInEditor();
 			if (GS->GetFlowState() != EShiftFlowState::TitleScreen)
@@ -276,7 +271,6 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 				}
 			}
 
-			// 每日锦囊 3 选 1 界面支持数字键 1 / 2 / 3 快捷点选（Shift / Space 刻意不自动选中以防误触）
 			if (!GS->IsGamePaused() && GS->GetFlowState() == EShiftFlowState::DailyDraft)
 			{
 				if (WasInputKeyJustPressed(EKeys::One) || WasInputKeyJustPressed(EKeys::NumPadOne))
@@ -298,7 +292,7 @@ void AShiftPlayerController::PlayerTick(float DeltaTime)
 
 void AShiftPlayerController::OnShiftKeyPressed()
 {
-	// [V5] 拖拽卡牌途中按 SHIFT 交由 HUD 空中单张翻面处理，避免误触发整手翻面
+	// 拖拽卡牌途中按 Shift 交由 HUD 处理单张翻面，避免触发整手翻面
 	if (FSlateApplication::IsInitialized() && FSlateApplication::Get().IsDragDropping())
 	{
 		return;

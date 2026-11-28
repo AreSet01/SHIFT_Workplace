@@ -355,7 +355,6 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 
 	const FShiftEventDefinition& CurrentEvent = Subsystem->GetCurrentEvent();
 
-	// 1. [V5 周一训练轮] 仅周一常态展示中性事件分类便签（推进 / 翻车 / 横事），周二起自然摘除
 	const bool bShowMondayEventTag = (Subsystem->GetDayIndex() == 0) && !bMismatchAngryMode;
 	if (Border_EventTypeTag && Txt_EventType)
 	{
@@ -397,7 +396,6 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 		if (Txt_EventType)       { Txt_EventType->SetVisibility(ESlateVisibility::Collapsed); }
 	}
 
-	// 2. 发话人姓名与职级（在座同事本人已在立牌上呈现，气泡内不放重复头像）
 	const FString CleanSpeakerName = ShiftPixelWidgetUtils::SanitizePixelString(CurrentEvent.SpeakerName.ToString());
 	const FString CleanSpeakerRole = ShiftPixelWidgetUtils::SanitizePixelString(CurrentEvent.SpeakerRole.ToString());
 
@@ -434,7 +432,6 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 		}
 	}
 
-	// 3. [V4 B+D方案] 主台词正文：不切题 0.8s 顿挫期间就地替换为对方怒怼红框，常态展示 1 行精炼核心句 + 关键词高亮
 	if (bMismatchAngryMode)
 	{
 		const FString AngryClean = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetEventReactionText().ToString());
@@ -464,7 +461,6 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 	}
 	RefreshDialogueRichText(/*bAnimateTransition=*/false);
 
-	// 4. V3.2 独立拆出：不匹配反问由 UShiftMainWidget::Border_MismatchPopup 单独弹出，气泡内保持整洁
 	bHasPendingResultReply = false;
 	bPlayerReplyRevealed = true;
 	if (DynamicPlayerReplyBorder)
@@ -477,7 +473,6 @@ void UShiftSpeechBubbleWidget::ShowEventDialogue(const UShiftGameSubsystem* Subs
 		Txt_ReactionLine->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 5. V3.2 精简：去除底部常驻操作提示（后续由新手教程承载）
 	if (Txt_StatusHint)
 	{
 		Txt_StatusHint->SetText(FText::GetEmpty());
@@ -505,7 +500,7 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 	bLastPhaseResolved = Subsystem->IsPhaseResolved();
 	bLastReactionBad = false;
 
-	// 二段交锋期间不处于拖拽出牌热区，自动复位金框角标
+	// 二段交锋不接受拖拽，复位高亮状态
 	if (bDropHighlighted)
 	{
 		bDropHighlighted = false;
@@ -530,7 +525,6 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 		? ShiftPixelWidgetUtils::SanitizePixelString(CurrentEvent.SpeakerRole.ToString())
 		: FString();
 
-	// 1. 交锋状态标签胶囊
 	if (Border_EventTypeTag)
 	{
 		const FLinearColor TagCol = bIsResult
@@ -560,7 +554,6 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 			FVector2D(1.0f, 1.0f));
 	}
 
-	// 2. 回应人姓名与职级
 	if (Txt_SpeakerName)
 	{
 		Txt_SpeakerName->SetText(FText::FromString(CleanSpeakerName));
@@ -582,7 +575,6 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 		}
 	}
 
-	// 3. 同事反驳 / 追问正文（完整展示全部线索 + 关键词高亮）
 	const FString ReplyFullClean = ShiftPixelWidgetUtils::SanitizePixelString(Inter.CurrentBranch.ReplyText.ToString());
 	CachedFullDialogueText = ReplyFullClean;
 	CachedConciseDialogueText = ReplyFullClean;
@@ -590,7 +582,7 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 	bExpandedFullText = true;
 	RefreshDialogueRichText();
 
-	// 4. ShiftResult 状态下在同事气泡下方挂载与左窗同款的玩家回话气泡（飞达工位后显露，与远程职聊完全对称）
+	// ShiftResult 在下方追加玩家回话气泡，飞达后显露
 	const FString PlayerSayClean = bIsResult
 		? ShiftPixelWidgetUtils::SanitizePixelString(Inter.ChosenResult.PlayerSay.ToString())
 		: FString();
@@ -653,7 +645,6 @@ void UShiftSpeechBubbleWidget::ShowInteractionReply(const UShiftGameSubsystem* S
 		Txt_ReactionLine->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 5. V3.2 精简：去除底部操作提示
 	if (Txt_StatusHint)
 	{
 		Txt_StatusHint->SetText(FText::GetEmpty());
@@ -842,7 +833,7 @@ void UShiftSpeechBubbleWidget::ApplyBubbleChrome()
 			1.0f);
 	}
 
-	// 常规/暗面留足 16/13 内边距避免文字紧贴气泡线；拖拽高亮使用 UI_DialogFrame_Drop 时避让四角金属角标
+	// 拖拽高亮框需加大内边距以避让四角装饰
 	Border_BubbleFrame->SetPadding(bDropHighlighted
 		? FMargin(22.0f, 18.0f, 22.0f, 18.0f)
 		: FMargin(16.0f, 13.0f, 16.0f, 13.0f));
@@ -852,7 +843,7 @@ void UShiftSpeechBubbleWidget::ApplyTailDirection(bool bPointTailLeft)
 {
 	bTailPointsLeft = bPointTailLeft;
 
-	// 尖角贴图底色为纯白 #FFFFFF + 灰斜边 + 纯黑描边，通过 TintColor 与当前气泡底色严丝合缝匹配
+	// 尖角底图是纯白可着色贴图，通过 Tint 与气泡底色同步
 	FLinearColor TailTint = ShiftPixelStyle::BubbleFrontBg();
 	if (bMismatchAngryMode)
 	{
@@ -907,7 +898,7 @@ void UShiftSpeechBubbleWidget::ApplyTailDirection(bool bPointTailLeft)
 void UShiftSpeechBubbleWidget::ApplyTypography()
 {
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
-	// 拖拽金框（内底 #222B45）、二段交锋（暗紫 #3B1533）与不切题怒怼（暗红 #5A0D1C）均为深底；常态事件为浅底
+	// 拖拽高亮、二段交锋与怒怼均为深底，其余为浅底
 	const bool bDarkSurface = bDropHighlighted || bInteractionVisualMode || bMismatchAngryMode;
 	const FVector2D BodyShadow = bDarkSurface ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector;
 	const FVector2D TitleShadow = bDarkSurface ? FVector2D(2.0f, 2.0f) : FVector2D::ZeroVector;

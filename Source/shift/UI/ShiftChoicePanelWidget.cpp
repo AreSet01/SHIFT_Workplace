@@ -204,7 +204,6 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 
 	bool bDirty = false;
 
-	// 1. 二段「发送原话」立体按键悬停 / 按压 / 待机微呼吸反馈
 	const bool bKeepActive = Panel_ChoiceButtons && Panel_ChoiceButtons->IsVisible()
 		&& Btn_KeepOption && Btn_KeepOption->IsVisible() && Btn_KeepOption->GetIsEnabled();
 	const bool bShiftActive = Panel_ChoiceButtons && Panel_ChoiceButtons->IsVisible()
@@ -232,7 +231,6 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		bDirty = true;
 	}
 
-	// 2. 结果揭晓「点击继续」立体按键悬停 / 按压 / 待机微呼吸反馈
 	const bool bConfirmActive = Panel_ResultReveal && Panel_ResultReveal->IsVisible()
 		&& Btn_ConfirmResult && Btn_ConfirmResult->IsVisible() && Btn_ConfirmResult->GetIsEnabled();
 	ShiftPixelWidgetUtils::TrackButtonHoverSFX(this, ThemeAsset.Get(), Btn_ConfirmResult, bConfirmActive, 1.04f);
@@ -264,7 +262,6 @@ void UShiftChoicePanelWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		UpdateHoverVisuals();
 	}
 
-	// 3. ShiftResult 揭晓错峰弹跳动效（奖励胶囊依次放大弹出 + 成功头像框喜庆金绿闪耀回弹）
 	ShiftChoicePanelInternal::FChoiceRevealAnimState& RevealAnim = ShiftChoicePanelInternal::GetRevealAnimState(this);
 	if (RevealAnim.Duration > 0.0f && Panel_ResultReveal && Panel_ResultReveal->IsVisible())
 	{
@@ -361,7 +358,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 	const bool bIsChoosing = (FlowState == EShiftFlowState::ShiftChoosing);
 	const bool bIsResult = (FlowState == EShiftFlowState::ShiftResult);
 
-	// V3.5：ShiftChoosing 与 ShiftResult 均去除厚重外层漫画大框，让对话/结算气泡直接轻盈浮现于工位上方
+	// 保持外框透明，避免叠出额外边框
 	if (Border_DeckFrame)
 	{
 		ShiftPixelWidgetUtils::ApplyNineSliceBorder(
@@ -374,7 +371,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		Border_DeckFrame->SetPadding(FMargin(0.0f));
 	}
 
-	// ==================== 1. ShiftChoosing：单一玩家对话气泡（点击或 Space 发送原话，按中央 SHIFT 立刻反转发送） ====================
 	if (Txt_ChoiceHint)
 	{
 		Txt_ChoiceHint->SetText(FText::GetEmpty());
@@ -390,7 +386,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 
 	if (Btn_ShiftOption)
 	{
-		// V3.2：取消二选一并排右侧按钮，改为仅展示原计划单气泡 + 中央显眼 SHIFT 直接反转发送
+		// 反转回复已改由中央 SHIFT 键触发，隐藏旧右侧按钮
 		Btn_ShiftOption->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
@@ -402,7 +398,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		const FString ActionChipText = ShiftChoicePanelInternal::BuildKeepActionChipText(KeepOpt.ChoiceLabel.ToString());
 		const bool bDarkPlannedBubble = Inter.bPlayedBackSide;
 
-		// 重新点亮按钮内现成的行动胶囊（展示配表防剧透动作词 + [Space] >>）
 		const bool bHasKeyChip = (Border_KeepKeyChip != nullptr && Txt_KeepKeyTag != nullptr);
 		if (Border_KeepKeyChip)
 		{
@@ -432,7 +427,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		if (Btn_KeepOption)
 		{
 			Btn_KeepOption->SetVisibility(ESlateVisibility::Visible);
-			// 改用专画 3D 立体选择按钮贴图（T_UI_ChoiceKeep 深藏青+青蓝高光 / T_UI_ChoiceShift 暗紫红+黄铜高光）
 			UTexture2D* ChoiceBtnTex = ThemeAsset
 				? (bDarkPlannedBubble ? ThemeAsset->UI_ChoiceShift.Get() : ThemeAsset->UI_ChoiceKeep.Get())
 				: nullptr;
@@ -506,7 +500,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		}
 	}
 
-	// ==================== 2. ShiftResult：揭晓条（玩家头像 + 数值胶囊 + 台词旁白 + 确认键） ====================
 	if (Panel_ResultReveal)
 	{
 		Panel_ResultReveal->SetVisibility(bIsResult
@@ -519,7 +512,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		const FShiftReplyChoice& Chosen = Inter.ChosenResult;
 		const bool bShifted = Inter.bChoseShiftFace;
 
-		// 玩家表/里态 128x128（2x 严格整数倍率）头像与相框
 		if (Border_PlayerAvatarFrame)
 		{
 			if (UHorizontalBoxSlot* AvatarHSlot = Cast<UHorizontalBoxSlot>(Border_PlayerAvatarFrame->Slot))
@@ -557,7 +549,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			}
 		}
 
-		// 同步升级为立体像素选择按键（T_UI_ChoiceKeep 深藏青 / T_UI_ChoiceShift 暗紫红），彻底告别扁平白框
 		UTexture2D* ResultBtnTex = ThemeAsset
 			? (bShifted ? ThemeAsset->UI_ChoiceShift.Get() : ThemeAsset->UI_ChoiceKeep.Get())
 			: nullptr;
@@ -608,7 +599,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			}
 		}
 
-		// 若衍生蓝图仍保留旧 Border_RevealBubble，则置透明防止遮盖外层立体按钮纹理
+		// 透明化旧 Border_RevealBubble，避免遮挡外层按钮贴图
 		if (Border_RevealBubble)
 		{
 			ShiftPixelWidgetUtils::ApplyNineSliceBorder(
@@ -621,7 +612,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			Border_RevealBubble->SetPadding(FMargin(0.0f));
 		}
 
-		// 动态构建属性与同事黑锅变化像素胶囊列（设为 HitTestInvisible 避免截获外层按钮悬停与点击）
+		// 设为 HitTestInvisible，避免截获外层按钮的悬停与点击
 		RebuildResultDeltaChips(Subsystem, Chosen);
 		if (Box_ResultChips)
 		{
@@ -631,7 +622,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 				ChipsVSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
 			}
 		}
-		// [2A] 数值胶囊下方同步渲染紧凑高对比因果明细条（仅本次触发怨念/锦囊/KPI溢出时显现）
 		RefreshCausalBreakdown(Subsystem);
 
 		const FString ReactionQuote = ShiftChoicePanelInternal::BuildResultReactionQuote(Chosen, bShifted);
@@ -639,7 +629,6 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		if (Txt_ResultDetail)
 		{
 			Txt_ResultDetail->SetVisibility(ESlateVisibility::HitTestInvisible);
-			// [V4 去噪] 只保留结果反应句，不再拼接「点击 / [Space] 进入下一时段」操作提示
 			Txt_ResultDetail->SetText(FText::FromString(ReactionQuote));
 			Txt_ResultDetail->SetColorAndOpacity(FSlateColor(
 				bShifted ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
@@ -651,14 +640,12 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			Txt_ResultDetail->SetLineHeightPercentage(1.32f);
 		}
 
-		// [V4 去噪] 隐藏底部「点击 / [Space] 进入下一时段 >>」提示（整块结果条本身可点击，Space 仍然有效）
 		if (Txt_ResultContinueHint)
 		{
 			Txt_ResultContinueHint->SetText(FText::GetEmpty());
 			Txt_ResultContinueHint->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
-		// 首次进入 ShiftResult 时触发结果揭晓错峰弹跳动效（奖励胶囊依次放大弹出 + 成功头像框喜庆发光）
 		ShiftChoicePanelInternal::FChoiceRevealAnimState& RevealAnim = ShiftChoicePanelInternal::GetRevealAnimState(this);
 		if (!RevealAnim.bWasInResult)
 		{
@@ -745,7 +732,6 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 	const FVector2D SmShadow(1.0f, 1.0f);
 
-	// 1. V3.5：面板外框全态保持透明无内边距，去除多余漫画外框
 	if (Border_DeckFrame)
 	{
 		ShiftPixelWidgetUtils::ApplyNineSliceBorder(
@@ -758,7 +744,6 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 		Border_DeckFrame->SetPadding(FMargin(0.0f));
 	}
 
-	// 2. 二段抉择双大按钮（单层 9-Slice T_UI_ChoiceKeep & T_UI_ChoiceShift）
 	if (Btn_KeepOption)
 	{
 		const FLinearColor KeepBase = ShiftPixelStyle::KeepOptBg();
@@ -815,7 +800,6 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 			FMargin(8.0f, 2.0f, 8.0f, 2.0f));
 	}
 
-	// 3. 结果揭晓默认立体按键样式（与二段选择按键视觉一脉相承）
 	if (Btn_ConfirmResult)
 	{
 		UTexture2D* DefaultBtnTex = ThemeAsset ? ThemeAsset->UI_ChoiceKeep.Get() : nullptr;
@@ -846,7 +830,6 @@ void UShiftChoicePanelWidget::ApplyStaticChromeAndTypography()
 		}
 	}
 
-	// 4. Zpix 清晰字号栅格
 	if (Txt_ChoiceHint)
 	{
 		Txt_ChoiceHint->SetVisibility(ESlateVisibility::Collapsed);
@@ -910,7 +893,6 @@ void UShiftChoicePanelWidget::UpdateHoverVisuals()
 		Btn->SetRenderTranslation(FVector2D(0.0, LiftY));
 		Btn->SetRenderScale(FVector2D(Scale, Scale));
 
-		// 待机轻量呼吸微光（仅提亮按键外壳，正文保持锐利高对比）
 		const FLinearColor PulseTarget = bDarkStyle
 			? FLinearColor(1.36f, 1.18f, 1.14f, 1.0f)
 			: FLinearColor(1.18f, 1.34f, 1.46f, 1.0f);
@@ -921,7 +903,6 @@ void UShiftChoicePanelWidget::UpdateHoverVisuals()
 	ApplyInteractiveButtonMotion(Btn_KeepOption, KeepBubbleHoverAlpha, bLastKeepPressed, bKeepDarkStyle);
 	ApplyInteractiveButtonMotion(Btn_ConfirmResult, ConfirmBtnHoverAlpha, bLastConfirmPressed, bResultDarkStyle);
 
-	// 行动胶囊与继续提示随待机呼吸微微提亮，强化操作指向性
 	const float CueOpacity = FMath::Lerp(0.84f, 1.0f, Pulse);
 	if (Border_KeepKeyChip && Border_KeepKeyChip->IsVisible())
 	{
@@ -1116,7 +1097,7 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 			continue;
 		}
 
-		// 新附加的负面已直接在底部「负面」栏弹显，不重复挤占结果明细区
+		// 新附加负面已在底部负面栏展示，避免重复
 		if (Clean.StartsWith(TEXT("附加")) || Clean.StartsWith(TEXT("Added"), ESearchCase::IgnoreCase))
 		{
 			continue;
@@ -1150,7 +1131,7 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 			bHasPositiveBonus = true;
 		}
 
-		// 压缩成单行极短因果句，避免「->」跨行断裂和多余括号嵌套
+		// 压缩因果句式，避免符号跨行断裂
 		if (Clean.StartsWith(TEXT("【")) || Clean.StartsWith(TEXT("[")))
 		{
 			const TCHAR* CloseDelim = Clean.StartsWith(TEXT("【")) ? TEXT("】") : TEXT("]");
@@ -1212,7 +1193,6 @@ void UShiftChoicePanelWidget::RefreshCausalBreakdown(const UShiftGameSubsystem* 
 	Border_CausalBreakdown->SetPadding(FMargin(10.0f, 6.0f, 10.0f, 6.0f));
 	Border_CausalBreakdown->SetVisibility(ESlateVisibility::HitTestInvisible);
 
-	// 一条一行，不横向拼接长句，保证紧凑且不出现符号截断
 	const FString DisplayLine = FString::Join(CleanNotes, TEXT("\n"));
 	Txt_CausalBreakdown->SetText(FText::FromString(DisplayLine));
 	Txt_CausalBreakdown->SetColorAndOpacity(FSlateColor(

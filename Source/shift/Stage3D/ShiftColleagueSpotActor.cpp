@@ -53,7 +53,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneFinder(TEXT("/Engine/BasicShapes/Plane"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder"));
 
-	// 工位桌面白盒（底面贴合 Z=0 地板，桌面高度 76cm）
 	SpotDeskMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SpotDeskMesh"));
 	SpotDeskMesh->SetupAttachment(SpotRoot);
 	SpotDeskMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 38.0f));
@@ -64,7 +63,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		SpotDeskMesh->SetStaticMesh(CubeFinder.Object);
 	}
 
-	// 同事工位显示器白盒（放在桌面一侧，露出同事 2.5D 立牌正面）
 	SpotMonitorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SpotMonitorMesh"));
 	SpotMonitorMesh->SetupAttachment(SpotRoot);
 	SpotMonitorMesh->SetRelativeLocation(FVector(-12.0f, 44.0f, 94.0f));
@@ -76,7 +74,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		SpotMonitorMesh->SetStaticMesh(CubeFinder.Object);
 	}
 
-	// 办公椅靠背白盒（立牌正后方增加纵深感）
 	SpotChairMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SpotChairMesh"));
 	SpotChairMesh->SetupAttachment(SpotRoot);
 	SpotChairMesh->SetRelativeLocation(FVector(46.0f, 0.0f, 56.0f));
@@ -87,7 +84,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		SpotChairMesh->SetStaticMesh(CubeFinder.Object);
 	}
 
-	// 2.5D 像素立牌底座
 	StandeeBaseMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StandeeBaseMesh"));
 	StandeeBaseMesh->SetupAttachment(SpotRoot);
 	StandeeBaseMesh->SetRelativeLocation(FVector(18.0f, 0.0f, 78.5f));
@@ -98,7 +94,7 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		StandeeBaseMesh->SetStaticMesh(CubeFinder.Object);
 	}
 
-	// 2.5D 像素立牌主体（BasicShapes/Plane 按 Pitch=0, Yaw=90, Roll=90 竖立且 UV 正向朝向 -X 玩家方向）
+	// BasicShapes/Plane 按 (0, 90, 90) 竖立且 UV 正向朝向 -X 玩家侧
 	ColleagueBodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ColleagueBodyMesh"));
 	ColleagueBodyMesh->SetupAttachment(SpotRoot);
 	ColleagueBodyMesh->SetRelativeLocation(FVector(18.0f, 0.0f, 118.0f));
@@ -114,7 +110,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		ColleagueBodyMesh->SetStaticMesh(CylinderFinder.Object);
 	}
 
-	// 头顶 4 颗 3D 锅块白盒（阶段 2 将直接替换为 Blender 铸铁黑锅 SM_BlamePot）
 	PotPipMeshes.Reserve(MaxPotSlotCount);
 	PotPopTimers.Init(0.0f, MaxPotSlotCount);
 	for (int32 i = 0; i < MaxPotSlotCount; ++i)
@@ -137,7 +132,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 		PotPipMeshes.Add(Pip);
 	}
 
-	// [V3 增量] 2D HUD 投影锚点：铭牌锚定在立牌底座前/胸口下方，漫画气泡锚定在头部嘴侧（均可按关卡实例微调）
 	NameplateAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("NameplateAnchor"));
 	NameplateAnchor->SetupAttachment(SpotRoot);
 	NameplateAnchor->SetRelativeLocation(FVector(-14.0f, 0.0f, 84.0f));
@@ -146,7 +140,6 @@ AShiftColleagueSpotActor::AShiftColleagueSpotActor()
 	SpeechBubbleAnchor->SetupAttachment(SpotRoot);
 	SpeechBubbleAnchor->SetRelativeLocation(FVector(18.0f, 0.0f, 160.0f));
 
-	// 被甩锅命中后的局部 3D 高亮补光（置立牌正前方，不投阴影，常态熄灭）
 	BlameHighlightLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BlameHighlightLight"));
 	BlameHighlightLight->SetupAttachment(SpotRoot);
 	BlameHighlightLight->SetRelativeLocation(FVector(-26.0f, 0.0f, 124.0f));
@@ -164,7 +157,6 @@ void AShiftColleagueSpotActor::OnConstruction(const FTransform& Transform)
 
 	ApplyStandeeMaterial();
 
-	// 仅在编辑期非运行态响应预览参数，方便直接核对锅块高度、表情切换与构图
 	if (!HasActorBegunPlay())
 	{
 		DisplayedBlame = FMath::Clamp(EditorPreviewBlame, 0, MaxPotSlotCount);
@@ -221,7 +213,6 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 
 	AnimElapsed += DeltaTime;
 
-	// 1. 2.5D 像素立牌呼吸起伏 / 接锅受惊弹跳 / 爆煲离场倒伏（运行时水平对齐相机平面，移动视角始终保持正向不歪斜）
 	float ActiveCameraYaw = 0.0f;
 	bool bUseCameraFacing = false;
 	if (bBillboardFaceCamera && HasActorBegunPlay())
@@ -256,7 +247,7 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 		}
 	}
 
-	// 前 2.5s 满亮度脉冲锁定被甩锅角色，末尾 1.1s 平滑淡出；被卡牌瞄准期间叠加受惊警示脉冲
+	// 末尾 1.1s 平滑淡出（默认总时长 >= 3.6s，前段满亮度脉冲）
 	const float HighlightAlpha = bDisplayedLeaves ? 0.0f : FMath::Clamp(BlameHighlightRemaining / 1.1f, 0.0f, 1.0f);
 	const float HighlightPulse = (HighlightAlpha > KINDA_SMALL_NUMBER) ? (0.76f + 0.24f * FMath::Sin(AnimElapsed * 14.0f)) : 0.0f;
 	const float AimedPulse = (AimedRampAlpha > KINDA_SMALL_NUMBER) ? (AimedRampAlpha * (0.42f + 0.18f * FMath::Sin(AnimElapsed * 18.0f))) : 0.0f;
@@ -318,7 +309,6 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 				ColleagueBodyMesh->SetVisibility(true);
 			}
 
-			// 静态待机保持严格 1.0 比例；接锅受惊与持续高亮期间触发漫画弹跳/呼吸放大突出该角色
 			float ScaleXMul = 1.0f;
 			float ScaleYMul = 1.0f;
 			FVector PosOffset = FVector::ZeroVector;
@@ -340,7 +330,6 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 				PosOffset.Z = 3.2f * ActiveHighlightStrength;
 			}
 
-			// [V5] 被甩锅牌瞄准时的实时高频受惊颤抖与缩脖惊慌
 			if (AimedRampAlpha > 0.02f)
 			{
 				PosOffset.Y += FMath::Sin(AnimElapsed * 56.0f) * 2.4f * AimedRampAlpha;
@@ -349,7 +338,6 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 				ScaleYMul -= 0.024f * AimedRampAlpha;
 			}
 
-			// [V5] 低锅 -> 高锅破防变脸瞬间的短促受惊抖动与轻微腾空
 			if (ExpressionShakeRemaining > 0.0f)
 			{
 				ExpressionShakeRemaining = FMath::Max(0.0f, ExpressionShakeRemaining - DeltaTime);
@@ -365,7 +353,7 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 			}
 			if (bUseCameraFacing)
 			{
-				// 圆柱体水平屏幕对齐：平面法线严格反向于当前镜头水平前向，无论视角左右环顾多少度，立牌始终保持端正不歪斜
+				// 水平对齐相机平面（而非朝向相机点），避免边缘环顾时立牌斜切变形
 				const FRotator TargetBodyRot(0.0f, ActiveCameraYaw + 90.0f, 90.0f);
 				if (!ColleagueBodyMesh->GetComponentRotation().Equals(TargetBodyRot, 0.02))
 				{
@@ -387,7 +375,6 @@ void AShiftColleagueSpotActor::Tick(float DeltaTime)
 		}
 	}
 
-	// 2. 更新锅块弹出动画与悬浮晃动（被甩锅高亮期间锅块同步闪红加速旋转）
 	for (int32 i = 0; i < PotPopTimers.Num(); ++i)
 	{
 		if (PotPopTimers[i] > 0.0f)

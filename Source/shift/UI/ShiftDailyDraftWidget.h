@@ -14,12 +14,7 @@ class UShiftUIThemeDataAsset;
 class USizeBox;
 class UTextBlock;
 
-/**
- * 每日下班 3 选 1 职场锦囊模态面板（对应 EShiftFlowState::DailyDraft）：
- * - 固定展示 2 常驻被动 + 1 一次性即时补给（自动复用 DA_ShiftUITheme 的 9-Slice 像素卡框与语义图标）；
- * - 支持纯 C++ 运行时自动构树，无需额外编辑蓝图即可在 PIE 与打包版本直接完整显示；
- * - 鼠标点击卡片或键盘 1/2/3 选取，悬停带像素弹起反馈，故意屏蔽 Shift/Space 以防从日终结算连按误选。
- */
+// 每日下班 3 选 1 锦囊面板（纯 C++ 构树；仅响应点击与 1/2/3，屏蔽 Shift/Space 防连按误选）
 UCLASS(Blueprintable)
 class SHIFT_API UShiftDailyDraftWidget : public UUserWidget
 {

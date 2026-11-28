@@ -32,49 +32,35 @@ class UShiftTutorialOverlayWidget;
 class UShiftUIThemeDataAsset;
 class UTextBlock;
 
-/**
- * V3 全屏透明薄壳 HUD 协调器（对应 Content/Blueprint/UI/WBP_MainHUD）：
- * - 零 WidgetTree->FindWidget(...)，全部子控件走 BindWidgetOptional；
- * - 唯一订阅 UShiftGameSubsystem 委托并向所有子面板注入全局 DA_ShiftUITheme；
- * - 负责在座同事漫画气泡 / 桌面电脑职聊双通道路由、3D 锚点每帧投影同步与安全区 Clamp；
- * - 负责宽容双热区拖拽出牌、腹黑全屏暗角、受击微震与边缘巡视 UI 避让联动。
- */
 UCLASS(Abstract, Blueprintable)
 class SHIFT_API UShiftMainWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
 public:
-	/** 全局像素 UI 主题资产（为空时回退加载 DA_ShiftUITheme 或构造临时默认主题） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|UI")
 	TObjectPtr<UShiftUIThemeDataAsset> ThemeAsset;
 
-	/** 卡牌拖出至屏幕上方 0 ~ StageDropThresholdY（且高于手牌区）时进入“打出状态”，此时才会显现红框取消区 */
+	// 拖至视口纵向该比例以上（且高于手牌区）才进入打出判定
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|UI|DragDrop", meta = (ClampMin = "0.35", ClampMax = "0.80"))
 	float StageDropThresholdY = 0.66f;
 
-	/** [V3.2] 独立不匹配反问漫画气泡自动停留时长（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shift|UI|Feedback", meta = (ClampMin = "1.5", ClampMax = "15.0"))
 	float MismatchPopupDuration = 5.5f;
 
-	// --- 固定布局层槽位 ---
-	/** 全屏透明拖拽捕获层（拖牌期间置 Visible 以全程追踪指针是否越过打出阈值） */
+	// 拖牌期间置 Visible，全程捕获指针越界与取消判定
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DragDrop")
 	TObjectPtr<UBorder> Border_DragDropCatcher;
 
-	/** 空白处独立标红取消出牌区（仅卡牌拖出进入打出状态后显现，拖入松手取消出牌并归位） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DragDrop")
 	TObjectPtr<UBorder> Border_DragCancelZone;
 
-	/** 标红取消出牌区提示文案 */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|DragDrop")
 	TObjectPtr<UTextBlock> Txt_DragCancelLabel;
 
-	/** [V3.2] 独立拆出的不匹配生气反问漫画呼出框（居中悬浮于白板下方，默认 Collapsed） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Feedback")
 	TObjectPtr<UBorder> Border_MismatchPopup;
 
-	/** [V3.2] 独立不匹配反问正文（15pt 醒目像素字） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Feedback")
 	TObjectPtr<UTextBlock> Txt_MismatchPopup;
 
@@ -96,15 +82,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
 	TObjectPtr<UShiftModalOverlayWidget> Panel_ModalOverlay;
 
-	/** 每日下班 3 选 1 锦囊弹窗（未在蓝图绑定时由 C++ 自动创建并挂入根画布） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
 	TObjectPtr<UShiftDailyDraftWidget> Panel_DailyDraft;
 
-	/** [V3.6] 顶层轻量漫画爆发特效层（WBP_ShiftCutIn，ZOrder=40，HitTestInvisible） */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|Layout")
 	TObjectPtr<UShiftCutInWidget> Panel_CutIn;
 
-	// --- 3D 投影锚定层槽位（挂在主 CanvasPanel 内，NativeTick 动态对齐 3D 坐标） ---
+	// 3D 投影锚定控件（每帧按世界坐标同步屏幕位置）
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|WorldAnchored")
 	TObjectPtr<UShiftColleagueBadgeWidget> Badge_Li;
 
@@ -120,7 +104,6 @@ public:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Shift|UI|WorldAnchored")
 	TObjectPtr<UShiftDesktopIMWidget> Panel_DesktopIM;
 
-	/** 从 UShiftGameSubsystem 拉取最新状态并刷新所有子面板与双通道对话 */
 	UFUNCTION(BlueprintCallable, Category = "Shift|UI")
 	void RefreshAllUI();
 
@@ -165,7 +148,6 @@ private:
 	EShiftColleagueId HoveredCardTargetColleague = EShiftColleagueId::None;
 	EShiftColleagueId DraggedCardTargetColleague = EShiftColleagueId::None;
 
-	// [V5] 拖拽操作手感：弹性倾斜、像素虚线瞄准线、空中 SHIFT 翻面与松手甩拍/弹回飞行
 	TWeakObjectPtr<UShiftCardDragDropOp> ActiveCardDragOp;
 	FVector2D LastDragLocalPos = FVector2D::ZeroVector;
 	FVector2D SmoothedDragVelocity = FVector2D::ZeroVector;
@@ -207,14 +189,12 @@ private:
 	FTimerHandle MismatchClearTimerHandle;
 	FTimerHandle BackfireWobbleTimerHandle;
 
-	// [V3.6] 对话/结算气泡弹出弹性缩放动画
 	TWeakObjectPtr<UWidget> PopAnimWidget;
 	float PopAnimElapsed = 0.0f;
 	float PopAnimDuration = 0.0f;
 	float PopAnimStartScale = 0.90f;
 	float PopAnimPeakScale = 1.04f;
 
-	// [V4] 二段回复发送过渡动效（远程模拟发短信飞入左窗；在座将话语飞向同事气泡并触发立牌弹跳）
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> FlyingReplyBubble;
 
@@ -233,7 +213,6 @@ private:
 	FVector2D FlyingReplyStartPos = FVector2D::ZeroVector;
 	FVector2D FlyingReplyEndPos = FVector2D::ZeroVector;
 
-	// --- 每日锦囊 3 选 1 兜底实例、开始标题层、系统设置/手册/暂停层、右上角菜单键与左上角锦囊栏 ---
 	UPROPERTY(Transient)
 	TObjectPtr<UShiftDailyDraftWidget> RuntimeDailyDraftWidget;
 
@@ -260,7 +239,6 @@ private:
 
 	bool bLogicalTopMenuVisible = false;
 
-	// [V5] 右上角「职场顺风」连准火焰徽章（Combo >= 2 浮现，带弹性跳动与 3 连奖励金光反馈）
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> Border_ComboBadge;
 

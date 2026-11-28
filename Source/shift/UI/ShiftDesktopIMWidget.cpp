@@ -328,7 +328,6 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 	ApplyWindowChrome();
 	ApplyTypography();
 
-	// 1. 职聊窗蓝色顶栏状态文案（V3.4 精简：去除“职场通 · ”前缀；不切题顿挫期区分软容错提示 vs 正式红警）
 	const bool bSoftGraceMode = bMismatchAngryMode && Subsystem->IsSoftGraceMismatchActive();
 	if (Txt_WindowTitle)
 	{
@@ -342,7 +341,7 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 			bMismatchAngryMode ? ShiftPixelStyle::BrassHighlight() : ShiftPixelStyle::PureWhite()));
 	}
 
-	// [V5 周一训练轮] 仅周一常态展示紧凑中性事件分类便签（推进 / 翻车 / 横事），严格贴合 22px 蓝顶栏不撑高；周二起自动摘除
+	// 仅周一常态展示分类便签，周二起隐藏
 	const bool bShowMondayEventTag = (Subsystem->GetDayIndex() == 0) && !bMismatchAngryMode;
 	if (Border_EventTypeTag && Txt_EventType)
 	{
@@ -384,14 +383,12 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 		if (Txt_EventType)       { Txt_EventType->SetVisibility(ESlateVisibility::Collapsed); }
 	}
 
-	// 2. 发送者 64x64 像素头像、姓名与职级
 	ApplySenderHeader(
 		Subsystem,
 		CurrentEvent.SpeakerName.ToString(),
 		CurrentEvent.SpeakerRole.ToString(),
 		CurrentEvent.EventType);
 
-	// 3. 对方来信气泡（不切题顿挫期：软容错走暖琥珀金提示泡，正式误出走深红警报泡；常态为暖米泡）
 	if (Border_IncomingBubble)
 	{
 		if (bMismatchAngryMode)
@@ -448,7 +445,6 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 		}
 	}
 
-	// 3.5 [V4 B+D方案] 不切题顿挫期就地显示怒怼台词；常态默认展示 1 行精炼核心句 + 关键词高亮
 	if (bMismatchAngryMode)
 	{
 		const FString AngryClean = ShiftPixelWidgetUtils::SanitizePixelString(Subsystem->GetEventReactionText().ToString());
@@ -478,7 +474,7 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 	}
 	RefreshIncomingRichText(/*bAnimateTransition=*/false);
 
-	// 4. V3.2 独立拆出：不匹配反问由 UShiftMainWidget::Border_MismatchPopup 单独弹出，职聊窗内不挤占行内气泡
+	// 不匹配反问由独立弹窗承载，此处保持折叠
 	bHasPendingResultReply = false;
 	bPlayerReplyRevealed = true;
 	if (Border_FollowupBubble)
@@ -490,7 +486,6 @@ void UShiftDesktopIMWidget::ShowEventMessage(const UShiftGameSubsystem* Subsyste
 		Txt_FollowupMsg->SetText(FText::GetEmpty());
 	}
 
-	// 5. V3.2 精简：去除底部常驻操作提示（后续由新手教程承载）
 	if (Txt_StatusHint)
 	{
 		Txt_StatusHint->SetText(FText::GetEmpty());
@@ -537,7 +532,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 		InterjectSpeakerStr.Contains(TEXT("人事")) ||
 		InterjectSpeakerStr.Contains(TEXT("Brenda"), ESearchCase::IgnoreCase));
 
-	// 1. 职聊顶栏状态文案（上司/HR空降定责时标红预警；否则若正在播放发送短信飞行过渡则暂显“发送中...”，落地后切“回复已送达”）
 	if (Txt_WindowTitle)
 	{
 		const TCHAR* StatusTitle = bBossInterjectMode
@@ -556,7 +550,7 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 				: ((bIsResult && bPlayerReplyRevealed) ? ShiftPixelStyle::Lime() : ShiftPixelStyle::BrassHighlight())));
 	}
 
-	// V3.4：顶栏仅留纯状态文案，隐藏右侧标签胶囊以免撑高 22px 蓝色标题栏或挤碰窗口三键
+	// 交锋期隐藏分类胶囊，避免撑高 22px 标题栏或遮挡右上窗口按钮
 	if (Border_EventTypeTag)
 	{
 		Border_EventTypeTag->SetVisibility(ESlateVisibility::Collapsed);
@@ -566,7 +560,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 		Txt_EventType->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	// 2. 回应人头像与身份（同级冲突被抓现行时切换为空降定责的王总监或HR姐姐）
 	const FText EffectiveSpeaker = bBossInterjectMode
 		? InterjectSpeaker
 		: (!Inter.CurrentBranch.ResponderName.IsEmpty()
@@ -585,7 +578,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 		EffectiveRole,
 		CurrentEvent.EventType);
 
-	// 3. 对方追问/反驳来信泡（上司/HR空降定责时改为深红警报泡；常态为无底尾暖米泡 + 顶部左上尖角直指上方头像）
 	if (Border_IncomingBubble)
 	{
 		if (bBossInterjectMode)
@@ -638,7 +630,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 		}
 	}
 
-	// 上司/HR空降定责时展示直接喊话；其余二段追问保留完整线索并叠加关键词高亮
 	if (bBossInterjectMode)
 	{
 		const FString QuoteClean = ShiftPixelWidgetUtils::SanitizePixelString(Inter.ChosenResult.InterjectQuote.ToString());
@@ -658,7 +649,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 	bExpandedFullText = true;
 	RefreshIncomingRichText();
 
-	// 4. ShiftResult 状态下在 Border_FollowupBubble 展示玩家已发送的回复泡泡（支持发短信飞行过渡落位后再显露）
 	const FString PlayerSayClean = bIsResult
 		? ShiftPixelWidgetUtils::SanitizePixelString(Inter.ChosenResult.PlayerSay.ToString())
 		: FString();
@@ -681,7 +671,7 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 			}
 			else
 			{
-				// 表态顺着说：淡青天蓝着色职聊发出泡，与对方暖米来信泡形成清晰一问一答
+				// 顺着说用淡蓝气泡区分对方来信
 				ShiftPixelWidgetUtils::ApplyNineSliceBorder(
 					Border_FollowupBubble,
 					ThemeAsset ? ThemeAsset->UI_BubbleLight.Get() : nullptr,
@@ -721,7 +711,6 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 		}
 	}
 
-	// 5. V3.2 精简：去除底部教学提示
 	if (Txt_StatusHint)
 	{
 		Txt_StatusHint->SetText(FText::GetEmpty());
@@ -842,7 +831,7 @@ void UShiftDesktopIMWidget::ApplyWindowChrome()
 			1.0f);
 	}
 
-	// V3.4：让 Box_IMTopRow 精准居中落入 T_UI_DesktopIMFrame 顶部蓝条内框（实测 Top=4.5 偏高 3.5px、Top=8.0 偏低 4.5px -> 精确插值 Top=6.0 / Bottom=10.0）
+	// 对齐 DesktopIMFrame 顶部蓝条内框（Top=6 / Bottom=10 居中）
 	const bool bUsingDesktopChrome = (DesktopIMTex != nullptr && !(bDropHighlighted && DropTex));
 	Border_IMWindow->SetPadding(bUsingDesktopChrome
 		? FMargin(12.0f, 2.0f, 14.0f, 16.0f)

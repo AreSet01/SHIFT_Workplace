@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "Core/ShiftGameSubsystem.h"
 #include "Core/ShiftLocalization.h"
 #include "Data/ShiftGameDataAsset.h"
@@ -160,7 +157,6 @@ bool UShiftGameSubsystem::CanPlayCard(int32 HandIndex, FText& OutFailReason) con
 	if (!ActiveDataAsset || FlowState != EShiftFlowState::HandReady || !HandCards.IsValidIndex(HandIndex))
 		return false;
 
-	//const TArray<FShiftHandCardInstance> Temp = HandCards;
 	const FShiftHandCardInstance& Card = HandCards[HandIndex];
 	FShiftCardDefinition CardDef = FShiftCardDefinition();
 	if (!ActiveDataAsset->GetCardDefinition(Card.CardId, CardDef))
@@ -195,7 +191,6 @@ bool UShiftGameSubsystem::IsCardRelevantToCurrentEvent(int32 HandIndex) const
 		return false;
 	}
 
-	// 适配事件类型留空表示通用牌，任何事件都切题
 	if (CardDef.FitEventTypes.IsEmpty())
 	{
 		return true;
@@ -224,7 +219,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		return false;
 	}
 
-	// 周一入职培新前两阶段「前紧后松」约束：拦截未翻面或非指定演示牌，并用 HR 吐槽拉回
 	if (TutorialStep == EShiftTutorialStep::P1_DragCard)
 	{
 		const FName TargetCardId = GetTutorialTargetCardId();
@@ -268,7 +262,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		return false;
 	}
 
-	// 检查这张牌能不能出（比如目标同事是否已离职）
 	FText FailReason;
 	if (!CanPlayCard(HandIndex, FailReason))
 	{
@@ -288,7 +281,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		return false;
 	}
 
-	// 取出卡牌静态配置
 	const FShiftHandCardInstance PlayedCard = HandCards[HandIndex];
 	FShiftCardDefinition CardDef;
 	if (!ActiveDataAsset->GetCardDefinition(PlayedCard.CardId, CardDef))
@@ -310,10 +302,8 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		}
 	}
 
-	// 打出新牌前先立即清空上一条白板回显与旧反问
 	OnFeedbackCleared.Broadcast();
 
-	// 分支处理：不切题 vs 切题（【万能话术模板】已在上方优先判为切题）
 	if (!bIsRelevant)
 	{
 		ResetComboStreak();
@@ -321,7 +311,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		const bool bSoftGrace = (DayIndex == 0) || !bUsedFirstMismatchGrace;
 		if (bSoftGrace)
 		{
-			// [1B-1] 周一或本局首次不切题：无损退回原手牌、不扣黑锅、不跳阶段，发话人气泡就地吐槽带场景线索
 			bUsedFirstMismatchGrace = true;
 			bLastMismatchWasSoftGrace = true;
 			LastMismatchPunishAttr = FShiftStateAttribute();
@@ -347,7 +336,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 				GraceCue.Cue = EShiftFeedbackCue::MismatchReject;
 				GraceCue.StampLabel = ShiftLoc::Text(TEXT("OFF-TOPIC!"), TEXT("答非所问！"));
 				GraceCue.bIsBackfire = false;
-				GraceCue.bIsDarkTarget = true; // 标记为软容错暖金印章+原路弹回，区别于离场顶栏拦截
+				GraceCue.bIsDarkTarget = true; // 复用 bIsDarkTarget 区分软容错与离场拦截
 				OnFeedbackCueTriggered.Broadcast(GraceCue);
 			}
 			OnFeedbackTriggered.Broadcast(false, GraceEcho);
@@ -373,7 +362,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 			return true;
 		}
 
-		// [1B-1] 正式期不切题：按当前工作日递增惩罚扣锅/精力、作废该卡并在顿挫后补抽 1 张，不再跳过当前事件阶段
 		bLastMismatchWasSoftGrace = false;
 		HandCards.RemoveAt(HandIndex);
 
@@ -404,7 +392,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 			FShiftFeedbackCueData MismatchCue;
 			MismatchCue.Cue = EShiftFeedbackCue::MismatchReject;
 			MismatchCue.StampLabel = ShiftLoc::Text(TEXT("OFF-TOPIC!"), TEXT("答非所问！"));
-			MismatchCue.bIsBackfire = true; // 区分真实不切题强反馈 vs 离场拦截/软容错轻提示
+			MismatchCue.bIsBackfire = true; // 复用 bIsBackfire 标记正式不切题强反馈
 			OnFeedbackCueTriggered.Broadcast(MismatchCue);
 		}
 		OnFeedbackTriggered.Broadcast(true, PunishEcho);
@@ -427,7 +415,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		return true;
 	}
 
-	// 切题：移除该牌并标记本阶段已出牌，清掉之前的临时警告，立刻结算一段属性与甩锅值
 	HandCards.RemoveAt(HandIndex);
 	bPhaseResolved = true;
 	EventReactionSpeakerName = FText::GetEmpty();
@@ -452,7 +439,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 				0,
 				GetEffectiveMaxColleagueBlame()
 			);
-			// 发火判定要在二段回复后结算，所以在那边再传是否离开
+			// 爆煲判定延后至二段回复后结算
 			OnColleagueUpdated.Broadcast(Side.TargetColleagueId, TGColleague->CurrentBlame, TGColleague->bIsLeaves);
 			bTriggeredBlameSpike = (Side.ColleagueBlame > 0);
 			if (Side.ColleagueBlame > 0)
@@ -484,7 +471,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	TArray<FString> Stage1PerkNotes;
 	RebuildCausalNoteStrings(Stage1NoteRecords, Stage1PerkNotes);
 
-	// 追踪连续正面出牌与连续零甩锅（驱动动态「得寸进尺压榨」与「软柿子惯性」；教学步不计入）
 	if (TutorialStep == EShiftTutorialStep::None)
 	{
 		if (PlayedCard.bIsFlipped)
@@ -515,7 +501,7 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		}
 	}
 
-	// 抽取二段回复分支（已离场同事严禁作为二段回话人出声；若分支池全部已离场则由王总监接管）
+	// 过滤已离场同事的回复分支，全员离场时由王总监接管
 	TArray<FShiftReplyBranch> Branches;
 	if (!Side.ReplyGroupId.IsNone())
 	{
@@ -548,28 +534,25 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		int32 PickedBranchIdx = FMath::RandRange(0, EffectiveBranches.Num() - 1);
 		if (TutorialStep == EShiftTutorialStep::P1_DragCard)
 		{
-			// P1 固定抽 _01（对方得寸进尺 -> 教玩家按 SHIFT 当场变脸反杀甩锅）
 			PickedBranchIdx = 0;
 			TutorialStep = EShiftTutorialStep::P1_ShiftReverse;
 			ClearTutorialNudge();
 		}
 		else if (TutorialStep == EShiftTutorialStep::P2_DragBlameCard)
 		{
-			// P2 固定抽 _01（陈哥抓把柄暴怒 -> 教玩家按 SHIFT 赔笑拆弹消锅）
 			PickedBranchIdx = 0;
 			TutorialStep = EShiftTutorialStep::P2_ShiftDefuse;
 			ClearTutorialNudge();
 		}
 		else if (TutorialStep == EShiftTutorialStep::P3_FreeRelevant)
 		{
-			// P3 固定抽 _02（对方受用/心虚顺风 -> 教玩家读空气选 Space 顺着说，打破无脑按 SHIFT）
 			PickedBranchIdx = FMath::Min(1, EffectiveBranches.Num() - 1);
 			TutorialStep = EShiftTutorialStep::P3_ReadToneKeep;
 			ClearTutorialNudge();
 		}
 		else if (!PlayedCard.bIsFlipped && EffectiveBranches.Num() >= 2)
 		{
-			// 动态「得寸进尺」：连续零甩锅时，正面牌更容易撞上 _01 压榨/逼宫分支（50% -> 55% -> 64% -> 70%）
+			// 连续零甩锅时提高正面牌抽中 _01 压榨分支的概率
 			static const float FrontPushyProbTable[4] = { 0.50f, 0.55f, 0.64f, 0.70f };
 			const float PushyProb = FrontPushyProbTable[FMath::Clamp(ConsecutiveNoBlamePassPlays, 0, 3)];
 			if (FMath::FRand() < PushyProb)
@@ -592,7 +575,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 	}
 	else
 	{
-		// 没有二段分支时直接走收尾检测，安全则自动推进至下一阶段
 		ActiveInteraction = FShiftChoiceTimeInteraction();
 		if (CheckColleagueBooms())
 		{
@@ -616,7 +598,6 @@ bool UShiftGameSubsystem::TryPlayCard(int32 HandIndex)
 		PlayCue.TargetColleague = Side.TargetColleagueId;
 		OnFeedbackCueTriggered.Broadcast(PlayCue);
 	}
-	// 无二段分支的一次性切题牌直接结算时，也触发对应的成功庆贺印章与光效，并累加连准 Combo
 	if (Branches.IsEmpty() && FlowState == EShiftFlowState::HandReady)
 	{
 		const bool bStage1Backfire = (AppliedStage1Attr.Blame > 0) || (AppliedStage1Attr.KPI < 0);
@@ -671,7 +652,6 @@ void UShiftGameSubsystem::EndCurrentPhase()
 		return;
 	}
 
-	// 摸鱼前先立即清空上一条白板回显与旧反问
 	OnFeedbackCleared.Broadcast();
 	LastResolvedResultBanner = FText::GetEmpty();
 	LastResolvedCausalNotes.Reset();
@@ -681,7 +661,6 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	bEventReactionBad = false;
 	++RunStats.SlackCount;
 
-	// 单卡单阶段下，右侧行动卡固定为「摸鱼」：回精力并承受事件摸鱼代价（周三起高压冲刺额外加锅），同时整手重抽新牌解卡手
 	const bool bHadSecondWind = bSecondWindAvailable;
 	FShiftStateAttribute EffectiveRawPunish = CurrentEvent.RawPunish;
 	TArray<FShiftCausalNoteRecord> SlackNoteRecords;
@@ -731,7 +710,6 @@ void UShiftGameSubsystem::EndCurrentPhase()
 	}
 	const FText EchoText = FText::FromString(EchoStr);
 
-	// 先推进到下一阶段并刷出新事件，再按新事件权重整手重抽满上限新牌（若为当日最后阶段则在次日开局重洗）
 	AdvancePhaseOrEndDay(/*bPreserveFeedback=*/true, /*bDrawRegularCard=*/false, /*bRedrawFullHand=*/true);
 
 	if (!bTriggeredSecondWind && FlowState == EShiftFlowState::HandReady)
@@ -791,7 +769,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 	FShiftStateAttribute EffectiveAttr = Choice.ChoiceAttribute;
 	TArray<FShiftCausalNoteRecord> NoteRecords;
 
-	// 周三起高压追责：二段读错空气 / 撞枪口反噬（原选项 Blame > 0）额外加码追责
 	if (bRawBackfire)
 	{
 		const FShiftStateAttribute BackfireExtra = ActiveDataAsset->GetBackfireExtraPunishForDay(DayIndex);
@@ -805,7 +782,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		}
 	}
 
-	// 动态【软柿子惯性】：连续 3 次及以上只打正面牌后，二段临时按 SHIFT 变脸会遭质疑加压（3~4次精力-1/黑锅+1，>=5次精力-1/黑锅+2）
 	const bool bSoftTargetInertiaActive =
 		(TutorialStep == EShiftTutorialStep::None) &&
 		!ActiveInteraction.bPlayedBackSide &&
@@ -828,7 +804,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		}
 	}
 
-	// 被动【打一巴掌给颗糖】：背面起手后按 SHIFT 赔笑拆弹时，免除此次精力消耗
 	if (bIsShift && ActiveInteraction.bPlayedBackSide && Choice.ColleagueBlameChange < 0 && EffectiveAttr.Energy < 0 &&
 		HasActivePerkEffect(EShiftPerkEffectType::FreeBackShiftDefuse))
 	{
@@ -838,7 +813,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		NoteRecords.Add(Rec);
 	}
 
-	// 被动【影帝的自我修养】：每天首次按 SHIFT 当场变脸且未加黑锅时，额外 KPI+N（满 KPI 时亦可顺延触发溢出转化）
 	if (bIsShift && !bRawBackfire)
 	{
 		FShiftPerkDefinition ShiftKpiDef;
@@ -854,7 +828,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		}
 	}
 
-	// 被动【老实人红利】：每天首次正面牌维持原态度且未受罚时，额外精力+N
 	if (!bIsShift && !ActiveInteraction.bPlayedBackSide && !bRawPenalized)
 	{
 		const int32 ProjectedEnergy = PlayerAttributes.Energy + EffectiveAttr.Energy;
@@ -874,7 +847,7 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		}
 	}
 
-	// 统一应用属性并回写实际生效值（使揭晓条的数值胶囊与真实扣加完全一致）
+	// 回写实际生效值，保证揭晓条与真实结算一致
 	Choice.ChoiceAttribute = ApplyAttributes(EffectiveAttr, &NoteRecords);
 
 	if (Choice.ColleagueId != EShiftColleagueId::None && Choice.ColleagueBlameChange != 0)
@@ -917,7 +890,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		}
 	}
 
-	// [V5] 「职场顺风」连准 Combo 结算：切题且本拍无反噬且未陷软柿子惯性 +1（每日奖励上限 1 次）；反噬则归零
 	const bool bStage2Backfire = bRawBackfire || (Choice.ChoiceAttribute.KPI < 0);
 	if (!bStage2Backfire && !bSoftTargetInertiaActive)
 	{
@@ -948,7 +920,6 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		OnFaceModeChanged.Broadcast(true, true);
 	}
 
-	// [V3.6] 广播分级语义反馈：二段 SHIFT 与顺着说成功均触发专属漫画印章、光效、镜头冲击与庆贺粒子
 	{
 		FShiftFeedbackCueData ChoiceCue;
 		ChoiceCue.TargetColleague = Choice.ColleagueId;
@@ -983,7 +954,7 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 			const bool bBigSuccess = !bKeepBackfire && (Choice.ChoiceAttribute.KPI >= 2 || (bGainedKPI && (bClearedBlame || bGainedEnergy || bSoothedColleague)));
 
 			ChoiceCue.bIsBackfire = bKeepBackfire;
-			ChoiceCue.bIsDarkTarget = bBigSuccess; // 复用标记位表达“大成功”规格（更强推镜与礼花）
+			ChoiceCue.bIsDarkTarget = bBigSuccess; // 复用 bIsDarkTarget 标记大成功演出
 			if (bKeepBackfire)
 			{
 				ChoiceCue.StampLabel = Choice.ChoiceAttribute.Blame > 0
@@ -1029,7 +1000,7 @@ void UShiftGameSubsystem::ResolveDialogueChoiceWithCharge(bool bIsShift, float I
 		OnFeedbackCueTriggered.Broadcast(BlameCue);
 	}
 
-	// 先切换至 ShiftResult 再广播回显，确保 3D 白板识别当前处于揭晓态并保持旁白常亮不提前消失
+	// 先切至 ShiftResult 再广播回显，使 3D 白板保持旁白常亮
 	if (TutorialStep == EShiftTutorialStep::P1_ShiftReverse)
 	{
 		TutorialStep = EShiftTutorialStep::P1_WaitResult;
@@ -1062,7 +1033,6 @@ void UShiftGameSubsystem::ConfirmDialogueResult()
 
 	if (CheckColleagueBooms())
 	{
-		// 待同事爆煲弹窗全部确认完毕后再自动推进下一阶段
 		bPendingAutoAdvanceAfterModal = true;
 		OnStateChanged.Broadcast();
 		return;
@@ -1075,7 +1045,6 @@ void UShiftGameSubsystem::ConfirmDialogueResult()
 		return;
 	}
 
-	// 每打一张牌结算确认后自动推进至下一阶段并补 1 张牌（或进入日终结算）
 	const EShiftTutorialStep StepBeforeAdvance = TutorialStep;
 	AdvancePhaseOrEndDay(/*bPreserveFeedback=*/false, /*bDrawRegularCard=*/true);
 
@@ -1121,7 +1090,7 @@ void UShiftGameSubsystem::ConfirmModal()
 		return;
 	}
 
-	// 先备份当前弹窗类型再清空 ModalData，防止分支内产生新弹窗时被后清空覆盖
+	// 先备份弹窗类型再清空 ModalData，避免覆盖分支内新生成的弹窗
 	const EShiftModalType CurrentModalType = ModalData.ModalType;
 	ModalData = FShiftModalData();
 
@@ -1133,7 +1102,6 @@ void UShiftGameSubsystem::ConfirmModal()
 		break;
 
 	case EShiftModalType::ColleagueBoom:
-		// 若有后续发火或被反噬扣死，则无缝衔接到下一个弹窗；都安全则按需自动推进到下一阶段
 		if (!CheckColleagueBooms() && !CheckGameOver())
 		{
 			if (bPendingAutoAdvanceAfterModal)
@@ -1174,7 +1142,7 @@ void UShiftGameSubsystem::ConfirmModal()
 	case EShiftModalType::Victory:
 	case EShiftModalType::GameOver_Dismissal:
 	case EShiftModalType::GameOver_Overwork:
-		// StartNewGame(false) 内部会自行广播 OnFeedbackCleared / OnFaceModeChanged / OnStateChanged，直接返回避免重复刷新 UI
+		// StartNewGame 内部已广播状态变更，直接返回避免重复刷新
 		StartNewGame(false);
 		return;
 
@@ -1251,7 +1219,7 @@ bool UShiftGameSubsystem::SelectDailyPerk(int32 ChoiceIndex)
 
 	if (TryStartMorningStoryForCurrentDay())
 	{
-		// 延后到早会小剧场结束进入 HandReady 时再推送至 3D 白板，避免早会期间被计时器过早清掉
+		// 延后至早会结束进入 HandReady 再推白板，避免早会期间被清掉
 		PendingMorningBriefEcho = CombinedMorningEcho;
 	}
 	else
@@ -1494,7 +1462,6 @@ void UShiftGameSubsystem::DrawCard(int32 Count)
 			const FShiftCardDefinition& CardDef = ActiveDataAsset->Cards[CardIdx];
 			float W = FMath::Max(0.01f, CardDef.DrawWeight);
 
-			// 1. 事件切题权重（精准匹配 > 通用牌 > 不切题牌；不设硬保底，纯动态权重调控）
 			if (bHasValidEvent)
 			{
 				if (CardDef.FitEventTypes.IsEmpty())
@@ -1511,7 +1478,6 @@ void UShiftGameSubsystem::DrawCard(int32 Count)
 				}
 			}
 
-			// 2. 手牌重复降权（逐张实时计算，整手连抽 4 张同样有效避免重复撞脸）
 			int32 ExistingCount = 0;
 			for (const FShiftHandCardInstance& HandInst : HandCards)
 			{
@@ -1526,7 +1492,6 @@ void UShiftGameSubsystem::DrawCard(int32 Count)
 				W *= FMath::Pow(DupMul, static_cast<float>(ExistingCount));
 			}
 
-			// 3. 目标同事已爆煲离场降权（降低半残甩锅卡出现频率）
 			if (IsColleagueLeft(CardDef.FrontSide.TargetColleagueId) ||
 				IsColleagueLeft(CardDef.BackSide.TargetColleagueId))
 			{
@@ -1585,7 +1550,6 @@ void UShiftGameSubsystem::RollNextEvent(bool bClearReaction)
 		return !IsColleagueLeft(SpeakerColId);
 	};
 
-	// 1. 选择事件类型：当日最后阶段固定 TypeA；其余阶段防同一类型连续超过 MaxConsecutiveSameEventType 次，且优先选择尚有未用可用事件的类型
 	EShiftEventType ChosenType = EShiftEventType::TypeA;
 	if (PhaseIndex != ActiveDataAsset->MaxPhaseOneDay - 1)
 	{
@@ -1685,7 +1649,6 @@ void UShiftGameSubsystem::RollNextEvent(bool bClearReaction)
 		}
 	}
 
-	// 2. 从选定类型中抽取事件：同日严格不重复（耗尽时安全兜底全池），昨日刚出过的事件按软冷却降权
 	TArray<FShiftEventDefinition> AllTypeEvents;
 	ActiveDataAsset->GetEventsByType(ChosenType, AllTypeEvents);
 	if (AllTypeEvents.IsEmpty())
@@ -1804,7 +1767,7 @@ void UShiftGameSubsystem::AdvancePhaseOrEndDay(bool bPreserveFeedback, bool bDra
 	else
 	{
 		PhaseIndex++;
-		// 先刷新下一阶段事件，再按新事件动态权重补牌/整手重洗
+		// 必须先刷下一阶段事件，DrawCard 依赖新事件计算权重
 		RollNextEvent(/*bClearReaction=*/!bPreserveFeedback);
 		if (bRedrawFullHand)
 		{
@@ -1833,19 +1796,16 @@ void UShiftGameSubsystem::FinishMismatchBeat()
 	const bool bWasSoftGrace = bLastMismatchWasSoftGrace;
 	CancelMismatchBeat();
 
-	// 清空原气泡临时吐槽/怒怼文案，恢复当前事件对白
 	EventReactionSpeakerName = FText::GetEmpty();
 	EventReactionText = FText::GetEmpty();
 	bEventReactionBad = false;
 
 	if (bWasSoftGrace)
 	{
-		// 周一/首次软容错：卡牌已在手牌保留，留在当前事件阶段重新挑选
 		FlowState = EShiftFlowState::HandReady;
 	}
 	else if (!CheckGameOver())
 	{
-		// [1B-1] 正式期不切题：作废卡已扣锅移除，补抽 1 张新牌但不跳过当前事件阶段
 		DrawCard(1);
 		MarkHandRefreshed(EShiftHandRefreshKind::SingleDraw);
 		FlowState = EShiftFlowState::HandReady;
@@ -1881,7 +1841,6 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 	FShiftStateAttribute EffectiveDelta = Delta;
 	TArray<FShiftCausalNoteRecord> InternalNoteRecords;
 
-	// 1. 触发已挂在玩家身上的被甩锅同事怨念负面（仅在玩家出牌/选择/摸鱼等主动行动结算时触发，单次消耗）
 	if (bTriggerColleagueDebuffs)
 	{
 		if (EffectiveDelta.Energy < 0 && ConsumeColleagueDebuff(EShiftColleagueDebuffType::Li_DoubleEnergyLoss))
@@ -1918,7 +1877,6 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 		}
 	}
 
-	// 2. 被动【厚黑锅底漆】：每日首次自身黑锅增加时抵消 N 点
 	if (EffectiveDelta.Blame > 0)
 	{
 		FShiftPerkDefinition ShieldDef;
@@ -1940,7 +1898,6 @@ FShiftStateAttribute UShiftGameSubsystem::ApplyAttributes(const FShiftStateAttri
 
 	PlayerAttributes.Blame = FMath::Clamp((PlayerAttributes.Blame + EffectiveDelta.Blame), 0, ActiveDataAsset->MaxAttributes.Blame);
 
-	// 3. [3B-1] KPI 结算与溢出转化：超出当日 KPI 目标后优先转自身黑锅-1（受单日上限限制）；自身0锅则结转为明日开局 KPI+1
 	const int32 MaxKPI = GetCurrentDailyKPITarget();
 	if (EffectiveDelta.KPI > 0)
 	{
@@ -2042,10 +1999,9 @@ bool UShiftGameSubsystem::CheckColleagueBooms()
 			continue;
 		}
 
-		// 结算发火反噬属性（不消耗玩家的“下一次选择”怨念负面）
+		// 爆煲反噬不消耗玩家的一次性怨念负面
 		ApplyAttributes(ColleagueDef.BoomPunish, nullptr, false);
 
-		// 按同事档案的 bLeavesOnBoom 决定离场还是留场清锅
 		if (ColleagueDef.bLeavesOnBoom)
 		{
 			RuntimeState->bIsLeaves = true;
@@ -2057,7 +2013,6 @@ bool UShiftGameSubsystem::CheckColleagueBooms()
 			RuntimeState->CurrentBlame = 0;
 		}
 
-		// 修改完成后再广播最新状态与震屏回显
 		OnColleagueUpdated.Broadcast(ColleagueDef.ColleagueId, RuntimeState->CurrentBlame, RuntimeState->bIsLeaves);
 		const FText EchoText = FText::Format(
 			ShiftLoc::Text(TEXT("{0} BOILED OVER: {1}!"), TEXT("{0} 发火：{1}！")),
@@ -2073,7 +2028,7 @@ bool UShiftGameSubsystem::CheckColleagueBooms()
 		}
 		OnFeedbackTriggered.Broadcast(true, EchoText);
 
-		// 填充模态弹窗并切换为 ModalPopup，单次只处理第一个发火的同事
+		// 单次仅弹出首名爆煲同事，其余留待 ConfirmModal 链式处理
 		LastBoomColleagueId = ColleagueDef.ColleagueId;
 		PopulateColleagueBoomModal(ColleagueDef);
 		return true;
@@ -2114,7 +2069,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 	YesterdayCoveringColleagues.Reset();
 	LastEndOfDayCausalNoteRecords.Reset();
 
-	// 扫描所有在岗且处于顶班安全区的同事，按表内配置的效果类型归类
 	const int32 EffectiveMaxColBlame = GetEffectiveMaxColleagueBlame();
 	const int32 EffectiveMaxEnergy = GetEffectiveMaxEnergy();
 	const FShiftColleagueDefinition* LowKPIShieldColleague = nullptr;
@@ -2190,7 +2144,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 	Snap.CoveringColleagueCount = CoveringColleagueCount;
 	Snap.CoveringColleagues = YesterdayCoveringColleagues;
 
-	// KPI 达标考核
 	if (!Snap.bKPIMet)
 	{
 		if (LowKPIShieldColleague)
@@ -2211,7 +2164,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		}
 	}
 
-	// 在岗顶班同事的直接属性增益
 	for (const FShiftColleagueDefinition* BonusColleague : BonusColleagues)
 	{
 		const FShiftStateAttribute& Bonus = BonusColleague->CoverShiftBonus;
@@ -2232,7 +2184,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		Snap.BonusColleagueBonuses.Add(Bonus);
 	}
 
-	// 被动【团建画饼券】：2 位及以上同事同时顶班时额外消除自身黑锅
 	const int32 MultiCoverReduce = GetPassiveMagnitudeSum(EShiftPerkEffectType::EndOfDayMultiCoverReduceBlame);
 	if (MultiCoverReduce > 0 && CoveringColleagueCount >= 2)
 	{
@@ -2245,7 +2196,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		}
 	}
 
-	// 高黑锅训话考核
 	const int32 FinalProjectedBlame = FMath::Clamp(
 		PlayerAttributes.Blame + EndOfDayDelta.Blame,
 		0,
@@ -2268,7 +2218,6 @@ void UShiftGameSubsystem::EvaluateEndOfDayCoverShift()
 		}
 	}
 
-	// 统一结算日终属性变化，并立即拦截过劳/开除结局
 	if (!EndOfDayDelta.IsZero())
 	{
 		ApplyAttributes(EndOfDayDelta, &LastEndOfDayCausalNoteRecords, false);
@@ -2298,7 +2247,6 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 		return;
 	}
 
-	// 进入新一天前先彻底清空前一天的白板残留提示（如日终濒死锁血/结算文案）
 	OnFeedbackCleared.Broadcast();
 	LastResolvedResultBanner = FText::GetEmpty();
 	LastResolvedCausalNotes.Reset();
@@ -2336,7 +2284,6 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 	bYesterdayWorkedOvertime = bWorkedOvertimeToday;
 	bWorkedOvertimeToday = false;
 
-	// 按源工作日节奏对在岗同事消锅（周四->周五发版前夜全员紧绷，锅槽不自动消减）
 	const int32 ColleagueDecay = ActiveDataAsset->GetColleagueOvernightDecayForDay(PrevDayIndex);
 	if (ColleagueDecay > 0)
 	{
@@ -2353,7 +2300,7 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 		}
 	}
 
-	// 周三起早会高压追责/遗留黑锅（安全钳制至 MaxBlame-1，绝不直接起床致死，也不提前消耗厚黑锅底漆）
+	// 早会遗留黑锅钳制至 MaxBlame-1，避免起床即败且不提前消耗厚黑锅底漆
 	const int32 MorningBlame = ActiveDataAsset->GetMorningBlamePressureForDay(DayIndex);
 	int32 ActualMorningBlameAdded = 0;
 	if (MorningBlame > 0)
@@ -2366,7 +2313,6 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 		}
 	}
 
-	// 组装今日清晨 3D 白板高压提示（供 SelectDailyPerk / ConfirmModal 合并播报）
 	bHasPendingMorningBriefMeta = true;
 	PendingMorningBriefDayIndex = DayIndex;
 	PendingMorningBriefKPITarget = NewDayKPITarget;
@@ -2380,7 +2326,6 @@ void UShiftGameSubsystem::AdvanceToNextDay()
 		MorningBlame,
 		ColleagueDecay);
 
-	// 跨天滚存已用事件集合（今日 -> 昨日软冷却），重置同类型连出计数，先刷首事件再按权重补牌/重洗
 	UsedEventIdsYesterday = MoveTemp(UsedEventIdsToday);
 	UsedEventIdsToday.Reset();
 	ConsecutiveSameEventTypeCount = 0;
@@ -2472,7 +2417,6 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 		FShiftColleagueRunTime TempRunTime{ static_cast<EShiftColleagueId>(i), 0, false};
 		ColleagueStates.Add(TempRunTime.ColleagueId, TempRunTime);
 	}
-	// 首局未完成入职培新时，启用周一前 3 阶段半脚本化教学（固定事件与演示起手牌）；否则正常随机开局
 	const bool bRunOnboardingTutorial =
 		!bShowIntroModal &&
 		!UserSettings.bOnboardingCompleted &&
@@ -2485,7 +2429,6 @@ void UShiftGameSubsystem::StartNewGame(bool bShowIntroModal)
 	}
 	else
 	{
-		// 先刷首日首时段事件，再按权重发满起手牌
 		RollNextEvent(true);
 		HandCards.Empty();
 		DrawCard(GetEffectiveMaxHandSize());
@@ -2670,7 +2613,7 @@ void UShiftGameSubsystem::ApplyDisplaySettings(EWindowMode::Type WindowMode, con
 		{
 			GUS->SetScreenResolution(Resolution);
 		}
-		// 编辑器 PIE 下仅保存配置不强行改动编辑器视口；独立/打包运行下立即应用分辨率与全屏模式
+		// PIE 下仅持久化配置，不强改编辑器视口分辨率
 		const UWorld* World = GetWorld();
 		const bool bIsPIE = World && World->IsPlayInEditor();
 		if (bIsPIE)
@@ -3179,7 +3122,6 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 		FShiftMorningLineDefinition Line = Raw;
 		if (IsMorningSpeakerLeft(Line.Speaker))
 		{
-			// 周五双人离职彩蛋：优先从 DT_ShiftMorningStory 查找 FridayBothColleaguesLeft 替身覆盖行
 			FShiftMorningLineDefinition OverrideLine;
 			if (bLiLeft && bZhangLeft && Line.Speaker == EShiftMorningSpeaker::Li &&
 				ActiveDataAsset->FindMorningOverrideLine(EShiftMorningTriggerType::FridayBothColleaguesLeft, DayIndex, OverrideLine) &&
@@ -3211,7 +3153,6 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 		ResolvedLines.Add(MoveTemp(Line));
 	}
 
-	// 周二~周五自动按昨日局势插入 1 句动态反应彩蛋，置于主角收尾（可按 SHIFT 偷看内心 OS）之前
 	FShiftMorningLineDefinition DynamicLine;
 	if (BuildDynamicReactiveMorningLine(DynamicLine))
 	{
@@ -3230,7 +3171,7 @@ bool UShiftGameSubsystem::TryStartMorningStoryForCurrentDay()
 		ResolvedLines.Insert(MoveTemp(DynamicLine), InsertIndex);
 	}
 
-	// 当日早会已消费昨日快照，立即清零避免次日重复播报
+	// 消费昨日快照后即刻清零，避免次日重复触发
 	bYesterdayWorkedOvertime = false;
 	YesterdayCoveringColleagues.Reset();
 	NewlyLeftColleaguesSinceLastMorning.Reset();
@@ -3549,7 +3490,6 @@ bool UShiftGameSubsystem::TryAddFixedCardToHand(FName CardId)
 
 void UShiftGameSubsystem::SetupTutorialOpeningP1()
 {
-	// 1. P1 固定事件：ev_a_01（王总监电脑职聊 TypeA 推进任务），兼容无表测试桩回退
 	FShiftEventDefinition OpeningEv;
 	bool bFoundEv = TryFindEventById(FName(TEXT("ev_a_01")), OpeningEv);
 	if (!bFoundEv)
@@ -3582,7 +3522,6 @@ void UShiftGameSubsystem::SetupTutorialOpeningP1()
 		RollNextEvent(true);
 	}
 
-	// 2. 固定起手 4 牌：P1 用 card_01，P2 留 card_02，P3 留切题 card_11 与不切题对照 card_05
 	HandCards.Empty();
 	static const FName OpeningCardIds[] = {
 		FName(TEXT("card_01")),
@@ -3619,13 +3558,11 @@ bool UShiftGameSubsystem::TryRollTutorialEventForCurrentPhase(bool bClearReactio
 	EShiftEventType FallbackType = EShiftEventType::TypeA;
 	if (PhaseIndex == 1 && TutorialStep == EShiftTutorialStep::P1_WaitResult)
 	{
-		// P2：陈哥在座气泡 TypeB 需求变更翻车事件
 		TargetEventId = FName(TEXT("ev_b_01"));
 		FallbackType = EShiftEventType::TypeB;
 	}
 	else if (PhaseIndex == 2 && TutorialStep == EShiftTutorialStep::P2_WaitResult)
 	{
-		// P3：HR 姐姐电脑职聊 TypeC 6S 突击检查（亲自出题考切题与读空气）
 		TargetEventId = FName(TEXT("ev_c_04"));
 		FallbackType = EShiftEventType::TypeC;
 	}
@@ -3996,7 +3933,7 @@ bool UShiftGameSubsystem::RollDailyDraftChoices()
 	ShuffleIds(PassiveCandidates);
 	ShuffleIds(InstantCandidates);
 
-	// 固定 2 常驻被动 + 1 一次性即时（任一池不足时自动由另一池补足至最多 3 项）
+	// 抽选 2 被动 + 1 即时，任一池不足则由另一池补齐至 3 项
 	int32 PassiveTaken = 0;
 	while (PassiveTaken < 2 && PassiveTaken < PassiveCandidates.Num())
 	{
@@ -4039,7 +3976,7 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 
 		if (Def.EffectType == EShiftPerkEffectType::MaxEnergyBonus)
 		{
-			// 兑现【三倍浓缩冰美式】文案：次日早会直接按新上限回满精力
+			// 精力上限被动附带次日早会回满精力
 			bFullEnergyRecoverNextMorning = true;
 		}
 
@@ -4048,7 +3985,6 @@ FText UShiftGameSubsystem::ApplySelectedPerk(const FShiftPerkDefinition& Def)
 			: FString::Printf(TEXT("习得常驻锦囊【%s】！"), *TitleStr));
 	}
 
-	// 一次性即时补给
 	const int32 Mag = FMath::Max(1, Def.Magnitude);
 	switch (Def.EffectType)
 	{
@@ -4259,7 +4195,7 @@ FString UShiftGameSubsystem::GrantColleagueDebuff(EShiftColleagueId ColleagueId)
 		return FString();
 	}
 
-	// 同名同事的怨念最多保留 1 层，防止连续甩锅叠成 4 倍暴毙
+	// 同同事怨念最多 1 层，防止叠乘失控
 	if (!HasColleagueDebuff(ColleagueId))
 	{
 		FShiftActiveColleagueDebuff NewDebuff;
@@ -4389,7 +4325,6 @@ FString UShiftGameSubsystem::RecordCleanComboAndGrantBonus(int32* OutRewardKind)
 	++CurrentComboStreak;
 	RunStats.MaxComboStreak = FMath::Max(RunStats.MaxComboStreak, CurrentComboStreak);
 
-	// 每日最多发放 1 次 3 连顺风实质奖励（防全程不翻面靠无限连准循环白嫖回血）
 	if (CurrentComboStreak > 0 && (CurrentComboStreak % 3 == 0) && DailyComboRewardsGranted < 1)
 	{
 		++DailyComboRewardsGranted;
@@ -4452,7 +4387,6 @@ void UShiftGameSubsystem::AppendWeeklyReportToModal(bool bVictory)
 			*TitleStr);
 	ModalData.BodyText.Add(FText::FromString(ReportBlock));
 
-	// [V5.2] 填充精简 2x3 像素图标战报结构化数据（告别纯白文字墙）
 	ModalData.bHasStructuredEndingReport = true;
 	if (bVictory)
 	{
@@ -5021,7 +4955,6 @@ void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
 		}
 	};
 
-	// 1. KPI 达标考核
 	if (!Snap.bKPIMet)
 	{
 		if (Snap.LowKPIShieldId != EShiftColleagueId::None)
@@ -5154,7 +5087,6 @@ void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
 		}
 	}
 
-	// 2. 在岗顶班同事直接属性增益
 	for (int32 Idx = 0; Idx < Snap.BonusColleagueIds.Num(); ++Idx)
 	{
 		const EShiftColleagueId ColId = Snap.BonusColleagueIds[Idx];
@@ -5197,7 +5129,6 @@ void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
 		OutStructuredRows.Add(MoveTemp(Row));
 	}
 
-	// 3. 被动【团建画饼券】
 	if (Snap.MultiCoverActualReduce > 0)
 	{
 		const FString PerkName = GetPerkTitleByEffectOrFallback(
@@ -5221,7 +5152,6 @@ void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
 		OutStructuredRows.Add(MoveTemp(Row));
 	}
 
-	// 4. 高黑锅训话考核
 	if (Snap.bTriggeredScolding)
 	{
 		if (Snap.HighBlameShieldId != EShiftColleagueId::None)
@@ -5261,7 +5191,6 @@ void UShiftGameSubsystem::BuildEndOfDaySummaryLinesAndRows(
 		}
 	}
 
-	// 5. 日终锦囊抵消/溢出结算条目
 	TArray<FString> EndOfDayNotes;
 	RebuildCausalNoteStrings(LastEndOfDayCausalNoteRecords, EndOfDayNotes);
 	for (const FString& Note : EndOfDayNotes)
@@ -5314,7 +5243,6 @@ void UShiftGameSubsystem::PopulateColleagueBoomModal(const FShiftColleagueDefini
 				TEXT("该同事未离场，但锅槽已清零。"))
 	);
 
-	// [V5.2] 填充同事破防结构化图标惩罚胶囊
 	ModalData.bHasStructuredBoomReport = true;
 	ModalData.BoomHeadline = ColleagueDef.BoomDesc;
 	auto AddBoomChip = [this](EShiftPerkIconType Icon, const FString& Text, EShiftSummaryTone Tone)
@@ -5417,7 +5345,6 @@ void UShiftGameSubsystem::PopulateDaySummaryModalFromSnapshot()
 		ModalData.BodyText.Add(ShiftLoc::Text(TEXT("Smooth sailing today -- clocked out right on time!"), TEXT("今天风平浪静，准点下班！")));
 	}
 
-	// --- 填充 V5.1 结构化日终结算卡片数据 ---
 	ModalData.bHasStructuredDaySummary = true;
 	ModalData.PlayerStatusBadge = PlayerSummaryBadge;
 	ModalData.PlayerStatusTone = PlayerSummaryTone;
@@ -5472,7 +5399,6 @@ void UShiftGameSubsystem::PopulateDaySummaryModalFromSnapshot()
 		ModalData.ColleagueStatuses.Add(MoveTemp(Status));
 	}
 
-	// --- 明日关键变动精简胶囊 ---
 	ModalData.TomorrowHeader = FText::FromString(ShiftLoc::IsEN()
 		? FString::Printf(TEXT("Tomorrow · %s"), *NextDayLabel)
 		: FString::Printf(TEXT("明日变动 · %s"), *NextDayLabel));
@@ -5647,7 +5573,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 		return;
 	}
 
-	// 1. 刷新当前事件
 	if (!CurrentEvent.EventId.IsNone())
 	{
 		FShiftEventDefinition RefreshedEv;
@@ -5657,7 +5582,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 		}
 	}
 
-	// 2. 刷新临时事件吐槽/拦截反馈
 	if (bMismatchBeatActive)
 	{
 		EventReactionSpeakerName = CurrentEvent.SpeakerName;
@@ -5674,7 +5598,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 			TEXT("这位同事已经离职撤场，没法再转交事项了！"));
 	}
 
-	// 3. 刷新二段抉择 / 结果揭晓上下文（保留已结算的数值与目标，仅重水合分支文案与因果明细）
 	if (FlowState == EShiftFlowState::ShiftChoosing || FlowState == EShiftFlowState::ShiftResult)
 	{
 		FName TargetReplyGroupId = ActiveInteraction.CurrentBranch.ReplyGroupId;
@@ -5748,7 +5671,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 		}
 	}
 
-	// 4. 刷新连准奖励、教学纠正提示、跨日早报
 	if (LastComboRewardKind >= 0 && !LastComboRewardText.IsEmpty())
 	{
 		LastComboRewardText = FText::FromString(FormatComboRewardText(CurrentComboStreak, LastComboRewardKind));
@@ -5767,7 +5689,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 			PendingMorningBriefDecay);
 	}
 
-	// 5. 刷新早会小剧场当前对白并保留阅读进度
 	if (FlowState == EShiftFlowState::MorningStory)
 	{
 		const int32 SavedLineIndex = ActiveMorningLineIndex;
@@ -5782,7 +5703,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 		}
 	}
 
-	// 6. 刷新当前打开的模态弹窗
 	if (FlowState == EShiftFlowState::ModalPopup)
 	{
 		switch (ModalData.ModalType)
@@ -5820,7 +5740,6 @@ void UShiftGameSubsystem::RehydrateLocalizedStateAfterLanguageSwitch()
 		}
 	}
 
-	// 7. 若处于二段结果揭晓，同步刷新 3D 白板常亮横幅
 	if (FlowState == EShiftFlowState::ShiftResult && !LastResolvedResultBanner.IsEmpty())
 	{
 		OnFeedbackTriggered.Broadcast(false, LastResolvedResultBanner);

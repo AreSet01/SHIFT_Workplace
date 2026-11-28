@@ -164,7 +164,6 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		Modal.ModalType == EShiftModalType::GameOver_Overwork ||
 		Modal.ModalType == EShiftModalType::ColleagueBoom);
 
-	// 1. 单层 9-Slice 弹窗主体外壳
 	if (Border_ModalFrame)
 	{
 		UTexture2D* ModalFrameTex = nullptr;
@@ -184,7 +183,6 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		Border_ModalFrame->SetPadding(FMargin(28.0f, 24.0f, 28.0f, 26.0f));
 	}
 
-	// 2. 顶部职场通告横幅（常规钢蓝 / 警示绯红）
 	if (Border_ModalHeader)
 	{
 		UTexture2D* HeaderTex = ThemeAsset
@@ -197,11 +195,10 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 			bDangerModal ? ShiftPixelStyle::TargetedBadgeBg() : ShiftPixelStyle::PanelMid(),
 			FLinearColor::White,
 			1.0f);
-		// T_UI_ModalHeader 左右装饰金条与铆钉各占 36px，留 44px 左右边距彻底避让
+		// 避让 ModalHeader 左右各 36px 装饰铆钉区
 		Border_ModalHeader->SetPadding(FMargin(44.0f, 12.0f, 44.0f, 14.0f));
 	}
 
-	// 3. 标题文案与语义配色
 	if (Txt_ModalTitle)
 	{
 		Txt_ModalTitle->SetText(FText::FromString(
@@ -224,10 +221,9 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		Txt_ModalTitle->SetColorAndOpacity(FSlateColor(ModalTitleColor));
 	}
 
-	// 4. 动态角色立绘列（DaySummary 结构化视图附带姓名与顶班/加班状态胶囊）
 	RebuildModalSprites(Subsystem, Modal);
 
-	// 5. 正文区：DaySummary / 三大结局 / 同事破防均启用结构化图标分层视图，其余弹窗沿用多段正文
+	// 日结、结局与破防走结构化视图，其余沿用纯文本
 	const bool bUseStructuredDaySummary = (Modal.ModalType == EShiftModalType::DaySummary && Modal.bHasStructuredDaySummary);
 	const bool bUseStructuredEnding = (
 		(Modal.ModalType == EShiftModalType::Victory ||
@@ -281,7 +277,7 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 		}
 	}
 
-	// 6. 底部黄铜确认键文案（先同步文案再重挂结局双按钮行，杜绝重挂时旧文本被冻结在重建后的 Slate 缓存中）
+	// 必须先更新按钮文案再重挂双按钮行，避免 Slate 缓存冻结旧文本
 	const bool bIsEndingModal = (
 		Modal.ModalType == EShiftModalType::Victory ||
 		Modal.ModalType == EShiftModalType::GameOver_Dismissal ||
@@ -402,7 +398,7 @@ void UShiftModalOverlayWidget::EnsureEndingReturnButtonCreated()
 		ScaleRGBPreserveAlpha(SteelBase, 1.25f),
 		ScaleRGBPreserveAlpha(SteelBase, 0.80f),
 		1.0f);
-	// 与左侧 UI_BtnConfirm（11.5/15.5）视觉重心水平对齐
+	// 垂直内边距对齐左侧 UI_BtnConfirm 视觉重心
 	ShiftPixelWidgetUtils::SetButtonContentPadding(Btn_ReturnToTitle, FMargin(26.0f, 12.0f, 26.0f, 15.0f), 2.0f);
 	if (UButtonSlot* RetSlot = Cast<UButtonSlot>(Btn_ReturnToTitle->GetContentSlot()))
 	{
@@ -430,7 +426,7 @@ void UShiftModalOverlayWidget::EnsureEndingReturnButtonCreated()
 			return;
 		}
 
-		// 不保留旧 Slate 缓存（避免 RemoveFromParent 清空子控件 MyTextBlock 后复用僵尸 SButton 导致按钮文案永久冻结）
+		// RemoveFromParent 后重建父容器，避免复用旧 Slate 缓存导致按钮文案冻结
 		const int32 ConfirmIdx = ParentVBox->GetChildIndex(Btn_ModalConfirm);
 		FMargin ConfirmOrigPad(0.0f, 16.0f, 0.0f, 0.0f);
 		if (UVerticalBoxSlot* OldVSlot = Cast<UVerticalBoxSlot>(Btn_ModalConfirm->Slot))
@@ -567,7 +563,6 @@ void UShiftModalOverlayWidget::RebuildStructuredDaySummary(const FShiftModalData
 	ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, Box_DaySummaryPanel);
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
-	// 1. 今日结算分层卡片（每条 1 行短标题 + 右对齐语义胶囊，一目了然）
 	for (int32 RowIdx = 0; RowIdx < Modal.SummaryRows.Num(); ++RowIdx)
 	{
 		const FShiftDaySummaryRow& RowData = Modal.SummaryRows[RowIdx];
@@ -584,7 +579,6 @@ void UShiftModalOverlayWidget::RebuildStructuredDaySummary(const FShiftModalData
 			continue;
 		}
 
-		// 深色语义行底板 + 左侧 4px 高对比竖条
 		FSlateBrush CardBrush;
 		CardBrush.DrawAs = ESlateBrushDrawType::Box;
 		CardBrush.TintColor = FSlateColor(FLinearColor::White);
@@ -658,7 +652,6 @@ void UShiftModalOverlayWidget::RebuildStructuredDaySummary(const FShiftModalData
 		}
 	}
 
-	// 2. 明日关键变动紧凑条（仅展示次日新增/升级的 3~5 个关键标签，取代整段规则墙）
 	if (!Modal.TomorrowChips.IsEmpty())
 	{
 		UBorder* TomorrowBox = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -765,7 +758,6 @@ void UShiftModalOverlayWidget::RebuildStructuredEndingReport(const FShiftModalDa
 	const bool bIsVictory = (Modal.ModalType == EShiftModalType::Victory);
 	const EShiftSummaryTone HeaderTone = bIsVictory ? EShiftSummaryTone::Positive : EShiftSummaryTone::Danger;
 
-	// 1. 顶部「1 行短判词 + 醒目诊断称号横幅」卡片
 	{
 		UBorder* BannerCard = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		UHorizontalBox* BannerOuter = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -803,7 +795,6 @@ void UShiftModalOverlayWidget::RebuildStructuredEndingReport(const FShiftModalDa
 				S->SetPadding(FMargin(0.0f, 0.0f, 12.0f, 0.0f));
 			}
 
-			// 短判词（1 行）
 			VerdictTxt->SetText(FText::FromString(ShiftPixelWidgetUtils::SanitizePixelString(Modal.EndingVerdictLine.ToString())));
 			VerdictTxt->SetAutoWrapText(true);
 			VerdictTxt->SetColorAndOpacity(FSlateColor(bIsVictory ? ShiftPixelStyle::PaperCream() : ShiftPixelStyle::QuotePink()));
@@ -814,7 +805,6 @@ void UShiftModalOverlayWidget::RebuildStructuredEndingReport(const FShiftModalDa
 				S->SetPadding(FMargin(0.0f, 9.0f, 0.0f, 6.0f));
 			}
 
-			// 诊断称号行 + 迷你顶班/离场高亮图标胶囊
 			ShiftPixelWidgetUtils::ApplyChipPill(
 				TagPill,
 				ThemeAsset.Get(),
@@ -889,7 +879,6 @@ void UShiftModalOverlayWidget::RebuildStructuredEndingReport(const FShiftModalDa
 		}
 	}
 
-	// 2. 精简 2×3 像素图标战报网格（24px 清晰像素图标 + 大号数字 + 短标签，扫读零负担）
 	const int32 TotalTiles = FMath::Min(Modal.EndingStatValues.Num(), Modal.EndingStatLabels.Num());
 	constexpr int32 ColsPerRow = 3;
 	for (int32 RowStart = 0; RowStart < TotalTiles; RowStart += ColsPerRow)
@@ -936,7 +925,6 @@ void UShiftModalOverlayWidget::RebuildStructuredEndingReport(const FShiftModalDa
 				: ShiftPixelStyle::FromHex(TEXT("#1D101E")));
 			TileCard->SetPadding(FMargin(10.0f, 8.0f, 10.0f, 8.0f));
 
-			// 图标底托（32x32 暗框衬托 24x24 清晰像素图标）
 			FSlateBrush IconBgBrush;
 			IconBgBrush.DrawAs = ESlateBrushDrawType::Box;
 			IconBgBrush.TintColor = FSlateColor(FLinearColor::White);
@@ -1008,7 +996,6 @@ void UShiftModalOverlayWidget::RebuildStructuredBoomReport(const FShiftModalData
 	ShiftPixelWidgetUtils::ClearDynamicBoxChildren(WidgetTree, Box_DaySummaryPanel);
 	const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 
-	// 1. 破防事件暗红语义说明卡
 	if (!Modal.BoomHeadline.IsEmpty())
 	{
 		UBorder* DescCard = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -1059,7 +1046,6 @@ void UShiftModalOverlayWidget::RebuildStructuredBoomReport(const FShiftModalData
 		}
 	}
 
-	// 2. 底部居中图标化惩罚胶囊条（黑锅/KPI/精力惩罚 + 离场/清零状态）
 	if (!Modal.BoomPunishChips.IsEmpty())
 	{
 		UHorizontalBox* ChipsRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -1246,7 +1232,7 @@ void UShiftModalOverlayWidget::RebuildModalSprites(
 			return;
 		}
 
-		// 弹窗立绘采用 128x128（结构化结局战报收紧至 104x104，给下方 2x3 图标格留足呼吸空间）
+		// 结局战报缩小立绘至 104px，为下方 2x3 网格留白
 		const FVector2D ModalMugshotSize(StandardPortraitPx, StandardPortraitPx);
 		SpriteSizeBox->SetWidthOverride(StandardPortraitPx);
 		SpriteSizeBox->SetHeightOverride(StandardPortraitPx);
@@ -1376,7 +1362,6 @@ void UShiftModalOverlayWidget::RebuildModalSprites(
 			break;
 		}
 
-		// V5.1 结构化日终结算头像列：96x96 紧凑立绘 + 角色名 + 顶班/加班状态胶囊（顶班高亮、准点溜走微暗、离职灰态）
 		using namespace ShiftModalOverlayInternal;
 		const UObject* FontAsset = ThemeAsset ? ThemeAsset->GetActivePixelFont() : nullptr;
 		const FLinearColor IdleColleagueTint(0.56f, 0.59f, 0.66f, 0.85f);
@@ -1467,7 +1452,6 @@ void UShiftModalOverlayWidget::RebuildModalSprites(
 			}
 		};
 
-		// 主角头像 + 当日下班状态
 		const bool bPlayerOvertime = (Modal.PlayerStatusTone == EShiftSummaryTone::Danger);
 		AppendSummaryPortrait(
 			ThemeAsset->GetPlayerAvatar(false, bPlayerHighBlame || bPlayerOvertime),
@@ -1481,7 +1465,6 @@ void UShiftModalOverlayWidget::RebuildModalSprites(
 			Modal.PlayerStatusTone,
 			true);
 
-		// 三位同事头像 + 顶班/留守/开溜/离职状态
 		for (const FShiftDaySummaryColleagueStatus& ColStatus : Modal.ColleagueStatuses)
 		{
 			const bool bIsLeft = Subsystem && Subsystem->GetColleagueState(ColStatus.ColleagueId).bIsLeaves;

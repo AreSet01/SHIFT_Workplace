@@ -105,7 +105,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 {
 	using namespace ShiftUIThemeInternal;
 
-	// 1. 像素字体（依次尝试标准路径）
 	if (!PixelFontAsset)
 	{
 		PixelFontAsset = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/Font_ShiftPixel.Font_ShiftPixel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -119,7 +118,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 		PixelFontAsset = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/F_ShiftPixel_Font.F_ShiftPixel_Font"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
-	// 1.1 英文比例像素字体
 	if (!PixelFontAsset_EN)
 	{
 		PixelFontAsset_EN = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/Font_ShiftPixel_EN.Font_ShiftPixel_EN"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -129,7 +127,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 		PixelFontAsset_EN = LoadObject<UObject>(nullptr, TEXT("/Game/UI/Fonts/F_ShiftPixel_EN.F_ShiftPixel_EN"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
-	// 2. 角色头像 (7 张低锅常态 + 7 张高锅破防/暴怒态 = 14 张 128x128)
 	TryLoadTexture(Spr_Me,               TEXT("/Game/UI/PixelArt/T_Spr_Me.T_Spr_Me"));
 	TryLoadTexture(Spr_Me_HighBlame,     TEXT("/Game/UI/PixelArt/T_Spr_Me_High.T_Spr_Me_High"));
 	TryLoadTexture(Spr_MeDark,           TEXT("/Game/UI/PixelArt/T_Spr_MeDark.T_Spr_MeDark"));
@@ -145,7 +142,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(Spr_HR,               TEXT("/Game/UI/PixelArt/T_Spr_HR.T_Spr_HR"));
 	TryLoadTexture(Spr_HR_Angry,         TEXT("/Game/UI/PixelArt/T_Spr_HR_Angry.T_Spr_HR_Angry"));
 
-	// 3. 语义图标 (9 张 + 3 张 16x16 迷你数值胶囊微图标)
 	TryLoadTexture(Icon_San,             TEXT("/Game/UI/PixelArt/T_Icon_San.T_Icon_San"));
 	TryLoadTexture(Icon_Blame,           TEXT("/Game/UI/PixelArt/T_Icon_Blame.T_Icon_Blame"));
 	TryLoadTexture(Icon_KPI,             TEXT("/Game/UI/PixelArt/T_Icon_KPI.T_Icon_KPI"));
@@ -159,7 +155,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(Icon_Chip_San,        TEXT("/Game/UI/PixelArt/T_Icon_Chip_San.T_Icon_Chip_San"));
 	TryLoadTexture(Icon_Chip_Blame,      TEXT("/Game/UI/PixelArt/T_Icon_Chip_Blame.T_Icon_Chip_Blame"));
 
-	// 4. 面板外壳与暗角 (9 张存量 + 1 张 V3 桌面电脑职聊弹窗)
 	TryLoadTexture(UI_HUDStripTop,        TEXT("/Game/UI/PixelArt/T_UI_HUDStripTop.T_UI_HUDStripTop"));
 	TryLoadTexture(UI_GaugeTrack,         TEXT("/Game/UI/PixelArt/T_UI_GaugeTrack.T_UI_GaugeTrack"));
 	TryLoadTexture(UI_ClockHousing,       TEXT("/Game/UI/PixelArt/T_UI_ClockHousing.T_UI_ClockHousing"));
@@ -171,7 +166,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(UI_DarkVignetteCorner, TEXT("/Game/UI/PixelArt/T_UI_DarkVignetteCorner.T_UI_DarkVignetteCorner"));
 	TryLoadTexture(UI_DesktopIMFrame,     TEXT("/Game/UI/PixelArt/T_UI_DesktopIMFrame.T_UI_DesktopIMFrame"));
 
-	// 5. 相框、对白气泡与指向尖角 (5 张存量 + 2 张 V3 尖角)
 	TryLoadTexture(UI_PortraitBox_Normal, TEXT("/Game/UI/PixelArt/T_UI_PortraitBox_Normal.T_UI_PortraitBox_Normal"));
 	TryLoadTexture(UI_PortraitBox_Boss,   TEXT("/Game/UI/PixelArt/T_UI_PortraitBox_Boss.T_UI_PortraitBox_Boss"));
 	TryLoadTexture(UI_PortraitBox_Dark,   TEXT("/Game/UI/PixelArt/T_UI_PortraitBox_Dark.T_UI_PortraitBox_Dark"));
@@ -195,7 +189,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 		TEXT("/Game/UI/PixelArt/T_UI_BubbleTail_Right.T_UI_BubbleTail_Right"));
 	TryLoadTexture(UI_BubbleTail_TopLeft, TEXT("/Game/UI/PixelArt/T_UI_BubbleTail_TL.T_UI_BubbleTail_TL"));
 
-	// 6. 卡牌与打卡票 (8 张，含悬停态)
 	TryLoadTexture(UI_CardFront,         TEXT("/Game/UI/PixelArt/T_UI_CardFront.T_UI_CardFront"));
 	TryLoadTexture(UI_CardFront_Hover,   TEXT("/Game/UI/PixelArt/T_UI_CardFront_Hover.T_UI_CardFront_Hover"));
 	TryLoadTexture(UI_CardBack,          TEXT("/Game/UI/PixelArt/T_UI_CardBack.T_UI_CardBack"));
@@ -205,7 +198,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(UI_EndCardSafe,       TEXT("/Game/UI/PixelArt/T_UI_EndCardSafe.T_UI_EndCardSafe"));
 	TryLoadTexture(UI_EndCardSafe_Hover, TEXT("/Game/UI/PixelArt/T_UI_EndCardSafe_Hover.T_UI_EndCardSafe_Hover"));
 
-	// 7. 按钮、键帽、工牌与胶囊 (9 张)
 	TryLoadTexture(UI_ChoiceKeep,    TEXT("/Game/UI/PixelArt/T_UI_ChoiceKeep.T_UI_ChoiceKeep"));
 	TryLoadTexture(UI_ChoiceShift,   TEXT("/Game/UI/PixelArt/T_UI_ChoiceShift.T_UI_ChoiceShift"));
 	TryLoadTexture(UI_BtnConfirm,    TEXT("/Game/UI/PixelArt/T_UI_BtnConfirm.T_UI_BtnConfirm"));
@@ -216,7 +208,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(UI_ChipPill,      TEXT("/Game/UI/PixelArt/T_UI_ChipPill.T_UI_ChipPill"));
 	TryLoadTexture(UI_DividerDashed, TEXT("/Game/UI/PixelArt/T_UI_DividerDashed.T_UI_DividerDashed"));
 
-	// 8. LED 仪表格、阶段灯与迷你黑锅 (11 张)
 	TryLoadTexture(UI_Pip_Energy,    TEXT("/Game/UI/PixelArt/T_UI_Pip_Energy.T_UI_Pip_Energy"));
 	TryLoadTexture(UI_Pip_Blame,     TEXT("/Game/UI/PixelArt/T_UI_Pip_Blame.T_UI_Pip_Blame"));
 	TryLoadTexture(UI_Pip_BlameCrit, TEXT("/Game/UI/PixelArt/T_UI_Pip_BlameCrit.T_UI_Pip_BlameCrit"));
@@ -229,12 +220,10 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 	TryLoadTexture(UI_MiniPot_Warn,  TEXT("/Game/UI/PixelArt/T_UI_MiniPot_Warn.T_UI_MiniPot_Warn"));
 	TryLoadTexture(UI_MiniPot_Empty, TEXT("/Game/UI/PixelArt/T_UI_MiniPot_Empty.T_UI_MiniPot_Empty"));
 
-	// 8.5 [V3.6] 逆转风漫画爆发特效贴图 (3 张)
 	TryLoadTexture(VFX_ShiftStampBurst, TEXT("/Game/UI/PixelArt/T_VFX_ShiftStampBurst.T_VFX_ShiftStampBurst"));
 	TryLoadTexture(VFX_ImpactLines_A,   TEXT("/Game/UI/PixelArt/T_VFX_ImpactLines_A.T_VFX_ImpactLines_A"));
 	TryLoadTexture(VFX_ImpactLines_B,   TEXT("/Game/UI/PixelArt/T_VFX_ImpactLines_B.T_VFX_ImpactLines_B"));
 
-	// 8.6 [V4] 14 张卡牌专属像素图标与选卡聚光压暗遮罩
 	TryLoadTexture(UI_SpotlightScrim, TEXT("/Game/UI/PixelArt/T_UI_SpotlightScrim.T_UI_SpotlightScrim"));
 	TryLoadTexture(UI_TitleLogo_Normal, TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Normal.T_UI_TitleLogo_Normal"));
 	TryLoadTexture(UI_TitleLogo_Dark,   TEXT("/Game/UI/PixelArt/T_UI_TitleLogo_Dark.T_UI_TitleLogo_Dark"));
@@ -262,7 +251,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 		}
 	}
 
-	// 8.65 [V5] 17 个每日锦囊 1 对 1 专属 64x64 道具图标兜底加载
 	struct FPerkIconBinding
 	{
 		const TCHAR* PerkId;
@@ -296,7 +284,6 @@ void UShiftUIThemeDataAsset::EnsureDefaultAssetsLoaded()
 		}
 	}
 
-	// 8.7 [V4.3] 程序化 16-bit 像素+职场拟音全套音效兜底加载（/Game/Audio/SFX/*）
 	TryLoadSound(SFX_CardPlay,       TEXT("/Game/Audio/SFX/SW_SFX_CardPlay.SW_SFX_CardPlay"));
 	TryLoadSound(SFX_GlobalFlip,     TEXT("/Game/Audio/SFX/SW_SFX_GlobalFlip.SW_SFX_GlobalFlip"));
 	TryLoadSound(SFX_CardFlipSingle, TEXT("/Game/Audio/SFX/SW_SFX_CardFlipSingle.SW_SFX_CardFlipSingle"));
@@ -353,7 +340,7 @@ void UShiftUIThemeDataAsset::PlayFeedbackCueSFX(const UObject* WorldContextObjec
 		return;
 	}
 
-	// [V5] Balatro 式连准音高爬升（每连准 +1 半音，上限 +4 半音，无反噬时生效）
+	// 连准时每段升 1 半音（上限 +4 半音）
 	const int32 PitchSteps = (!CueData.bIsBackfire && CueData.ComboCount >= 2)
 		? FMath::Clamp(CueData.ComboCount - 1, 0, 4)
 		: 0;
@@ -438,7 +425,7 @@ void UShiftUIThemeDataAsset::PlayModalOpenSFX(const UObject* WorldContextObject,
 	case EShiftModalType::ColleagueBoom:
 	case EShiftModalType::None:
 	default:
-		// ColleagueBoom 已由 EShiftFeedbackCue::ColleagueBoom 播过警报爆炸音，避免重复叠加
+		// ColleagueBoom 音效已由 FeedbackCue 播放，避免重复叠加
 		break;
 	}
 }
@@ -529,7 +516,6 @@ EShiftColleagueId UShiftUIThemeDataAsset::ResolveSpeakerColleagueId(
 
 	const FString Combined = SpeakerName + TEXT(" ") + SpeakerRole;
 
-	// 1. 优先精确匹配三位在座同事姓名/昵称与专属身份词（兼容中英文）
 	if (Combined.Contains(TEXT("小李")) || Combined.Contains(TEXT("实习")) ||
 		ContainsAsciiWord(Combined, TEXT("Leo")) || ContainsAsciiWord(Combined, TEXT("Intern")))
 	{
@@ -546,13 +532,12 @@ EShiftColleagueId UShiftUIThemeDataAsset::ResolveSpeakerColleagueId(
 		return EShiftColleagueId::Chen;
 	}
 
-	// 2. 排除明确的非在座高层与 HR/行政（防止如“产品总监”/“Product Director”被误判为陈哥/Chad）
+	// 先排除高层/HR 头衔，防止“产品总监 / Product Director”被下方“产品”兜底误判为陈哥
 	if (ContainsNonSeatedTitle(Combined))
 	{
 		return EShiftColleagueId::None;
 	}
 
-	// 3. 职级写“产品”/“Product”/“PM”兜底归属陈哥/Chad
 	if (Combined.Contains(TEXT("产品")) ||
 		ContainsAsciiWord(Combined, TEXT("Product")) ||
 		ContainsAsciiWord(Combined, TEXT("PM")))

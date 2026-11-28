@@ -62,7 +62,7 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 	switch (CueData.Cue)
 	{
 	case EShiftFeedbackCue::CardPlaySnap:
-		// 若正在播放高潮印章或同事爆煲，不打断主演出；否则触发干脆的切题命中闪帧 + 轻快外圈集中线
+		// 不打断进行中的高潮印章或爆煲演出
 		if ((ActiveCue == EShiftFeedbackCue::ConfrontationShift ||
 			ActiveCue == EShiftFeedbackCue::KeepReplyCommit ||
 			ActiveCue == EShiftFeedbackCue::ColleagueBoom) && ElapsedTime < TotalDuration)
@@ -195,7 +195,7 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 
 	case EShiftFeedbackCue::MismatchReject:
 	{
-		// 若正在播放高潮逆转印章或成功印章，不打断高潮演出
+		// 不打断进行中的高潮印章演出
 		if ((ActiveCue == EShiftFeedbackCue::ConfrontationShift || ActiveCue == EShiftFeedbackCue::KeepReplyCommit) &&
 			ElapsedTime < TotalDuration)
 		{
@@ -214,7 +214,7 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 
 		if (Flavor.bMismatchFullStamp)
 		{
-			// [V4.2 / V5] 正式不切题：深红「答非所问！」爆发印章；周一/首错软容错：暖琥珀金「答非所问！」无损退牌印章
+			// bMismatchSoftGrace=无损软容错（琥珀金），否则为正式不切题（深红）
 			TotalDuration = Flavor.bMismatchSoftGrace ? 0.66f : 0.70f;
 			LinesFrameTimer = 0.0f;
 			bShowingLinesFrameB = false;
@@ -247,7 +247,7 @@ void UShiftCutInWidget::PlayCue(const FShiftFeedbackCueData& CueData)
 		}
 		else
 		{
-			// 轻拦截（如目标同事已离场）：短红闪提示，不砸大印章
+			// 轻拦截仅短红闪，不触发大印章
 			TotalDuration = 0.22f;
 			if (Overlay_StampRoot) { Overlay_StampRoot->SetVisibility(ESlateVisibility::Collapsed); }
 			if (Img_ImpactLines)   { Img_ImpactLines->SetVisibility(ESlateVisibility::Collapsed); }
@@ -479,7 +479,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 	const float ExitDuration = 0.16f;
 	const float ExitStart = EffectiveDuration - ExitDuration;
 
-	// 第 1 拍 (0.00 ~ 0.13s)：高对比白/暖金闪 -> 翠绿暖金(成功) 或 暖琥珀(无损退牌) 或 绯红(逆转/踩坑/正式不切题)闪帧余晖
 	if (Border_ImpactFlash)
 	{
 		const bool bSoftGraceAmber = bIsMismatchStamp && Flavor.bMismatchSoftGrace;
@@ -506,7 +505,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 		}
 	}
 
-	// 外圈像素集中线 (0.015 ~ EffectiveDuration)：双帧高速脉动 + 尾段流畅淡出
 	if (Img_ImpactLines)
 	{
 		if (T < 0.015f)
@@ -528,7 +526,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 		}
 	}
 
-	// 第 2~3 拍 (0.02 ~ EffectiveDuration)：锯齿漫画爆发印章猛砸 -> 弹性回震 -> 饱满定格 -> 利落斩收
 	if (Overlay_StampRoot)
 	{
 		if (T < 0.02f)
@@ -549,7 +546,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 
 		if (T < 0.095f)
 		{
-			// 75ms 爆发猛砸（2.35x -> 0.89x）
 			const float P = FMath::Clamp((T - 0.02f) / 0.075f, 0.0f, 1.0f);
 			const float Ease = P * P;
 			const float S = FMath::Lerp(2.30f, 0.89f, Ease);
@@ -560,7 +556,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 		}
 		else if (T < 0.160f)
 		{
-			// 65ms 砸中弹性回弹（0.89x -> 1.09x -> 1.00x）
 			const float P = FMath::Clamp((T - 0.095f) / 0.065f, 0.0f, 1.0f);
 			const float Peak = bKeepSuccess ? 1.10f : 1.06f;
 			const float S = (P < 0.55f)
@@ -572,7 +567,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 		}
 		else if (T < ExitStart)
 		{
-			// 饱满定格阅读期（持续蓄力微膨 1.00 -> 1.08，让玩家看清每一句高光印章）
 			const float HoldDur = FMath::Max(0.05f, ExitStart - 0.160f);
 			const float P = FMath::Clamp((T - 0.160f) / HoldDur, 0.0f, 1.0f);
 			const float S = FMath::Lerp(1.00f, 1.08f, P);
@@ -582,7 +576,6 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 		}
 		else
 		{
-			// 160ms 利落压扁斩收退场
 			const float P = FMath::Clamp((T - ExitStart) / ExitDuration, 0.0f, 1.0f);
 			const float Ease = P * P;
 			ScaleX = FMath::Lerp(1.08f, 1.26f, Ease);
@@ -591,7 +584,7 @@ void UShiftCutInWidget::UpdateConfrontationShiftFrame(float T)
 			AngleDeg = FMath::Lerp(RestAngle, RestAngle * 0.35f, Ease);
 		}
 
-		// 砸屏后 170ms 内高频阻尼震颤，强化钢印拍桌 / 喜庆欢呼力度
+		// 砸屏后高频阻尼震颤
 		if (T >= 0.090f && T < 0.260f)
 		{
 			const float Decay = 1.0f - (T - 0.090f) / 0.170f;
@@ -631,7 +624,6 @@ void UShiftCutInWidget::UpdateColleagueBoomFrame(float T)
 {
 	if (Border_ImpactFlash)
 	{
-		// 双脉冲危机红闪
 		const float Pulse = (T < 0.14f)
 			? (1.0f - T / 0.14f) * 0.42f
 			: ((T < 0.28f) ? (1.0f - (T - 0.14f) / 0.14f) * 0.30f : 0.0f);
