@@ -44,6 +44,11 @@ compile_commands.json
 # Local per-project editor user settings (e.g. local MCP server port)
 Config/DefaultEditorPerProjectUserSettings.ini
 
+# ArtSource generation & import scripts (keep local only)
+ArtSource/Aseprite/Scripts/
+ArtSource/**/*.py
+ArtSource/**/*.lua
+
 # Plugin binaries & build caches
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
