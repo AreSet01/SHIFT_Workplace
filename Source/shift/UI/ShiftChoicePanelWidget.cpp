@@ -416,6 +416,7 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 		{
 			Txt_KeepKeyTag->SetText(FText::FromString(ActionChipText));
 			Txt_KeepKeyTag->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::BrassHighlight()));
+			Txt_KeepKeyTag->SetClipping(EWidgetClipping::ClipToBounds);
 			Txt_KeepKeyTag->SetVisibility(ESlateVisibility::HitTestInvisible);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_KeepKeyTag,
@@ -490,7 +491,8 @@ void UShiftChoicePanelWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Su
 			Txt_KeepOptionSay->SetColorAndOpacity(FSlateColor(
 				bDarkPlannedBubble ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
 			Txt_KeepOptionSay->SetJustification(ETextJustify::Center);
-			Txt_KeepOptionSay->SetLineHeightPercentage(1.32f);
+			Txt_KeepOptionSay->SetAutoWrapText(true);
+			Txt_KeepOptionSay->SetLineHeightPercentage(ShiftLoc::IsEN() ? 1.24f : 1.32f);
 			Txt_KeepOptionSay->SetVisibility(ESlateVisibility::HitTestInvisible);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				Txt_KeepOptionSay,

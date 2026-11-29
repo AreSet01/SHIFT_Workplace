@@ -670,6 +670,7 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		Txt_EndPhaseHeader->SetText(FText::FromString(ShiftLoc::Pick(TEXT("SLACK PASS"), TEXT("摸鱼通道"))));
 		Txt_EndPhaseHeader->SetColorAndOpacity(FSlateColor(ShiftPixelStyle::PureWhite()));
 		Txt_EndPhaseHeader->SetJustification(ETextJustify::Center);
+		Txt_EndPhaseHeader->SetClipping(EWidgetClipping::ClipToBounds);
 		ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 			Txt_EndPhaseHeader,
 			FontAsset,
@@ -683,7 +684,7 @@ void UShiftHandTrayWidget::RefreshEndPhaseTicket(bool bPhaseResolved, bool bIsFi
 		{
 			HeaderSizeSlot->SetHorizontalAlignment(HAlign_Center);
 			HeaderSizeSlot->SetVerticalAlignment(VAlign_Center);
-			HeaderSizeSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+			HeaderSizeSlot->SetPadding(FMargin(0.0f, ShiftLoc::IsEN() ? 0.0f : 2.0f, 0.0f, 0.0f));
 		}
 		else if (UVerticalBoxSlot* HeaderVSlot = Cast<UVerticalBoxSlot>(Txt_EndPhaseHeader->Slot))
 		{

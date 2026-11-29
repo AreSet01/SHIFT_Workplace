@@ -131,7 +131,7 @@ void UShiftCardWidget::SetupCardView(
 		Txt_CardTitle->SetText(FText::FromString(DisplayTitle));
 		Txt_CardTitle->SetColorAndOpacity(FSlateColor(
 			bIsFlipped ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::TitleCream()));
-		Txt_CardTitle->SetClipping(EWidgetClipping::Inherit);
+		Txt_CardTitle->SetClipping(EWidgetClipping::ClipToBounds);
 		Txt_CardTitle->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 		if (USizeBox* HeaderSizeBox = Cast<USizeBox>(Txt_CardTitle->GetParent()))
 		{
@@ -143,7 +143,7 @@ void UShiftCardWidget::SetupCardView(
 		}
 		if (USizeBoxSlot* TitleSlot = Cast<USizeBoxSlot>(Txt_CardTitle->Slot))
 		{
-			TitleSlot->SetPadding(FMargin(10.0f, 2.0f, 24.0f, 0.0f));
+			TitleSlot->SetPadding(FMargin(10.0f, ShiftLoc::IsEN() ? 0.0f : 2.0f, 24.0f, 0.0f));
 			TitleSlot->SetHorizontalAlignment(HAlign_Fill);
 			TitleSlot->SetVerticalAlignment(VAlign_Center);
 		}
@@ -259,7 +259,7 @@ void UShiftCardWidget::SetupCardView(
 		{
 			QuoteWithAlert += TEXT("\n[!] ") + FString::Join(DebuffHints, TEXT(" / "));
 		}
-		const FString BalancedQuote = ShiftPixelWidgetUtils::FormatBalancedLines(QuoteWithAlert, 8.4f);
+		const FString BalancedQuote = ShiftPixelWidgetUtils::FormatBalancedLines(QuoteWithAlert, ShiftLoc::IsEN() ? 10.5f : 8.4f);
 		const FString FinalQuoteText = Box_EffectChips
 			? BalancedQuote
 			: (ShiftLoc::IsEN()
@@ -1467,13 +1467,18 @@ void UShiftCardWidget::ApplyCardTypography()
 	const FLinearColor ShadowCol(0.0f, 0.0f, 0.0f, 0.88f);
 	const FVector2D BodyShadow = bIsFlipped ? SmShadow : FVector2D::ZeroVector;
 
-	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_CardTitle, FontAsset, ShiftPixelStyle::FontSizeMD, SmShadow, ShadowCol);
+	ShiftPixelWidgetUtils::ApplyPixelTextStyle(
+		Txt_CardTitle,
+		FontAsset,
+		ShiftLoc::IsEN() ? ShiftPixelStyle::FontSizeSM : ShiftPixelStyle::FontSizeMD,
+		SmShadow,
+		ShadowCol);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_Quote, FontAsset, ShiftPixelStyle::FontSizeSM, BodyShadow, ShadowCol);
 	if (Txt_Quote)
 	{
 		Txt_Quote->SetJustification(ETextJustify::Center);
 		Txt_Quote->SetAutoWrapText(true);
-		Txt_Quote->SetLineHeightPercentage(1.22f);
+		Txt_Quote->SetLineHeightPercentage(ShiftLoc::IsEN() ? 1.18f : 1.22f);
 		if (UVerticalBoxSlot* QuoteVSlot = Cast<UVerticalBoxSlot>(Txt_Quote->Slot))
 		{
 			QuoteVSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));

@@ -4687,10 +4687,10 @@ FString UShiftGameSubsystem::FormatComboRewardText(int32 Streak, int32 RewardKin
 
 FString UShiftGameSubsystem::FormatTutorialNudgeText(EShiftTutorialNudgeKind Kind) const
 {
-	const FString Card01Title = GetCardTitleOrFallback(FName(TEXT("card_01")), TEXT("Debug Prod Outage"), TEXT("排查线上故障"));
-	const FString Card02Title = GetCardTitleOrFallback(FName(TEXT("card_02")), TEXT("Spec Mismatch Fix"), TEXT("需求理解偏差"));
-	const FString Card05Title = GetCardTitleOrFallback(FName(TEXT("card_05")), TEXT("Core Tech Refactor"), TEXT("底层架构赋能"));
-	const FString Card11Title = GetCardTitleOrFallback(FName(TEXT("card_11")), TEXT("HR Compliance Form"), TEXT("应对人事抽查"));
+	const FString Card01Title = GetCardTitleOrFallback(FName(TEXT("card_01")), TEXT("Prod Outage"), TEXT("排查线上故障"));
+	const FString Card02Title = GetCardTitleOrFallback(FName(TEXT("card_02")), TEXT("Spec Mismatch"), TEXT("需求理解偏差"));
+	const FString Card05Title = GetCardTitleOrFallback(FName(TEXT("card_05")), TEXT("Core Refactor"), TEXT("底层架构赋能"));
+	const FString Card11Title = GetCardTitleOrFallback(FName(TEXT("card_11")), TEXT("HR Audit Form"), TEXT("应对人事抽查"));
 
 	const FString BossName = ShiftLoc::Str(TEXT("Director Vance"), TEXT("王总监"));
 	const FString ChenName = ShiftLoc::Str(TEXT("Chad"), TEXT("陈哥"));

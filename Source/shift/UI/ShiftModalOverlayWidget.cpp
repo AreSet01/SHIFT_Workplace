@@ -201,6 +201,7 @@ void UShiftModalOverlayWidget::RefreshFromSubsystem(const UShiftGameSubsystem* S
 
 	if (Txt_ModalTitle)
 	{
+		Txt_ModalTitle->SetClipping(EWidgetClipping::ClipToBounds);
 		Txt_ModalTitle->SetText(FText::FromString(
 			ShiftPixelWidgetUtils::SanitizePixelString(Modal.Title.ToString())));
 

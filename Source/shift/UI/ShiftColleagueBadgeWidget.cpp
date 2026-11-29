@@ -240,6 +240,7 @@ void UShiftColleagueBadgeWidget::RefreshBadge(const UShiftGameSubsystem* Subsyst
 
 	if (Txt_Name)
 	{
+		Txt_Name->SetClipping(EWidgetClipping::ClipToBounds);
 		if (bGone)
 		{
 			Txt_Name->SetText(FText::FromString(ShiftLoc::IsEN()

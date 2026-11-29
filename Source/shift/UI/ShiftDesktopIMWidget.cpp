@@ -544,6 +544,7 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 					: ShiftLoc::Pick(TEXT("SENDING..."), TEXT("发送中...")))
 				: ShiftLoc::Pick(TEXT("FOLLOW-UP!"), TEXT("紧急追问!")));
 		Txt_WindowTitle->SetText(FText::FromString(StatusTitle));
+		Txt_WindowTitle->SetClipping(EWidgetClipping::ClipToBounds);
 		Txt_WindowTitle->SetColorAndOpacity(FSlateColor(
 			bBossInterjectMode
 				? ShiftPixelStyle::BrassHighlight()
@@ -567,8 +568,8 @@ void UShiftDesktopIMWidget::ShowInteractionMessage(const UShiftGameSubsystem* Su
 			: CurrentEvent.SpeakerName);
 	const FString EffectiveRole = bBossInterjectMode
 		? (bIsHRInterject
-			? ShiftLoc::Str(TEXT("HR Specialist"), TEXT("人事专员"))
-			: ShiftLoc::Str(TEXT("Department Director"), TEXT("部门总监")))
+			? ShiftLoc::Str(TEXT("People Ops"), TEXT("人事专员"))
+			: ShiftLoc::Str(TEXT("Dept. Director"), TEXT("部门总监")))
 		: (EffectiveSpeaker.EqualTo(CurrentEvent.SpeakerName)
 			? CurrentEvent.SpeakerRole.ToString()
 			: FString());
@@ -962,6 +963,10 @@ void UShiftDesktopIMWidget::ApplyTypography()
 	const FVector2D LgShadow(2.0f, 2.0f);
 
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_WindowTitle, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow);
+	if (Txt_WindowTitle)
+	{
+		Txt_WindowTitle->SetClipping(EWidgetClipping::ClipToBounds);
+	}
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_SenderName, FontAsset, ShiftPixelStyle::FontSizeMD, LgShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_SenderRole, FontAsset, ShiftPixelStyle::FontSizeXS, SmShadow);
 	ShiftPixelWidgetUtils::ApplyPixelTextStyle(Txt_IncomingMsg, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D::ZeroVector);

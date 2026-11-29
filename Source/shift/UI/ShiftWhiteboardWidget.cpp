@@ -181,7 +181,9 @@ namespace ShiftWhiteboardInternal
 
 		Head.TrimStartAndEndInline();
 		const FString PrefixStr = bShiftFace ? ShiftLoc::Str(TEXT("SHIFT! "), TEXT("变脸！")) : FString();
-		const FString FullHeadBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(PrefixStr + Head, 16.5f);
+		const FString FullHeadBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(
+			PrefixStr + Head,
+			ShiftLoc::IsEN() ? 19.5f : 16.5f);
 
 		TArray<FString> HeadLines;
 		FullHeadBalanced.ParseIntoArray(HeadLines, TEXT("\n"), false);

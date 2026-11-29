@@ -5298,7 +5298,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					TEXT("Welcome aboard! Handle Director Vance's ping first"),
 					TEXT("欢迎入职！先看王总监发来的交付任务"));
 				Layout.BodyText = ShiftLoc::Str(
-					TEXT("Top-left IM popped a [PUSH] task. Lesson 1: drag the lit matching card [Debug Prod Outage] up to play it!"),
+					TEXT("Top-left IM popped a [PUSH] task. Lesson 1: drag the lit matching card [Prod Outage] up to play it!"),
 					TEXT("左上角电脑职聊弹出了【稳步推进】事件。入职第一课：把亮起的切题牌【排查线上故障】用鼠标向上拖出打出！"));
 				Layout.ActionHintText = ShiftLoc::Str(
 					TEXT("^ Drag the lit card up into the IM window"),
@@ -5416,10 +5416,10 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					TEXT("Back side saves SAN & dumps Blame -- aim at Chad!"),
 					TEXT("背面省精力还能消锅，甩给陈哥试试！"));
 				Layout.BodyText = ShiftLoc::Str(
-					TEXT("Shady backs target a peer directly (their desk badge flashes a crosshair on hover). Drag the lit [Spec Mismatch Fix] back up to clap back at Chad!"),
+					TEXT("Shady backs target a peer directly (their desk badge flashes a crosshair on hover). Drag the lit [Spec Mismatch] back up to clap back at Chad!"),
 					TEXT("腹黑背面能把锅直接甩给指定同事（悬停时对方铭牌会亮准星）。把亮起的背面【需求理解偏差】拖上去回怼陈哥！（我什么都没看见…）"));
 				Layout.ActionHintText = ShiftLoc::Str(
-					TEXT("^ Drag the lit [Spec Mismatch Fix] back upward"),
+					TEXT("^ Drag the lit [Spec Mismatch] back upward"),
 					TEXT("▲ 拖动亮起的背面【需求理解偏差】向上打出"));
 			}
 			break;
@@ -5473,10 +5473,10 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					TEXT("My turn to test you! Try playing off-topic first"),
 					TEXT("最后一关由我出题！先试试「答非所问」"));
 				Layout.BodyText = ShiftLoc::Str(
-					TEXT("Top-left shows my [NOISE] audit ping, while lit [Core Tech Refactor] is tagged [PUSH]. Monday bounces are free -- drag it up once to see!"),
+					TEXT("Top-left shows my [NOISE] audit ping, while lit [Core Refactor] is tagged [PUSH]. Monday bounces are free -- drag it up once to see!"),
 					TEXT("看左上角我发的是【横事】考勤核查，而亮起的【底层架构赋能】标着【推进】——周一答偏无损，先故意拖上去试一次！"));
 				Layout.ActionHintText = ShiftLoc::Str(
-					TEXT("^ Drag [Core Tech Refactor] up to test a bounce"),
+					TEXT("^ Drag [Core Refactor] up to test a bounce"),
 					TEXT("▲ 把亮起的【底层架构赋能】向上拖出体验退牌"));
 			}
 			break;
@@ -5518,7 +5518,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 				TEXT("Besides flipping your whole hand with [SHIFT], [Right-Click] any card to flip it solo and compare front vs back stats before you play!"),
 				TEXT("除了按 [SHIFT] 全手翻面，对任意手牌点【鼠标右键】还能单独翻开这一张，方便随时对比正反收益再决定怎么出！"));
 			Layout.ActionHintText = ShiftLoc::Str(
-				TEXT("Right-click the lit [HR Compliance Form] to single-flip"),
+				TEXT("Right-click the lit [HR Audit Form] to single-flip"),
 				TEXT("右键点击亮起的【应对人事抽查】，体验单张翻面"));
 			break;
 		}
@@ -5580,7 +5580,7 @@ void UShiftMainWidget::UpdateTutorialOverlay(float InDeltaTime)
 					TEXT("Nice! Now pick a [NOISE] or [ANY] card to respond"),
 					TEXT("学会啦！现在选张【横事】或【通用】牌应对吧"));
 				Layout.BodyText = ShiftLoc::Str(
-					TEXT("Flip with [SHIFT] or [RMB] anytime, then drag [HR Compliance Form] or an [ANY] card up to reply!"),
+					TEXT("Flip with [SHIFT] or [RMB] anytime, then drag [HR Audit Form] or an [ANY] card up to reply!"),
 					TEXT("按 [SHIFT] 整手翻或【右键】单翻任意手牌，挑一张【应对人事抽查】或【通用】牌向上拖出应对！"));
 				Layout.ActionHintText = ShiftLoc::Str(
 					TEXT("^ Drag a [NOISE] or [ANY] card upward"),

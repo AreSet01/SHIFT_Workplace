@@ -223,8 +223,13 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			SlotW.TxtHeaderTag->SetText(FText::FromString(HeaderStr));
 			SlotW.TxtHeaderTag->SetColorAndOpacity(FSlateColor(
 				bIsDarkPassive ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::PureWhite()));
+			SlotW.TxtHeaderTag->SetClipping(EWidgetClipping::ClipToBounds);
 			ShiftPixelWidgetUtils::ApplyPixelTextStyle(
 				SlotW.TxtHeaderTag, FontAsset, ShiftPixelStyle::FontSizeSM, FVector2D(1.0f, 1.0f));
+			if (USizeBoxSlot* HeaderTxtSlot = Cast<USizeBoxSlot>(SlotW.TxtHeaderTag->Slot))
+			{
+				HeaderTxtSlot->SetPadding(FMargin(0.0f, ShiftLoc::IsEN() ? 0.0f : 1.0f, 0.0f, 0.0f));
+			}
 		}
 
 		if (SlotW.BorderIconFrame)
@@ -278,13 +283,16 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 			DescBrush.OutlineSettings.bUseBrushTransparency = false;
 			SlotW.BorderDescBox->SetBrush(DescBrush);
 			SlotW.BorderDescBox->SetBrushColor(FLinearColor::White);
-			SlotW.BorderDescBox->SetPadding(FMargin(9.0f, 10.0f, 9.0f, 10.0f));
+			SlotW.BorderDescBox->SetPadding(ShiftLoc::IsEN()
+				? FMargin(9.0f, 7.0f, 9.0f, 7.0f)
+				: FMargin(9.0f, 10.0f, 9.0f, 10.0f));
+			SlotW.BorderDescBox->SetClipping(EWidgetClipping::ClipToBounds);
 		}
 
 		if (SlotW.TxtEffectDesc)
 		{
 			const FString DescClean = ShiftPixelWidgetUtils::SanitizePixelString(Def.EffectDesc.ToString());
-			const FString DescBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(DescClean, 12.5f);
+			const FString DescBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(DescClean, ShiftLoc::IsEN() ? 15.0f : 12.5f);
 			SlotW.TxtEffectDesc->SetText(FText::FromString(DescBalanced));
 			SlotW.TxtEffectDesc->SetJustification(ETextJustify::Center);
 			SlotW.TxtEffectDesc->SetColorAndOpacity(FSlateColor(
@@ -294,7 +302,7 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				FontAsset,
 				ShiftPixelStyle::FontSizeSM,
 				bIsDarkPassive ? FVector2D(1.0f, 1.0f) : FVector2D::ZeroVector);
-			SlotW.TxtEffectDesc->SetLineHeightPercentage(1.30f);
+			SlotW.TxtEffectDesc->SetLineHeightPercentage(ShiftLoc::IsEN() ? 1.22f : 1.30f);
 		}
 
 		if (SlotW.TxtFlavor)
@@ -305,7 +313,7 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				: (ShiftLoc::IsEN()
 					? FString::Printf(TEXT("\"%s\""), *FlavorClean)
 					: FString::Printf(TEXT("「%s」"), *FlavorClean));
-			const FString FlavorBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(FlavorQuoted, 16.5f);
+			const FString FlavorBalanced = ShiftPixelWidgetUtils::FormatBalancedLines(FlavorQuoted, ShiftLoc::IsEN() ? 19.0f : 16.5f);
 			SlotW.TxtFlavor->SetText(FText::FromString(FlavorBalanced));
 			SlotW.TxtFlavor->SetColorAndOpacity(FSlateColor(
 				bIsDarkPassive ? ShiftPixelStyle::QuotePink() : ShiftPixelStyle::CoffeeMid()));
@@ -314,7 +322,7 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				FontAsset,
 				ShiftPixelStyle::FontSizeXS,
 				FVector2D::ZeroVector);
-			SlotW.TxtFlavor->SetLineHeightPercentage(1.25f);
+			SlotW.TxtFlavor->SetLineHeightPercentage(ShiftLoc::IsEN() ? 1.20f : 1.25f);
 		}
 
 		if (SlotW.BorderKeyPill)
@@ -326,7 +334,9 @@ void UShiftDailyDraftWidget::RefreshFromSubsystem(const UShiftGameSubsystem* Sub
 				SlotW.BorderKeyPill,
 				ThemeAsset.Get(),
 				PillColor,
-				FMargin(12.0f, 4.0f, 12.0f, 4.0f));
+				ShiftLoc::IsEN()
+					? FMargin(12.0f, 3.0f, 12.0f, 4.0f)
+					: FMargin(12.0f, 4.0f, 12.0f, 4.0f));
 		}
 
 		if (SlotW.TxtKeyHint)
@@ -463,7 +473,7 @@ void UShiftDailyDraftWidget::EnsureWidgetTreeBuilt()
 
 		SlotW.SizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		SlotW.SizeBox->SetWidthOverride(268.0f);
-		SlotW.SizeBox->SetHeightOverride(364.0f);
+		SlotW.SizeBox->SetHeightOverride(384.0f);
 		SlotW.SizeBox->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 		if (UHorizontalBoxSlot* CardHSlot = Box_CardsRow->AddChildToHorizontalBox(SlotW.SizeBox))
 		{
